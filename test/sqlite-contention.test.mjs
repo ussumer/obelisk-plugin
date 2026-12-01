@@ -186,7 +186,7 @@ test('DELETE archive: query, search and direct evidence reads wait for a short e
   }
 });
 
-test('installed hook and Skill: active WAL exposes only committed evidence and preserves its watermark', async (t) => {
+async function installFixture(t) {
   const { root, work, script, header } = setup(t);
   const server = join(root, 'server');
   const project = 'test_project',
@@ -209,6 +209,11 @@ test('installed hook and Skill: active WAL exposes only committed evidence and p
     OBELISK_CODEX_ROOT: join(root, 'no-codex'),
     OBELISK_DSH_ROOT: join(root, 'no-dsh'),
   };
+  return { work, script, header, traces, trace, data, env, hookDir, cmd, skill };
+}
+
+test('installed hook and Skill: active WAL exposes only committed evidence and preserves its watermark', async (t) => {
+  const { work, script, header, traces, trace, data, env, hookDir, cmd, skill } = await installFixture(t);
   const hook = () =>
     execFileSync(process.execPath, [join(hookDir, cmd)], {
       cwd: hookDir,
@@ -306,4 +311,81 @@ test('installed hook and Skill: active WAL exposes only committed evidence and p
   } finally {
     writer.close();
   }
+});
+
+test('installed user_prompt defers unavailable optional sync and resumes at the committed cursor', async t => {
+  const {work, script, header, trace, data, env, hookDir, cmd, skill} = await installFixture(t);
+  const secret = 'prompt-that-must-not-appear-in-hook-output';
+  const event = path => JSON.stringify({hook:'user_prompt', trace_path:path, prompt:secret});
+  const invoke = input => spawnSync(process.execPath, [join(hookDir,cmd)], {
+    cwd:hookDir, env, input, encoding:'utf8', timeout:5000,
+  });
+  function quiet(input) {
+    const result = invoke(input);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.ok(!result.stderr.includes(secret));
+  }
+  for (const input of ['', '  ', '{"prompt":"' + secret, 'null', '[]', '{}', event(12), event('relative'), event(trace+'\0')])
+    quiet(input);
+  quiet(event(trace)); // Missing file.
+  writeFileSync(trace, header + line('history A'));
+  if (process.getuid?.() > 0) {
+    chmodSync(trace, 0);
+    try { quiet(event(trace)); } finally { chmodSync(trace, 0o600); }
+  }
+  assert.equal(existsSync(data), false);
+
+  quiet(event(trace));
+  const projects = join(data, 'projects');
+  const path = join(projects, readdirSync(projects)[0], 'history.sqlite');
+  const db = new DatabaseSync(path);
+  const defaultQuery = () => JSON.parse(execFileSync(process.execPath, [skill, script], {cwd:work,env}));
+  try {
+    const checkpoint = () => ({
+      seq:db.prepare('SELECT max(seq) AS n FROM ingest_changes').get().n,
+      end:db.prepare("SELECT byte_end FROM file_offsets WHERE source='penguin'").get().byte_end,
+    });
+    const original = defaultQuery();
+    const before = checkpoint();
+    assert.deepEqual(original.hits.map(h=>h.text), [line('history A')]);
+    for (const [i, text] of ['history B', 'history C'].entries()) {
+      const previous = checkpoint();
+      appendFileSync(trace, line(text));
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const start = performance.now();
+        quiet(event(trace));
+        t.diagnostic('installed hook with writer held: ' + Math.round(performance.now()-start) + ' ms');
+        assert.deepEqual(checkpoint(), previous);
+      } finally { db.exec('ROLLBACK'); }
+      assert.deepEqual(checkpoint(), previous);
+      if (i === 0) {
+        quiet(event(trace));
+        assert.equal(checkpoint().seq, previous.seq + 1);
+      }
+      const result = defaultQuery(); // The default Skill itself catches up C.
+      assert.equal(result.seq, before.seq + i + 1);
+      assert.deepEqual(result.hits[0], original.hits[0]);
+      assert.equal(result.hits.at(-1).text, line(text));
+      const committed = checkpoint();
+      assert.equal(committed.end, statSync(trace).size);
+      quiet(event(trace));
+      assert.deepEqual(checkpoint(), committed);
+    }
+  } finally { db.close(); }
+
+  if (process.getuid?.() > 0) {
+    chmodSync(path, 0);
+    try { quiet(event(trace)); } finally { chmodSync(path, 0o600); }
+    assert.equal(defaultQuery().seq, 4);
+  }
+  writeFileSync(path, 'invalid SQLite archive');
+  const corrupt = invoke(event(trace));
+  assert.ifError(corrupt.error);
+  assert.equal(corrupt.status, 1);
+  assert.equal(corrupt.stdout, '');
+  assert.match(corrupt.stderr, /file is not a database|database disk image is malformed/i);
+  assert.ok(!corrupt.stderr.includes(secret));
 });

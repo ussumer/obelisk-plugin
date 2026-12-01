@@ -7,17 +7,22 @@ import { adapters } from '../adapters/index.js';
 import { WorkspaceCache } from './workspace-cache.js';
 import { importDirectory } from './trace.js';
 
+export function workspaceDatabase(workspace: string) {
+  const space = createHash('sha256').update(workspace).digest('hex');
+  const base = process.env.OBELISK_DATA_HOME ?? join(homedir(), '.local', 'share', 'penguin-obelisk');
+  return join(base, 'projects', space, 'history.sqlite');
+}
+
 // The workspace is the space boundary. Explicit archive mode has its own caller-selected scope.
 export function syncWorkspace(
   directory = process.cwd(),
   current?: { source: string; root: string; file: string },
+  timeout = 10_000,
 ) {
   const workspace = realpathSync(directory);
-  const space = createHash('sha256').update(workspace).digest('hex');
-  const base = process.env.OBELISK_DATA_HOME ?? join(homedir(), '.local', 'share', 'penguin-obelisk');
-  const database = join(base, 'projects', space, 'history.sqlite');
+  const database = workspaceDatabase(workspace);
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
-  const db = openHistory(database, 'live', 10_000);
+  const db = openHistory(database, 'live', timeout);
   const cache = new WorkspaceCache(join(dirname(database), 'discovery.sqlite'));
   try {
     db.exec(
