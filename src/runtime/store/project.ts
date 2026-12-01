@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { openHistory } from './database.js';
@@ -9,6 +9,8 @@ import { WorkspaceCache } from './workspace-cache.js';
 import { importDirectory } from './trace.js';
 
 const spaceKey = (path: string) => createHash('sha256').update(path).digest('hex');
+
+const busyBinding = Symbol('busy workspace binding');
 
 // A hash alone does not identify this workspace. Probe unknown candidates without
 // waiting for a lock. The normal open of a selected archive keeps its error policy.
@@ -20,6 +22,8 @@ function readCandidateBinding(file: string) {
       return db.prepare('SELECT workspace FROM archive_space WHERE singleton=1').get()?.workspace;
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && String(error.code).startsWith('ERR_SQLITE'))) throw error;
+    if ('errcode' in error && typeof error.errcode === 'number' && [5, 6].includes(error.errcode & 0xff))
+      return busyBinding;
   } finally {
     db?.close();
   }
@@ -27,21 +31,68 @@ function readCandidateBinding(file: string) {
 
 function indexWorkspace(projects: string, requested: string) {
   const database = (workspace: string) => join(projects, spaceKey(workspace), 'history.sqlite');
-  if (existsSync(database(requested))) return requested;
-  const spelling = directorySpelling(requested);
-  if (existsSync(database(spelling))) return spelling;
+  const exact = existsSync(database(requested));
+  const spelling = exact ? requested : directorySpelling(requested);
+  const pending = join(projects, spaceKey(spelling), 'pending-bindings');
+  const existing = exact || existsSync(database(spelling));
+  // An interrupted first lookup may have only partly created the marker directory.
+  // Until the evidence database exists, always repeat the full discovery.
+  const retry = existing && existsSync(pending);
+  if (existing && !retry) return spelling;
 
-  // An older release could have bound the only archive to an arbitrary case spelling.
-  // On a key miss, inspect workspace bindings only. Never combine two historical archives.
-  if (existsSync(projects)) {
-    for (const name of readdirSync(projects).sort()) {
-      if (!/^[0-9a-f]{64}$/.test(name)) continue;
-      const file = join(projects, name, 'history.sqlite');
-      if (!existsSync(file)) continue;
-      const bound = readCandidateBinding(file);
-      if (typeof bound === 'string' && spaceKey(bound) === name &&
-          bound.toLowerCase() === requested.toLowerCase() && sameWorkspace(bound, requested)) return bound;
+  // Only a key created during an inconclusive discovery can carry this retry list.
+  // Genuine pre-existing exact keys retain priority, even if their history is empty.
+  const candidates = retry ? readdirSync(pending) : existsSync(projects) ? readdirSync(projects) : [];
+  const busy: string[] = [];
+  for (const name of candidates.sort()) {
+    if (!/^[0-9a-f]{64}$/.test(name) || name === spaceKey(spelling)) continue;
+    const file = join(projects, name, 'history.sqlite');
+    if (!existsSync(file)) continue;
+    const marker = join(pending, name);
+    const matches = (bound: string) =>
+      spaceKey(bound) === name &&
+      bound.toLowerCase() === requested.toLowerCase() && sameWorkspace(bound, requested);
+
+    if (retry) {
+      // A verified spelling remains usable for routing even if its database locks again.
+      // Treat a partial marker from an interrupted writer just like an unknown spelling.
+      try {
+        const hint = readFileSync(marker, 'utf8');
+        if (matches(hint)) return hint;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        continue;
+      }
     }
+    const bound = readCandidateBinding(file);
+    if (typeof bound === 'string' && matches(bound)) {
+      if (retry) {
+        writeFileSync(marker, bound);
+        console.warn('Recovered legacy workspace archive: ' + file +
+          '. The index used during discovery remains available at ' + database(spelling));
+      }
+      return bound;
+    }
+    if (bound === busyBinding) busy.push(name);
+    else if (retry && typeof bound === 'string' && spaceKey(bound) === name) {
+      // A verified foreign binding cannot later become the requested spelling.
+      if (bound.toLowerCase() !== requested.toLowerCase()) {
+        try {
+          unlinkSync(marker);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
+      }
+    }
+  }
+  if (busy.length) {
+    if (!retry) {
+      // Publish the retry state before creating history.sqlite, so a later process
+      // cannot mistake a newly created key for a pre-existing exact archive.
+      mkdirSync(pending, { recursive: true, mode: 0o700 });
+      for (const name of busy) writeFileSync(join(pending, name), '', { flag: 'a', mode: 0o600 });
+    }
+    console.warn('Historical workspace bindings are locked; current results may be incomplete. Retrying on the next sync.');
   }
   return spelling;
 }

@@ -149,3 +149,73 @@ test('binding discovery passes a damaged candidate to recover a readable legacy 
   assert.deepEqual(query(canonical), saved);
   assert.deepEqual(readdirSync(projects).sort(), [firstKey, key]);
 });
+
+test('a first lookup while an unknown legacy alias is locked retries after unlock', t => {
+  const {home, query, env, write} = fixture(t, repo);
+  const actual = join(home, 'MixedCase'), legacy = join(home, 'mIXEDcASE');
+  mkdirSync(actual);
+  if (!existsSync(legacy) || statSync(actual,{bigint:true}).ino !== statSync(legacy,{bigint:true}).ino)
+    return t.skip('requires a volume with case aliases');
+  const archive = cwd => join(env.OBELISK_DATA_HOME, 'projects', createHash('sha256').update(cwd).digest('hex'));
+  mkdirSync(archive(legacy), {recursive:true});
+  const original = join(archive(legacy), 'history.sqlite');
+  const seed = new DatabaseSync(original);
+  try {
+    seed.exec('CREATE TABLE archive_space(singleton INTEGER PRIMARY KEY,workspace TEXT NOT NULL)');
+    seed.prepare('INSERT INTO archive_space VALUES(1,?)').run(legacy);
+  } finally {
+    seed.close();
+  }
+  const source = write('archived', [legacy]);
+  const before = query(legacy);
+  assert.deepEqual(before.hits.map(h=>h.id), ['archived']);
+  rmSync(source);
+  const lock = new DatabaseSync(original);
+  try {
+    lock.exec('PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE');
+    const first = spawnSync(process.execPath, [runner, join(home,'q.mjs')], {cwd:actual,env,encoding:'utf8'});
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(JSON.parse(first.stdout).hits, []);
+  } finally {
+    lock.close();
+  }
+  assert.deepEqual(query(actual), before);
+  assert.deepEqual(query(actual), before);
+  assert.deepEqual(query(legacy), before);
+
+  // After discovery the same archive is a known target; its errors must surface.
+  writeFileSync(original, 'corrupt selected archive');
+  const broken = spawnSync(process.execPath, [runner, join(home,'q.mjs')], {cwd:actual,env,encoding:'utf8'});
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /file is not a database/i);
+});
+
+test('an exact pre-existing key still selects its own archive even when it contains no records', t => {
+  const {home, query, env, write} = fixture(t, repo);
+  const actual = join(home,'MixedCase'), legacy = join(home,'mIXEDcASE');
+  mkdirSync(actual);
+  if (!existsSync(legacy) || statSync(actual,{bigint:true}).ino !== statSync(legacy,{bigint:true}).ino)
+    return t.skip('requires a volume with case aliases');
+  assert.deepEqual(query(actual).hits, []);
+  const dir = join(env.OBELISK_DATA_HOME,'projects',createHash('sha256').update(legacy).digest('hex'));
+  mkdirSync(dir);
+  const db = new DatabaseSync(join(dir,'history.sqlite'));
+  try {
+    db.exec('CREATE TABLE archive_space(singleton INTEGER PRIMARY KEY,workspace TEXT NOT NULL)');
+    db.prepare('INSERT INTO archive_space VALUES(1,?)').run(legacy);
+  } finally {
+    db.close();
+  }
+  const source = write('historic', [legacy]);
+  const saved = query(legacy);
+  rmSync(source);
+  assert.deepEqual(saved.hits.map(h=>h.id), ['historic']);
+  assert.deepEqual(query(actual).hits, []);
+  assert.deepEqual(query(legacy), saved);
+  const canonicalSource = write('canonical', [actual]);
+  const other = query(actual);
+  rmSync(canonicalSource);
+  assert.deepEqual(other.hits.map(h=>h.id), ['canonical']);
+  assert.deepEqual(query(legacy), saved);
+  assert.deepEqual(query(actual), other);
+});
