@@ -170,8 +170,9 @@ export function importDirectory(
         }
         const cursor = cursorFor.get(root, source, segment);
         let inherited: string | undefined;
-        if (workspace && !cursor) {
+        if (workspace) {
           const parent = adapter.parentTranscript?.(path);
+          // A parent can arrive after a child has already established its own cursor.
           // Discovery visits the main transcript before descending into its subagents.
           // Only a successfully imported file at this exact location can vouch for a child.
           if (parent) {
@@ -184,7 +185,7 @@ export function importDirectory(
             }
           }
           if (
-            !inherited &&
+            !cursor && !inherited &&
             !sameWorkspace(fileProject(adapter, adapter.ownerFile?.(file) ?? file), workspace)
           ) {
             db.exec('RELEASE trace_file');

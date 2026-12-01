@@ -63,3 +63,66 @@ test('Claude subagents inherit only from their own project transcript in default
     assert.deepEqual(query(workspace), snapshot);
   }
 });
+
+test('a late conflicting Claude parent blocks new bytes behind an existing workspace cursor', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'claude-late-parent-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const a = join(home, 'a');
+  const b = join(home, 'b');
+  for (const dir of [a, b]) mkdirSync(dir);
+  const env = { ...process.env, OBELISK_DATA_HOME: join(home, 'hot') };
+  for (const source of ['CLAUDE', 'PENGUIN', 'CODEX', 'DSH'])
+    env['OBELISK_' + source + '_ROOT'] = join(home, source);
+  const root = join(env.OBELISK_CLAUDE_ROOT, 'project');
+  const segment = 'project/other/subagents/agent-two.jsonl';
+  const child = join(env.OBELISK_CLAUDE_ROOT, segment);
+  mkdirSync(dirname(child), { recursive: true });
+  function line(sessionId, text, cwd) {
+    return Buffer.from(JSON.stringify({ type: 'user', sessionId, cwd, message: { content: text } }) + '\r\n');
+  }
+  const script = join(home, 'query.mjs');
+  function query(cwd, saved = null, index = env.OBELISK_DATA_HOME) {
+    writeFileSync(script, [
+      'export default ({fts,sql,resolve}) => {',
+      'const ref = ' + JSON.stringify(saved) + ';',
+      'return {ref:fts("selfowned")[0]?.stable_ref, saved:ref && resolve(ref).toString("hex"),',
+      'conflict:fts("afterconflict").length, normal:fts("normalappend").map(h=>resolve(h.stable_ref).toString("hex")),',
+      'cursor:sql("SELECT byte_end FROM file_offsets WHERE source=? AND segment=?", "claude",' +
+        JSON.stringify(segment) + ')[0]?.byte_end,',
+      'watermark:sql("SELECT max(seq) AS n FROM ingest_changes")[0].n}; }',
+    ].join('\n'));
+    return JSON.parse(execFileSync(process.execPath, [runner, script], {
+      cwd, env: { ...env, OBELISK_DATA_HOME: index },
+    }));
+  }
+  const original = line('other', 'selfowned 中文', a);
+  writeFileSync(child, original);
+  const before = query(a);
+  assert.ok(before.ref);
+  assert.equal(before.cursor, original.length);
+  writeFileSync(join(root, 'other.jsonl'), line('other', 'parentb', b));
+  appendFileSync(child, line('other', 'afterconflict'));
+  assert.equal(query(a, null, join(home, 'cold')).conflict, 0);
+  const expected = { ...before, saved: original.toString('hex') };
+  assert.deepEqual(query(a, before.ref), expected);
+  assert.deepEqual(query(a, before.ref), expected);
+  const foreign = query(b);
+  assert.equal(foreign.conflict, 0);
+  assert.equal(foreign.cursor, undefined);
+  assert.deepEqual(query(b), foreign);
+
+  const normal = join(root, 'local/subagents/agent-one.jsonl');
+  mkdirSync(dirname(normal), { recursive: true });
+  writeFileSync(join(root, 'local.jsonl'), line('local', 'parenta', a));
+  writeFileSync(normal, line('local', 'normalstart'));
+  const initial = query(a, before.ref);
+  const raw = line('local', 'normalappend 中文');
+  appendFileSync(normal, raw);
+  const after = query(a, before.ref);
+  assert.deepEqual(after.normal, [raw.toString('hex')]);
+  assert.ok(after.watermark > initial.watermark);
+  assert.equal(after.cursor, before.cursor);
+  assert.equal(after.conflict, 0);
+  assert.equal(after.saved, expected.saved);
+  assert.deepEqual(query(a, before.ref), after);
+});
