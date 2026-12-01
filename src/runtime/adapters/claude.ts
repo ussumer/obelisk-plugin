@@ -17,7 +17,7 @@ export const claude: HarnessAdapter = {
   defaultRoot: () => join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects'),
   ownerFile: (file) => (file.endsWith('.json') ? dirname(dirname(file)) + '.jsonl' : file),
   parentTranscript(segment) {
-    const match = /^(.+)\/subagents\/agent-[^/]+\.jsonl$/.exec(segment);
+    const match = /^(.+)\/subagents\/(?:workflows\/[^/]+\/)?agent-[^/]+\.jsonl$/.exec(segment);
     return match && !segment.startsWith('../') ? match[1] + '.jsonl' : undefined;
   },
   prepare(db) {
