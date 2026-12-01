@@ -21,6 +21,8 @@ export interface HarnessAdapter {
   defaultRoot(): string;
   // A sidecar's owner transcript supplies its space when the sidecar has no cwd.
   ownerFile?(file: string): string;
+  // Optional parent transcript, relative to the same discovery root.
+  parentTranscript?(segment: string): string | undefined;
   prepare?(db: DatabaseSync): {
     sidecar?(file: string, segment: string): number | undefined;
     finish?(session: string, segment: string): void;

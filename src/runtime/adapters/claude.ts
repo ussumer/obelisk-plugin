@@ -16,6 +16,10 @@ export const claude: HarnessAdapter = {
   id: 'claude',
   defaultRoot: () => join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects'),
   ownerFile: (file) => (file.endsWith('.json') ? dirname(dirname(file)) + '.jsonl' : file),
+  parentTranscript(segment) {
+    const match = /^(.+)\/subagents\/agent-[^/]+\.jsonl$/.exec(segment);
+    return match && !segment.startsWith('../') ? match[1] + '.jsonl' : undefined;
+  },
   prepare(db) {
     db.exec(
       "CREATE INDEX IF NOT EXISTS claude_uuid ON records(session,json_extract(CAST(raw AS TEXT),'$.uuid')) WHERE source='claude'",

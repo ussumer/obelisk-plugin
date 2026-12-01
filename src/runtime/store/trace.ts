@@ -8,6 +8,7 @@ import { prepareToolFacts } from '../tool-events.js';
 import { hasSemantics, prepareSemantics } from '../semantics.js';
 import { fileProject, sameWorkspace, withinWorkspace } from './scope.js';
 import { segments, lines } from './sources.js';
+import { lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve as absolute, relative, sep } from 'node:path';
 
@@ -89,15 +90,23 @@ export function importDirectory(
     const archivedInRange = db.prepare(
       'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND start>=? AND start<? LIMIT 1',
     );
+    const acceptedParent = db.prepare(
+      `SELECT 1 FROM file_offsets f WHERE root=? AND source=? AND segment=?
+       AND NOT EXISTS (SELECT 1 FROM import_issues i
+         WHERE i.root=f.root AND i.source=f.source AND i.segment=f.segment)`,
+    );
     const hooks = adapter.prepare?.(db);
     // Each RELEASE below commits that file when the caller has no enclosing transaction.
     if (!nested) db.exec('COMMIT');
     let added = 0;
-    function ingest(session: string, segment: string, start: number, raw: Buffer, row: NativeRecord) {
+    function ingest(
+      session: string, segment: string, start: number, raw: Buffer, row: NativeRecord, inherited?: string,
+    ) {
       const projection = adapter.normalize(row);
       if (workspace && projection.projectPath && !withinWorkspace(projection.projectPath, workspace))
         throw new Error('Record belongs to another workspace');
       if (workspace && projection.projectPath) projection.projectPath = workspace;
+      projection.projectPath ??= inherited ?? null;
       // An explicit archive may receive two unrelated sessions with the same native ID.
       // Detect that ambiguity even if the first colliding raw line is byte-identical.
       if (projection.projectPath) {
@@ -160,13 +169,27 @@ export function importDirectory(
           continue;
         }
         const cursor = cursorFor.get(root, source, segment);
-        if (
-          workspace &&
-          !cursor &&
-          !sameWorkspace(fileProject(adapter, adapter.ownerFile?.(file) ?? file), workspace)
-        ) {
-          db.exec('RELEASE trace_file');
-          continue;
+        let inherited: string | undefined;
+        if (workspace && !cursor) {
+          const parent = adapter.parentTranscript?.(path);
+          // Discovery visits the main transcript before descending into its subagents.
+          // Only a successfully imported file at this exact location can vouch for a child.
+          if (parent) {
+            const parentFile = absolute(root, parent);
+            const stat = lstatSync(parentFile, { throwIfNoEntry: false });
+            if (stat?.isFile() && acceptedParent.get(root, source, parent)) inherited = workspace;
+            else if (stat && (!stat.isFile() || fileProject(adapter, parentFile))) {
+              db.exec('RELEASE trace_file');
+              continue;
+            }
+          }
+          if (
+            !inherited &&
+            !sameWorkspace(fileProject(adapter, adapter.ownerFile?.(file) ?? file), workspace)
+          ) {
+            db.exec('RELEASE trace_file');
+            continue;
+          }
         }
         authorized = true;
         const sidecar = hooks?.sidecar?.(file, segment);
@@ -215,7 +238,7 @@ export function importDirectory(
         for (const entry of entries) {
           const { row, raw } = entry;
           const start = base + entry.start;
-          ingest(session, segment, start, raw, row);
+          ingest(session, segment, start, raw, row, inherited);
         }
         checkpoint.run(
           root,
