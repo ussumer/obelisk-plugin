@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-01T01:00:00Z","type":"session_meta","payload":{"session_id":"session-2026-12-01-09-00-00-aabbccdd","provider":"loopback","workspace":"/demo"}}
+{"timestamp":"2026-12-01T01:00:01Z","type":"model_msg","payload":{"type":"text","role":"user","text":"验证文件存储在断电后能否恢复已提交的记录，再决定是否切换。"}}
+{"timestamp":"2026-12-01T01:00:02Z","type":"model_msg","payload":{"type":"tool_call","role":"assistant","name":"exec_command","arguments":"{\"cmd\":\"pytest -q test_file_store.py\"}","tool_call_id":"call_1"}}
+{"timestamp":"2026-12-01T01:00:02Z","type":"event_msg","payload":{"type":"approval_decision","decision":"allow","tool_call_id":"call_1"}}
+{"timestamp":"2026-12-01T01:00:02Z","type":"event_msg","payload":{"type":"fixture_annotation","label":"断电模拟"}}
+{"timestamp":"2026-12-01T01:00:02Z","type":"model_msg","payload":{"type":"tool_call_output","role":"user","output":"FAILED test_file_store.py::test_reopen_after_power_loss\nAssertionError: expected 2 committed rows, found 1\nexit code 1","status":"failed","tool_call_id":"call_1"}}
+{"timestamp":"2026-12-01T01:00:03Z","type":"model_msg","payload":{"type":"text","role":"assistant","text":"保留 SQLite。call_1 的断电恢复测试表明，文件后端重启后丢失了一条已提交的记录。"}}

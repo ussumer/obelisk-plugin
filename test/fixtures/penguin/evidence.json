@@ -1,0 +1,7 @@
+{
+  "segment": "2026-12-01/session-2026-12-01-09-00-00-aabbccdd_001.jsonl",
+  "questions": [
+    {"question":"为什么保留 SQLite？","answer":"文件后端断电重启后丢失一条已提交的记录。","lines":[7,6]},
+    {"question":"具体哪个测试失败，错误原文是什么？","test":"test_file_store.py::test_reopen_after_power_loss","error":"AssertionError: expected 2 committed rows, found 1","lines":[6]}
+  ]
+}
