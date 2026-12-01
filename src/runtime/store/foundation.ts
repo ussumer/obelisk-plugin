@@ -46,6 +46,8 @@ export function foundation(db: DatabaseSync) {
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS evidence_refs ON records(stable_ref);
     CREATE UNIQUE INDEX IF NOT EXISTS records_by_seq ON records(ingest_seq);
     CREATE INDEX IF NOT EXISTS records_by_space ON records(project_path,speaker,ingest_seq);
+    CREATE INDEX IF NOT EXISTS records_pending_attribution ON records(source,session)
+      WHERE project_path IS NULL AND stable_ref IS NOT NULL;
     CREATE TABLE IF NOT EXISTS ingest_changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT NOT NULL,stable_ref TEXT,
       source TEXT NOT NULL,session TEXT NOT NULL,project_path TEXT);
     CREATE TABLE IF NOT EXISTS sessions(source TEXT NOT NULL,id TEXT NOT NULL,project_path TEXT,git_branch TEXT,
