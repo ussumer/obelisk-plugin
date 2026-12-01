@@ -23,3 +23,30 @@
 ## 实际修改与验证
 
 截至本次交接，只记录了决策与 prompt。本项代码修改和测试结果待实现会话回填。
+
+### 2026-12-01 实现完成
+
+动手前已在 `1d0c639` 提交评审与交接记录。实现前从仓库归档的固定版本核对了 Obelisk 的 Claude 游标测试、Codex 增量契约，以及 Penguin 写入器和分页索引的崩溃恢复断言。
+
+[Penguin adapter](../src/runtime/adapters/penguin.ts) 复用[逐行读取器](../src/runtime/adapters/contract.ts)，按原缓冲区字节位置处理已换行的 JSON。身份识别和[工作区探测](../src/runtime/store/scope.ts)允许跳过空白，遇到归属未明的坏行仍停止探测。[导入器](../src/runtime/store/trace.ts)在会话分段已有工作区归属时跳过已结束的坏行，向 stderr 报告文件及半开字节区间，继续归档后续合法记录。重复读取已提交前缀时，若坏行或空白覆盖旧记录，仍按文件错误回滚。沿用原文件游标、尾校验和引用格式。
+
+[验收测试](../test/penguin-recovery.test.mjs)从工作区运行构建出的 `skills/history-research/scripts/query.mjs`，实际触发自动刷新，再通过 FTS 与引用查询 SQLite。输入含多字节文本、CRLF、空白行，以及另一个工作区的同名会话。
+
+| 刷新时的文件状态 | 实测结果 |
+| --- | --- |
+| 已写入会话头和 A | A 可检索并取得引用，共 2 条记录，变更水位为 2。 |
+| 追加未换行且无法解析的 B | A 的旧引用仍可还原，游标停在 B 起始字节，记录数和水位均为 2。 |
+| 宿主补换行，再写空白行和 C | C 可检索。诊断区间精确覆盖 B 及补上的换行。A、C 各自的引用逐字节还原原文及 CRLF，共 3 条记录，水位为 3。 |
+| 再刷新，或用同一恢复文件首次建立空库 | 再刷新时水位和引用稳定。空库的好记录、字节位置、引用、原文和水位均与增量结果一致。外项目会话始终隔离。 |
+
+反例也经过验证。替换文件并将尾校验窗口以外已归档的 A 改坏会触发前缀错误，旧记录、游标和水位继续可用。Codex、Claude、DSH 经 `trace.mjs track` 和 `refresh` 遇到已换行的坏行，仍回滚该文件整批新增记录。[已有兄弟文件用例](../test/foundation.test.mjs)明确了出错的 Penguin 分段缺少工作区归属，保留了坏文件回滚、健康文件提交及修复后重试的断言。
+
+在 Linux、Node.js 26.13.1 的仓库根目录执行：
+
+```sh
+npm run build
+node --test test/penguin-recovery.test.mjs test/refresh.test.mjs test/foundation.test.mjs test/project.test.mjs
+npm test
+```
+
+构建成功，相关回归 8/8 通过，全量测试 25/25 通过。宿主写入是按固定版本测试给出的字节序列模拟的。本轮未制造真实宿主进程崩溃，未在 Windows 上运行。完整 JSON 仅缺最后换行仍沿用插件原有的完整行提交时机，本次验收的 B 专指无法解析的残行。

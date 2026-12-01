@@ -86,6 +86,9 @@ export function importDirectory(
     const seenSegment = db.prepare(
       'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND project_path IS NOT NULL LIMIT 1',
     );
+    const archivedInRange = db.prepare(
+      'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND start>=? AND start<? LIMIT 1',
+    );
     const hooks = adapter.prepare?.(db);
     // Each RELEASE below commits that file when the caller has no enclosing transaction.
     if (!nested) db.exec('COMMIT');
@@ -192,7 +195,24 @@ export function importDirectory(
           db.exec('RELEASE trace_file');
           continue;
         }
-        for (const entry of lines(bytes, delta.fullCheck ? 0 : localOffset)) {
+        const from = delta.fullCheck ? 0 : localOffset;
+        const entries =
+          adapter.readLines?.(bytes, from, (localStart, localEnd, blank) => {
+            const start = base + localStart;
+            const stop = base + localEnd;
+            // A replacement may have turned an already archived line into malformed JSON or whitespace.
+            if (
+              delta.fullCheck &&
+              localStart < localOffset &&
+              archivedInRange.get(source, session, segment, start, stop)
+            )
+              throw new Error(`Trace changed at byte ${start}`);
+            if (blank) return;
+            if (!seenSegment.get(source, session, segment))
+              throw new Error(`Invalid record at byte ${start} before workspace attribution`);
+            warn(`Skipped malformed record in ${file} at bytes [${start}, ${stop})`);
+          }) ?? lines(bytes, from);
+        for (const entry of entries) {
           const { row, raw } = entry;
           const start = base + entry.start;
           ingest(session, segment, start, raw, row);

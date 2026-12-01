@@ -15,7 +15,9 @@ export interface Projection {
   projectPath: string | null;
   gitBranch: string | null;
 }
+export type SkippedLine = (start: number, end: number, blank: boolean) => void;
 export interface HarnessAdapter {
+  readLines?: typeof lines;
   defaultRoot(): string;
   // A sidecar's owner transcript supplies its space when the sidecar has no cwd.
   ownerFile?(file: string): string;
@@ -57,15 +59,21 @@ export function speaker(role: string | null | undefined): Projection['speaker'] 
       ? 'system'
       : 'unknown';
 }
-export function* lines(bytes: Buffer, start = 0) {
+export function* lines(bytes: Buffer, start = 0, onInvalid?: SkippedLine) {
   while (start < bytes.length) {
     const newline = bytes.indexOf(10, start);
     if (newline < 0) return;
     const raw = bytes.subarray(start, newline + 1);
     let row: NativeRecord;
+    const text = raw.toString('utf8');
     try {
-      row = JSON.parse(raw.toString('utf8'));
+      row = JSON.parse(text);
     } catch (error) {
+      if (onInvalid) {
+        onInvalid(start, newline + 1, text.trim() === '');
+        start = newline + 1;
+        continue;
+      }
       throw new Error(`Invalid record at byte ${start}: ${String(error)}`, { cause: error });
     }
     yield { start, raw, row };

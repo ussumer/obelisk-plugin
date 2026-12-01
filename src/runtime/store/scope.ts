@@ -37,7 +37,7 @@ export function withinWorkspace(candidate: string, workspace: string) {
 // zstd positions and evidence always refer to decompressed bytes.
 export function fileProject(adapter: HarnessAdapter, file: string): string | null {
   const firstPath = (bytes: Buffer) => {
-    for (const { row } of lines(bytes)) {
+    for (const { row } of (adapter.readLines ?? lines)(bytes)) {
       const path = adapter.normalize(row).projectPath;
       if (path) return path;
     }

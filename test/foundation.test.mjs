@@ -50,7 +50,7 @@ test('stable refs distinguish repeated bytes, survive rebuild and preserve hidde
   }
 });
 
-test('append reads last 4 KiB and suffix; malformed sibling rolls back its changes and cursor', async (t) => {
+test('append reads last 4 KiB and suffix; malformed Penguin sibling without workspace rolls back its changes and cursor', async (t) => {
   const { appendFileSync, statSync } = await import('node:fs');
   const { readDelta } = await import('../skills/history-research/scripts/store/delta.js');
   const dir = mkdtempSync(join(tmpdir(), 'file-scope-'));

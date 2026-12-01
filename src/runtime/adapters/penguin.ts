@@ -1,10 +1,24 @@
 import { call, result } from './tools.js';
-import { type HarnessAdapter, lines, walk, jsonl, speaker } from './contract.js';
+import { type HarnessAdapter, type SkippedLine, lines, walk, jsonl, speaker } from './contract.js';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+
+// Before attribution, only whitespace can precede the first record.
+function traceLines(bytes: Buffer, start = 0, onInvalid?: SkippedLine) {
+  return lines(
+    bytes,
+    start,
+    onInvalid ??
+      ((offset, _end, blank) => {
+        if (!blank) throw new Error(`Invalid record at byte ${offset} before Penguin attribution`);
+      }),
+  );
+}
+
 export const penguin: HarnessAdapter = {
   id: 'penguin',
+  readLines: traceLines,
   defaultRoot() {
     const root = process.env.PENGUIN_HOME ?? join(homedir(), '.penguin', 'data');
     const agent = join(
@@ -17,7 +31,7 @@ export const penguin: HarnessAdapter = {
   },
   discover: (root) => walk(root, jsonl),
   sessionId(segment, bytes) {
-    const first = lines(bytes).next().value?.row;
+    const first = traceLines(bytes).next().value?.row;
     if (!first) return;
     let id;
     if (first.type === 'session_meta') id = first.payload?.session_id;
