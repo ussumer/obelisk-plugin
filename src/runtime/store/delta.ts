@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { zstdDecompressSync } from 'node:zlib';
 
@@ -10,6 +10,11 @@ export interface Cursor {
   modified: string;
   identity: string;
 }
+export function matchesCursor(stat: BigIntStats, cursor: Cursor) {
+  return Number(stat.size) === cursor.file_size && String(stat.mtimeNs) === cursor.modified &&
+    stat.dev + '/' + String(stat.ino) === cursor.identity;
+}
+
 const tailSize = 4096;
 const digest = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
 function readRange(fd: number, start: number, length: number) {
@@ -31,7 +36,7 @@ export function readDelta(path: string, cursor?: Cursor) {
     const size = Number(stat.size),
       modified = String(stat.mtimeNs),
       identity = stat.dev + '/' + String(stat.ino);
-    if (cursor && size === cursor.file_size && modified === cursor.modified && identity === cursor.identity)
+    if (cursor && matchesCursor(stat, cursor))
       return null;
     const compressed = /\.zstd?$/.test(path);
     const offset = cursor?.byte_end ?? 0;

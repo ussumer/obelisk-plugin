@@ -1,4 +1,5 @@
-import { readDelta, type Cursor } from './delta.js';
+import type { WorkspaceCache } from './workspace-cache.js';
+import { matchesCursor, readDelta, type Cursor } from './delta.js';
 import { foundation, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
 import { type NativeRecord, select } from '../types.js';
@@ -6,9 +7,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { setupDshViews, prepareDshViews, logicalView } from '../dsh-seeds.js';
 import { prepareToolFacts } from '../tool-events.js';
 import { hasSemantics, prepareSemantics } from '../semantics.js';
-import { fileProject, sameWorkspace, withinWorkspace } from './scope.js';
+import { fileProject, resolvedOwner, sameWorkspace, withinWorkspace } from './scope.js';
 import { segments, lines } from './sources.js';
-import { lstatSync } from 'node:fs';
+import { lstatSync, statSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve as absolute, relative, sep } from 'node:path';
 
@@ -22,6 +23,7 @@ export function importDirectory(
   warn: (message: string) => void = console.warn,
   workspace?: string,
   files?: Iterable<string>,
+  cache?: WorkspaceCache,
 ) {
   const adapter = adapterFor(source);
   root = absolute(root);
@@ -90,6 +92,7 @@ export function importDirectory(
     const archivedInRange = db.prepare(
       'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND start>=? AND start<? LIMIT 1',
     );
+    const pendingIssue = db.prepare('SELECT 1 FROM import_issues WHERE root=? AND source=? AND segment=?');
     const acceptedParent = db.prepare(
       `SELECT 1 FROM file_offsets f WHERE root=? AND source=? AND segment=?
        AND NOT EXISTS (SELECT 1 FROM import_issues i
@@ -98,6 +101,17 @@ export function importDirectory(
     const hooks = adapter.prepare?.(db);
     // Each RELEASE below commits that file when the caller has no enclosing transaction.
     if (!nested) db.exec('COMMIT');
+    // Full discovery checks each candidate against a read-only snapshot of the existing
+    // metadata. The slow path reads the live cursor again inside its file transaction.
+    const scanning = cache && !files && !adapter.nativeRecords;
+    const cursors = scanning ? new Map(
+      select<Cursor & { segment: string }>(db, 'SELECT * FROM file_offsets WHERE root=? AND source=?')
+        .all(root, source).map(row => [row.segment, row]),
+    ) : undefined;
+    const issues = scanning ? new Set(
+      select<{ segment: string }>(db, 'SELECT segment FROM import_issues WHERE root=? AND source=?')
+        .all(root, source).map(row => row.segment),
+    ) : undefined;
     let added = 0;
     function ingest(
       session: string, segment: string, start: number, raw: Buffer, row: NativeRecord, inherited?: string,
@@ -150,6 +164,22 @@ export function importDirectory(
     for (const file of files ?? segments(root, source)) {
       const path = relative(root, file).split(sep).join('/');
       const segment = adapter.segmentName?.(path) ?? path;
+      let observed: BigIntStats | undefined;
+      // A parent transcript, workflow sidecar or native store needs its own discovery rules.
+      if (cache && workspace && !adapter.nativeRecords && !adapter.parentTranscript?.(path) &&
+          (adapter.ownerFile?.(file) ?? file) === file &&
+          !(issues ? issues.has(segment) : pendingIssue.get(root, source, segment))) {
+        try {
+          observed = statSync(file, { bigint: true });
+        } catch {
+          // The authoritative import path handles disappearance and permission errors.
+        }
+        if (observed) {
+          const cursor = cursors ? cursors.get(segment) : cursorFor.get(root, source, segment);
+          if (cursor && matchesCursor(observed, cursor)) continue;
+          if (!cursor && scanning && cache.excludes(source, file, observed, workspace)) continue;
+        }
+      }
       db.exec('SAVEPOINT trace_file');
       const priorAdded = added;
       let authorized = !workspace;
@@ -180,16 +210,20 @@ export function importDirectory(
             const stat = lstatSync(parentFile, { throwIfNoEntry: false });
             if (stat?.isFile() && acceptedParent.get(root, source, parent)) inherited = workspace;
             else if (stat && (!stat.isFile() || fileProject(adapter, parentFile))) {
-              db.exec('RELEASE trace_file');
+              db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
               continue;
             }
           }
-          if (
-            !cursor && !inherited &&
-            !sameWorkspace(fileProject(adapter, adapter.ownerFile?.(file) ?? file), workspace)
-          ) {
-            db.exec('RELEASE trace_file');
-            continue;
+          if (!cursor && !inherited) {
+            const owner = fileProject(adapter, adapter.ownerFile?.(file) ?? file);
+            const canonical = resolvedOwner(owner);
+            if (!canonical || relative(canonical, workspace) !== '') {
+              // Cache only a stable file with a positively resolved foreign owner.
+              if (scanning && cache && observed && owner && canonical)
+                cache.remember(source, file, observed, owner);
+              db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
+              continue;
+            }
           }
         }
         authorized = true;

@@ -4,13 +4,18 @@ import type { HarnessAdapter } from '../adapters/contract.js';
 import { lines } from '../adapters/contract.js';
 import { readSegment } from './sources.js';
 
-export function sameWorkspace(candidate: string | null, workspace: string) {
-  if (!candidate || !isAbsolute(candidate)) return false;
+export function resolvedOwner(candidate: string | null) {
+  if (!candidate || !isAbsolute(candidate)) return null;
   try {
-    return relative(realpathSync(candidate), workspace) === '';
+    return realpathSync.native(candidate);
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function sameWorkspace(candidate: string | null, workspace: string) {
+  const owner = resolvedOwner(candidate);
+  return owner !== null && relative(owner, workspace) === '';
 }
 
 // After the session owner has matched exactly, commands may run in its subdirectories.

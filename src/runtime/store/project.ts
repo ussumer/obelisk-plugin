@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { openHistory } from './database.js';
 import { adapters } from '../adapters/index.js';
+import { WorkspaceCache } from './workspace-cache.js';
 import { importDirectory } from './trace.js';
 
 // The workspace is the space boundary. Explicit archive mode has its own caller-selected scope.
@@ -17,6 +18,7 @@ export function syncWorkspace(
   const database = join(base, 'projects', space, 'history.sqlite');
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
   const db = openHistory(database, 'live', 10_000);
+  const cache = new WorkspaceCache(join(dirname(database), 'discovery.sqlite'));
   try {
     db.exec(
       'CREATE TABLE IF NOT EXISTS archive_space(singleton INTEGER PRIMARY KEY CHECK(singleton=1),workspace TEXT NOT NULL)',
@@ -37,9 +39,12 @@ export function syncWorkspace(
         console.warn,
         workspace,
         current ? [current.file] : existsSync(root) ? undefined : [],
+        cache,
       );
     }
+    cache.flush();
   } finally {
+    cache.close();
     db.close();
   }
   return database;
