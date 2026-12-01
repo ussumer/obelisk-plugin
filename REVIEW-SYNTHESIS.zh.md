@@ -16,7 +16,7 @@
 2. **PenguinHarness（`ed6ea3c`）。** 恢复写入时，写入器在 B 后补换行，再写 C。宿主恢复读取会跳过空行和这条中间坏行，返回 A、C；容错读取会报告跳过的中间坏行行号。服务端分页索引还专门测试了两次读取：恢复前只看到 A，恢复后看到 A、C。[写入器](references/reading/penguin-harness/packages/core/src/trace/writer.ts) · [恢复读取](https://github.com/Prism-Shadow/penguin-harness/blob/ed6ea3c53221982acc27fd429fb9d20b2fcceb6f/packages/core/src/trace/resume.ts#L156-L206) · [服务端索引断言](https://github.com/Prism-Shadow/penguin-harness/blob/ed6ea3c53221982acc27fd429fb9d20b2fcceb6f/packages/server/test/trace-line-index.test.ts#L104-L115)
 3. **本插件（`35c2bac`）。** 共用的 `lines()` 解析 B 时抛错，本次文件增量回滚，因此 A 可查、C 无法入库。按上述两份契约，Penguin 来源应在恢复后读到 C，并能凭 C 自己的原始字节位置复查。诊断是否需要持久化字节范围是插件自己的设计问题。这个案例的结论限于 Penguin，已提交前缀被改写、身份不明和其他来源各有自己的验收条件。[行读取器](src/runtime/adapters/contract.ts) · [导入事务](src/runtime/store/trace.ts) · [当前回滚断言](test/foundation.test.mjs)
 
-2026-12-01 用户已确定此场景跟随 Penguin 的恢复读取行为。实施范围、验收样例与后续实改记录见[修改记录 0001](changes/0001-penguin-trace-recovery.md)。
+2026-12-01 用户已确定此场景跟随 Penguin 的恢复读取行为。实现提交 `b632c8d` 已通过两个 Node 版本的全量回归，以及宿主 Writer 恢复写入的独立对照。见[修改记录 0001](changes/0001-penguin-trace-recovery.md)。
 
 ## 其他待对照的行为
 
@@ -25,6 +25,8 @@
 | 默认能看到谁的历史 | Penguin 会读 project/agent 环境变量，也支持显式根覆盖；缺省才回退到默认 ID。Hook 从当前 trace 上推两层。自动发现首次认领要求工作区根精确匹配，已认领会话允许之后进入子目录。Claude 的 workflow JSON 能查父文件，无 `cwd` 的子 agent JSONL 本身无法据此认领。差分脚本走显式导入，不能覆盖这个遗漏。[Penguin](src/runtime/adapters/penguin.ts) · [Claude](src/runtime/adapters/claude.ts) · [项目隔离测试](test/project.test.mjs) · [差分脚本](test/compare-obelisk.mjs) | 用两个项目、一个已有归属的父会话、一个无 `cwd` 的子会话说明哪些应可见。根目录缺失、同名会话、多 Agent 和跨平台路径另需各自的归属依据。缓存一次未匹配的文件时，要允许之后补上的归属生效。 |
 | 普通搜索和按引用取证 | CLI `search` 按字面短语查逻辑视图，过滤 hidden、duplicate 和 meta，没有结果上限。Skill `fts` 接受 FTS5 表达式，走物理记录，默认 20 条。Skill 文档和测试都明确允许隐藏记录命中。即使两者都用参数绑定，FTS5 表达式仍有自己的语法。Penguin 的工具名、thinking 文本和子会话指针保存在原始行，各自在全文索引里的可发现性不同。[搜索实现](src/runtime/store/trace.ts) · [原语](src/runtime/primitives.ts) · [现行断言](test/foundation.test.mjs) · [宿主样例](references/reading/penguin-harness/packages/core/test/fixtures/trace-bytes.jsonl) | 用一次 Codex 镜像、一次真实重复发言和一次 DSH 继承说明默认命中应是什么。即使改变默认过滤，也要能凭授权引用复查原文。再决定普通词、含标点的短语和高级表达式分别承诺什么。工具路径需按来源的结构化参数核对；命中一次文件调用只能证明发生过调用。[工具字段](src/runtime/adapters/tools.ts) |
 | Hook、刷新与查询同时运行 | 写侧 `syncWorkspace` 配置 10 秒等待，`refresh` 写连接配置 5 秒；查询子进程、刷新前的只读探测和普通 CLI 连接没有显式 timeout。插件建库没有显式设置 WAL。`track` 的 BEGIN 在 try 外，后续异常时无条件回滚；`migrate` 依赖 finally 关闭连接。Hook 输入解析和读文件异常可直接冒出。[刷新](src/runtime/store/refresh.ts) · [CLI](src/runtime/cli.ts) · [Hook](src/runtime/hook.ts) · [查询进程](src/runtime/query.ts) | 先约定锁等待与失败时用户能看到什么，再比较事务方案。分别考察读写重叠、提交失败、重试和原始异常。WAL 伴生文件的访问应按支持版本和路径实测；把整个目录都授予查询脚本会扩大读取范围。上游将事务原子性、等待和重试分别处理。[上游事务 ADR 0006](https://github.com/tommy0103/obelisk/blob/ae94d182a3811a4f6a1d5128fc666a96e5bee113/docs/adr/0006-write-transaction-rollback-and-concurrency.md) |
+
+0001 验收后按原评审的 P0 顺序进入读写争用。短时排他锁与活跃 WAL 的实测结果、实施范围和交接 prompt 见[修改记录 0002](changes/0002-sqlite-read-contention.md)。
 
 ## 性能判断要怎样核实
 

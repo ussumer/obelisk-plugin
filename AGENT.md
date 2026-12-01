@@ -1,6 +1,6 @@
 # Obelisk 插件 · 本对话协作约定
 
-本对话负责核对行为、记录决策，以及给实现会话写 prompt。用户在这里逐项确定范围，由用户把 prompt 转交另一个会话。本对话写评审和交接文档；构建、测试和打包由实现会话执行。[构建与测试入口](package.json)
+本对话负责核对行为、记录决策，以及给实现会话写 prompt。用户在这里逐项确定范围，由用户把 prompt 转交另一个会话。实现会话负责编码和自测；用户要求验收时，本对话在隔离副本独立验证，在原修改记录追加结论。通过后再进入下一项。[构建与测试入口](package.json)
 
 接续对话先读[两份评审合读](REVIEW-SYNTHESIS.zh.md)，再查有关的[架构评审](ARCHITECTURE-REVIEW.zh.md)或[实现评价原文](IMPLEMENTATION-REVIEW.zh.md)。旧交接、旧验收和原文中的优先级各有日期。对现状有疑问就回到当前宿主入口、源码和测试断言。
 
@@ -20,4 +20,4 @@
 - **增量与故障。** 对所讨论的改动说明失败前后哪些原文、引用、文件游标与消费水位可见。半行、已结束的坏行、被改写的已提交前缀有不同后果。任何跳过、回填或重试都应能解释诊断、恢复和重复执行的结果。[导入](src/runtime/store/trace.ts) · [追加及恢复测试](test/refresh.test.mjs)
 - **验收。** 选择这次改动真正服务的入口，验证一个正常样例和能推翻方案的反例。默认工作区遗漏要从工作区入口验，宿主集成要从已安装插件验。性能主张写明负载、前后测量和仍未知的部分。单测、合成差分、历史迁移和线上吞吐各自只支持它们测过的结论。[项目测试](test/project.test.mjs) · [上游差分脚本](test/compare-obelisk.mjs)
 
-首项已确定的行为是 Penguin 残行恢复，见[修改记录与实现 prompt](changes/0001-penguin-trace-recovery.md)。
+进度：[0001 Penguin 残行恢复已通过验收](changes/0001-penguin-trace-recovery.md)；[0002 索引读写争用已完成对照，待实现](changes/0002-sqlite-read-contention.md)。
