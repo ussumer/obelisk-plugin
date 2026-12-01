@@ -16,7 +16,7 @@ export function syncWorkspace(
   const base = process.env.OBELISK_DATA_HOME ?? join(homedir(), '.local', 'share', 'penguin-obelisk');
   const database = join(base, 'projects', space, 'history.sqlite');
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
-  const db = openHistory(database, 'write', 10_000);
+  const db = openHistory(database, 'live', 10_000);
   try {
     db.exec(
       'CREATE TABLE IF NOT EXISTS archive_space(singleton INTEGER PRIMARY KEY CHECK(singleton=1),workspace TEXT NOT NULL)',

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import {
+  accessSync,
   appendFileSync,
   chmodSync,
+  constants,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -46,6 +49,87 @@ function setup(t) {
   return { root, work, script, header };
 }
 
+test(
+  'ordinary import: single-file copy supports query, search and resolve in a read-only directory',
+  {
+    skip: !process.getuid || process.getuid() === 0 ? 'requires an unprivileged POSIX user' : false,
+  },
+  (t) => {
+    const { root, script, header } = setup(t);
+    const traces = join(root, 'traces');
+    const sourceDir = join(root, 'source');
+    const destination = join(root, 'read only');
+    for (const dir of [traces, sourceDir, destination]) mkdirSync(dir);
+    const fileName = 'history.sqlite';
+    const source = join(sourceDir, fileName);
+    const copy = join(destination, fileName);
+    const raw = Buffer.from(line('history 单文件'));
+    writeFileSync(join(traces, 's.jsonl'), Buffer.concat([Buffer.from(header), raw]));
+    execFileSync(process.execPath, [cli, 'import', source, traces]);
+    assert.deepEqual(readdirSync(sourceDir), [fileName]);
+    copyFileSync(source, copy);
+    const before = readFileSync(copy);
+    const snapshot = JSON.parse(execFileSync(process.execPath, [cli, 'query', source, script]));
+    const ref = snapshot.hits[0].ref;
+    const expectedSearch = JSON.parse(execFileSync(process.execPath, [cli, 'search', source, 'history']));
+
+    chmodSync(copy, 0o444);
+    chmodSync(destination, 0o555);
+    try {
+      for (const path of [copy, destination])
+        assert.throws(() => accessSync(path, constants.W_OK), { code: 'EACCES' });
+      const results = [
+        ['query', script],
+        ['search', 'history'],
+        ['resolve', ref],
+      ].map(([command, arg]) => {
+        const result = spawnSync(process.execPath, [cli, command, copy, arg]);
+        return { command, ...result };
+      });
+      for (const r of results)
+        assert.equal(r.status, 0, results.map((x) => x.command + ': ' + x.stderr).join('\n'));
+      const [query, search, resolved] = results;
+      const actual = JSON.parse(query.stdout);
+      assert.deepEqual(actual, snapshot);
+      assert.equal(actual.hits.length, 1);
+      assert.deepEqual(Buffer.from(actual.hits[0].text), raw);
+      const hits = JSON.parse(search.stdout);
+      assert.deepEqual(hits, expectedSearch);
+      assert.equal(hits.length, 1);
+      assert.deepEqual(execFileSync(process.execPath, [cli, 'resolve', copy, JSON.stringify(hits[0])]), raw);
+      assert.deepEqual(resolved.stdout, raw);
+      assert.deepEqual(readFileSync(copy), before);
+      assert.deepEqual(readdirSync(destination), [fileName]);
+    } finally {
+      chmodSync(destination, 0o755);
+      chmodSync(copy, 0o600);
+    }
+  },
+);
+
+test('track promotes an imported archive to WAL; ordinary imports preserve its live journal', (t) => {
+  const { root, script, header } = setup(t);
+  const dbPath = join(root, 'history.sqlite');
+  const traces = join(root, 'traces');
+  mkdirSync(traces);
+  writeFileSync(join(traces, 's.jsonl'), header + line('history A'));
+  const run = (command, arg) => JSON.parse(execFileSync(process.execPath, [cli, command, dbPath, arg]));
+  run('import', traces);
+  const before = run('query', script);
+  run('track', traces);
+  const reader = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    assert.equal(reader.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+    reader.exec('BEGIN');
+    reader.prepare('SELECT count(*) FROM records').get();
+    assert.equal(run('import', traces).added, 0);
+    assert.equal(reader.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+  } finally {
+    reader.close();
+  }
+  assert.deepEqual(run('query', script), before);
+});
+
 test('DELETE archive: query, search and direct evidence reads wait for a short exclusive lock; expiry reports SQLITE_BUSY', async (t) => {
   const { root, script, header } = setup(t);
   const traces = join(root, 'traces');
@@ -55,8 +139,7 @@ test('DELETE archive: query, search and direct evidence reads wait for a short e
   execFileSync(process.execPath, [cli, 'import', dbPath, traces]);
   const holder = new DatabaseSync(dbPath);
   try {
-    assert.equal(holder.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
-    assert.equal(holder.prepare('PRAGMA journal_mode=DELETE').get().journal_mode, 'delete');
+    assert.equal(holder.prepare('PRAGMA journal_mode').get().journal_mode, 'delete');
     const ref = holder.prepare('SELECT stable_ref FROM records ORDER BY start DESC LIMIT 1').get().stable_ref;
     holder.exec('BEGIN EXCLUSIVE');
     const reads = Promise.all([

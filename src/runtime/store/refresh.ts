@@ -63,7 +63,7 @@ export function trackMain() {
   const [database, source, directory, ...extra] = process.argv.slice(2);
   if (!database || !source || !directory || extra.length)
     throw new Error('Usage: node refresh.mjs DATABASE SOURCE DIRECTORY');
-  const db = openHistory(database, 'write');
+  const db = openHistory(database, 'live');
   try {
     console.log(JSON.stringify(track(db, directory, source)));
   } finally {

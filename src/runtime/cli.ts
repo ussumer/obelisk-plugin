@@ -38,7 +38,8 @@ if (command === 'query') {
   console.log(JSON.stringify(refresh(database)));
 } else {
   if (command === 'search' || command === 'call') refresh(database);
-  const db = openHistory(database, ['import', 'migrate', 'track'].includes(command) ? 'write' : 'read');
+  const mode = command === 'track' ? 'live' : ['import', 'migrate'].includes(command) ? 'write' : 'read';
+  const db = openHistory(database, mode);
   try {
     switch (command) {
       case 'migrate':
