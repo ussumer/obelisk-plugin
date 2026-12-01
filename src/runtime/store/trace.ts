@@ -7,7 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { setupDshViews, prepareDshViews, logicalView } from '../dsh-seeds.js';
 import { prepareToolFacts } from '../tool-events.js';
 import { hasSemantics, prepareSemantics } from '../semantics.js';
-import { fileProject, resolvedOwner, sameWorkspace, withinWorkspace } from './scope.js';
+import { fileProject, resolvedOwner, sameDirectory, sameWorkspace, withinWorkspace } from './scope.js';
 import { segments, lines } from './sources.js';
 import { lstatSync, statSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -217,7 +217,7 @@ export function importDirectory(
           if (!cursor && !inherited) {
             const owner = fileProject(adapter, adapter.ownerFile?.(file) ?? file);
             const canonical = resolvedOwner(owner);
-            if (!canonical || relative(canonical, workspace) !== '') {
+            if (!canonical || !sameDirectory(canonical, workspace)) {
               // Cache only a stable file with a positively resolved foreign owner.
               if (scanning && cache && observed && owner && canonical)
                 cache.remember(source, file, observed, owner);
