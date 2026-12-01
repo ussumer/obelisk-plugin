@@ -26,7 +26,7 @@ function matchingDirectoryIds(a: string, b: string) {
   }
 }
 
-export function directorySpelling(path: string): string {
+function directorySpelling(path: string): string {
   const parent = dirname(path);
   if (parent === path) return path;
   const base = directorySpelling(parent);
