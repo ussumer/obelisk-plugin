@@ -26,7 +26,7 @@
 | 普通搜索和按引用取证 | CLI `search` 按字面短语查逻辑视图，过滤 hidden、duplicate 和 meta，没有结果上限。Skill `fts` 接受 FTS5 表达式，走物理记录，默认 20 条。Skill 文档和测试都明确允许隐藏记录命中。即使两者都用参数绑定，FTS5 表达式仍有自己的语法。Penguin 的工具名、thinking 文本和子会话指针保存在原始行，各自在全文索引里的可发现性不同。[搜索实现](src/runtime/store/trace.ts) · [原语](src/runtime/primitives.ts) · [现行断言](test/foundation.test.mjs) · [宿主样例](references/reading/penguin-harness/packages/core/test/fixtures/trace-bytes.jsonl) | 用一次 Codex 镜像、一次真实重复发言和一次 DSH 继承说明默认命中应是什么。即使改变默认过滤，也要能凭授权引用复查原文。再决定普通词、含标点的短语和高级表达式分别承诺什么。工具路径需按来源的结构化参数核对；命中一次文件调用只能证明发生过调用。[工具字段](src/runtime/adapters/tools.ts) |
 | Hook、刷新与查询同时运行 | 写侧 `syncWorkspace` 配置 10 秒等待，`refresh` 写连接配置 5 秒；查询子进程、刷新前的只读探测和普通 CLI 连接没有显式 timeout。插件建库没有显式设置 WAL。`track` 的 BEGIN 在 try 外，后续异常时无条件回滚；`migrate` 依赖 finally 关闭连接。Hook 输入解析和读文件异常可直接冒出。[刷新](src/runtime/store/refresh.ts) · [CLI](src/runtime/cli.ts) · [Hook](src/runtime/hook.ts) · [查询进程](src/runtime/query.ts) | 先约定锁等待与失败时用户能看到什么，再比较事务方案。分别考察读写重叠、提交失败、重试和原始异常。WAL 伴生文件的访问应按支持版本和路径实测；把整个目录都授予查询脚本会扩大读取范围。上游将事务原子性、等待和重试分别处理。[上游事务 ADR 0006](https://github.com/tommy0103/obelisk/blob/ae94d182a3811a4f6a1d5128fc666a96e5bee113/docs/adr/0006-write-transaction-rollback-and-concurrency.md) |
 
-0001 验收后按原评审的 P0 顺序进入读写争用。短时排他锁与活跃 WAL 的实测结果、实施范围和交接 prompt 见[修改记录 0002](changes/0002-sqlite-read-contention.md)。
+[0002](changes/0002-sqlite-read-contention.md) 已在 a032fa5 通过独立验收。[0003](changes/0003-claude-subagent-workspace.md) 已在 0a45db6 通过工作区归属及增量冲突独立验收。
 
 ## 性能判断要怎样核实
 

@@ -20,3 +20,7 @@ node --test test/claude-workspace.test.mjs test/workflow-runs.test.mjs test/suba
 ```
 
 两版针对性各 6/6、全量各 36/36，均零跳过。另在 Node 26 的默认入口先放无 cwd 的嵌套子文件，首查零命中；补入归属当前工作区的父文件后命中 1 条，连续两次查询能还原原始 CRLF 行。未测其他非标准嵌套布局或生产数据规模。
+
+## 计划侧独立验收通过（e8585a1）
+
+在 Linux /mnt/c 下从提交分别隔离构建，Node 24.14.0 和 26.13.1 全量 npm test 各 36/36，零跳过。另用默认 Skill：A 的两个 run 各有一份同名、同字节的 agent-17.jsonl，B 也有同名子文件。A 的父文件未出现时零命中；父文件补齐后 A 的两份证据分段引用不同，都还原原中文 CRLF 字节，B 的独立记录仅 B 命中，重复查询结果稳定。

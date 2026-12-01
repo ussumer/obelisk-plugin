@@ -55,3 +55,9 @@ node --test test/sqlite-contention.test.mjs test/refresh.test.mjs test/penguin-r
 | 26.13.1 | 8/8 | 40/40 |
 
 两版均零跳过。测试覆盖 WSL/Linux 的本地文件权限、真实 SQLite 写锁与已安装的入口命令。耗时是独立 hook 进程的墙钟；未测宿主 UI 的首 token 延迟、原生 Windows ACL 或网络文件系统上的阻塞 I/O。
+
+## 计划侧独立验收通过（f25da85）
+
+Linux 隔离构建，Node 24.14.0 和 26.13.1 全量 npm test 各 40/40，零跳过。另在两个版本中分别安装插件，从各自 Agent State 的 hooks.json 解析并直接运行 user_prompt 命令。空输入、坏 JSON、null、数字、数组、无效或相对 trace_path、消失及无读取权限的 trace 均退出 0，stdout 为空，无索引副作用，stderr 未回显输入的 prompt。
+
+合法首行和一条消息发布后，用独立连接持 BEGIN IMMEDIATE，再追加一条中文 CRLF 消息并触发 hook。两版分别用 0.090 秒和 0.062 秒退出 0（含进程启动），原引用、游标和水位均保持原值。解锁后再触发 hook，新增原文逐字节匹配，水位从 2 到 3，再触发保持 3。损坏隔离数据库的文件头，hook 退出非零并明确报告 file is not a database。工作树重新构建后空 stdin 入口也正常退出。上述用时仅针对已安装的 hook 子进程；未测 UI 首 token 延迟和原生 Windows ACL。

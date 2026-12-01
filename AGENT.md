@@ -1,8 +1,14 @@
 # Obelisk 插件 · 本对话协作约定
 
-本对话负责核对行为、记录决策，以及给实现会话写 prompt。用户在这里逐项确定范围，由用户把 prompt 转交另一个会话。实现会话负责编码和自测；用户要求验收时，本对话在隔离副本独立验证，在原修改记录追加结论。通过后再进入下一项。[构建与测试入口](package.json)
+本对话负责核对行为、记录决策，以及给实现会话写 prompt。用户在这里逐项确定范围，「计划」直接把 prompt 发给「执行」。「执行」负责编码和自测。「计划」收到提交回传后立即从该提交建立隔离副本，自行运行独立验证，并将实测结果追加到原修改记录。验收失败时直接向「执行」回传复现步骤和返修要求。通过后再进入下一项。[构建与测试入口](package.json)
+
+旧架构评审仅作为设计背景和历史验收参考。后续选题以新实现评价及当前提交可复现的行为为依据。
 
 接续对话先读[两份评审合读](REVIEW-SYNTHESIS.zh.md)，再查有关的[架构评审](ARCHITECTURE-REVIEW.zh.md)或[实现评价原文](IMPLEMENTATION-REVIEW.zh.md)。旧交接、旧验收和原文中的优先级各有日期。对现状有疑问就回到当前宿主入口、源码和测试断言。
+
+## 执行会话回传
+
+每项实现和自测完成后，「执行」直接发消息给本项目的「计划」会话，附上修改记录、可供独立验收的提交号、测试结果和仍待验证的范围。
 
 ## 一次聊一个行为
 
@@ -20,4 +26,18 @@
 - **增量与故障。** 对所讨论的改动说明失败前后哪些原文、引用、文件游标与消费水位可见。半行、已结束的坏行、被改写的已提交前缀有不同后果。任何跳过、回填或重试都应能解释诊断、恢复和重复执行的结果。[导入](src/runtime/store/trace.ts) · [追加及恢复测试](test/refresh.test.mjs)
 - **验收。** 选择这次改动真正服务的入口，验证一个正常样例和能推翻方案的反例。默认工作区遗漏要从工作区入口验，宿主集成要从已安装插件验。性能主张写明负载、前后测量和仍未知的部分。单测、合成差分、历史迁移和线上吞吐各自只支持它们测过的结论。[项目测试](test/project.test.mjs) · [上游差分脚本](test/compare-obelisk.mjs)
 
-进度：[0001 Penguin 残行恢复已通过验收](changes/0001-penguin-trace-recovery.md)；[0002 索引读写争用已完成对照，待实现](changes/0002-sqlite-read-contention.md)。
+在 Linux 下使用 /mnt/c/dev/penguin/penguin-harness-obelisk 运行命令和修改仓库。
+
+进度：[0001 残行恢复](changes/0001-penguin-trace-recovery.md)与[0002 只读归档](changes/0002-sqlite-read-contention.md)已通过独立验收，[0003 Claude 子会话工作区归属](changes/0003-claude-subagent-workspace.md)已在返修提交 0a45db6 通过独立验收。
+
+[0004 Penguin 工具名检索](changes/0004-penguin-tool-name-search.md) 已在 d0e12d3 通过独立验收。
+
+[0005 工作区查询的重复读取与逐文件写侧开销](changes/0005-workspace-refresh-cost.md) 已在 a5dd7c3 通过独立验收。
+
+[0006 单会话导入的归属探测](changes/0006-session-attribution-probe.md) 已在 3f3be65 通过独立验收。
+
+[0007 嵌套 workflow 子会话](changes/0007-claude-workflow-subagent-scope.md) 已通过独立验收。[0008 工作区目录身份](changes/0008-workspace-path-identity.md) 保留目录身份与工作区隔离修复，已按用户决定撤回跨拼写自动找库。
+
+[0009 逻辑检索与下钻窗口](changes/0009-logical-retrieval-primitives.md) 已在 35a82c2 通过独立验收。
+
+[0010 可选 user_prompt 同步的失败处理](changes/0010-user-prompt-hook-failures.md) 已在 f25da85 通过独立验收。
