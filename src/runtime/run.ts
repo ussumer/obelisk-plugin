@@ -1,9 +1,10 @@
-import { DatabaseSync, constants as c } from 'node:sqlite';
+import { openHistory } from './store/database.js';
+import { constants as c } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { primitives } from './primitives.js';
 
 const [database, script, caller] = process.argv.slice(2);
-const db = new DatabaseSync(database, { readOnly: true });
+const db = openHistory(database, 'read');
 try {
   db.exec('BEGIN');
   const current =

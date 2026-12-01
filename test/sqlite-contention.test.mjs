@@ -1,0 +1,226 @@
+import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { agentStateDir, installPlugin, readLibraryPackage, tracesDir } from '@prismshadow/penguin-core';
+import { importDirectory } from '../src/trace.mjs';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const cli = join(repo, 'trace.mjs');
+const node = promisify(execFile);
+const line = (text) =>
+  JSON.stringify({ type: 'model_msg', payload: { type: 'text', role: 'user', text } }) + '\r\n';
+
+function setup(t) {
+  const root = mkdtempSync(join(tmpdir(), 'obelisk-sqlite-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const work = join(root, 'workspace');
+  mkdirSync(work);
+  const script = join(work, 'review.mjs');
+  writeFileSync(
+    script,
+    `export default ({sql,fts,resolve}) => ({
+    hits:fts('history', {limit:10}).map(h=>({ref:h.stable_ref,text:resolve(h.stable_ref).toString()}))
+      .sort((a,b)=>a.text.localeCompare(b.text)),
+    seq:sql('SELECT max(seq) AS seq FROM ingest_changes')[0].seq
+  })`,
+  );
+  const header =
+    JSON.stringify({ type: 'session_meta', payload: { session_id: 's', workspace: work } }) + '\n';
+  return { root, work, script, header };
+}
+
+test('DELETE archive: query, search and direct evidence reads wait for a short exclusive lock; expiry reports SQLITE_BUSY', async (t) => {
+  const { root, script, header } = setup(t);
+  const traces = join(root, 'traces');
+  mkdirSync(traces);
+  writeFileSync(join(traces, 's.jsonl'), header + line('history A'));
+  const dbPath = join(root, 'legacy.sqlite');
+  execFileSync(process.execPath, [cli, 'import', dbPath, traces]);
+  const holder = new DatabaseSync(dbPath);
+  try {
+    assert.equal(holder.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+    assert.equal(holder.prepare('PRAGMA journal_mode=DELETE').get().journal_mode, 'delete');
+    const ref = holder.prepare('SELECT stable_ref FROM records ORDER BY start DESC LIMIT 1').get().stable_ref;
+    holder.exec('BEGIN EXCLUSIVE');
+    const reads = Promise.all([
+      node(process.execPath, [cli, 'query', dbPath, script]),
+      node(process.execPath, [cli, 'search', dbPath, 'history']),
+      node(process.execPath, [cli, 'resolve', dbPath, ref]),
+      node(process.execPath, [join(repo, 'skills/history-research/scripts/run.js'), dbPath, script]),
+    ]);
+    const release = setTimeout(() => holder.exec('COMMIT'), 650);
+    try {
+      const [query, search, resolved, worker] = await reads;
+      assert.deepEqual(JSON.parse(query.stdout), { hits: [{ ref, text: line('history A') }], seq: 2 });
+      assert.deepEqual(JSON.parse(worker.stdout), JSON.parse(query.stdout));
+      assert.equal(JSON.parse(search.stdout)[0].body, 'history A');
+      assert.equal(resolved.stdout, line('history A'));
+    } finally {
+      clearTimeout(release);
+    }
+    holder.exec('BEGIN EXCLUSIVE');
+    const start = performance.now();
+    await assert.rejects(
+      node(process.execPath, [cli, 'query', dbPath, script], { timeout: 15_000 }),
+      (error) => {
+        assert.equal(error.code, 1);
+        assert.match(error.stderr, /database is locked/);
+        assert.match(error.stderr, /errcode: 5\b/);
+        return true;
+      },
+    );
+    assert.ok(performance.now() - start >= 4500);
+    holder.exec('ROLLBACK');
+    assert.equal(holder.prepare('PRAGMA journal_mode').get().journal_mode, 'delete');
+  } finally {
+    holder.close();
+  }
+  chmodSync(dbPath, 0o444);
+  try {
+    const before = readFileSync(dbPath);
+    assert.equal(JSON.parse((await node(process.execPath, [cli, 'query', dbPath, script])).stdout).seq, 2);
+    assert.deepEqual(readFileSync(dbPath), before);
+    assert.equal(existsSync(dbPath + '-wal'), false);
+  } finally {
+    chmodSync(dbPath, 0o600);
+  }
+});
+
+test('installed hook and Skill: active WAL exposes only committed evidence and preserves its watermark', async (t) => {
+  const { root, work, script, header } = setup(t);
+  const server = join(root, 'server');
+  const project = 'test_project',
+    agent = 'test_agent';
+  const plugin = readLibraryPackage(repo);
+  await installPlugin(server, project, agent, plugin);
+  const state = agentStateDir(server, project, agent);
+  const hookDir = join(state, 'hooks', plugin.name);
+  const cmd = JSON.parse(readFileSync(join(hookDir, 'hooks.json'))).user_prompt[0].command;
+  const skill = join(state, 'skills', 'history-research', 'scripts', 'query.mjs');
+  const traces = tracesDir(server, project, agent);
+  mkdirSync(join(traces, 'day'), { recursive: true });
+  const trace = join(traces, 'day', 's.jsonl');
+  const data = join(root, 'indexes');
+  const env = {
+    ...process.env,
+    OBELISK_DATA_HOME: data,
+    OBELISK_PENGUIN_ROOT: traces,
+    OBELISK_CLAUDE_ROOT: join(root, 'no-claude'),
+    OBELISK_CODEX_ROOT: join(root, 'no-codex'),
+    OBELISK_DSH_ROOT: join(root, 'no-dsh'),
+  };
+  const hook = () =>
+    execFileSync(process.execPath, [join(hookDir, cmd)], {
+      cwd: hookDir,
+      env,
+      input: JSON.stringify({ hook: 'user_prompt', session_id: 's', trace_path: trace, prompt: 'review' }),
+    });
+  const query = async (...args) =>
+    JSON.parse((await node(process.execPath, [skill, ...args, script], { cwd: work, env })).stdout);
+  writeFileSync(trace, header + line('history A'));
+  hook();
+  const projects = join(data, 'projects');
+  const dbPath = join(projects, readdirSync(projects)[0], 'history.sqlite');
+  const writer = new DatabaseSync(dbPath);
+  try {
+    assert.equal(writer.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+    writer.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    appendFileSync(trace, line('history B'));
+    hook();
+    const committed = await query();
+    assert.equal(committed.seq, 3);
+    assert.deepEqual(
+      committed.hits.map((hit) => hit.text),
+      [line('history A'), line('history B')],
+    );
+    assert.ok(statSync(dbPath + '-wal').size > 32 && existsSync(dbPath + '-shm'));
+
+    // A default Skill query performs its own refresh before it opens the read snapshot.
+    // Hold that snapshot while the installed hook commits C. The script's own
+    // file is the release signal, inside its existing read permission.
+    const heldScript = join(work, 'held.mjs');
+    writeFileSync(
+      heldScript,
+      readFileSync(script, 'utf8').replace('export default', 'const snapshot =') +
+        `
+      import {readFileSync} from 'node:fs';
+      import {setTimeout as delay} from 'node:timers/promises';
+      export default async api => {
+        const before = snapshot(api);
+        process.stderr.write('snapshot ready\\n');
+        while (!readFileSync(import.meta.filename,'utf8').endsWith('// released')) await delay(20);
+        return [before,snapshot(api)];
+      }`,
+    );
+    const held = node(process.execPath, [skill, heldScript], { cwd: work, env, timeout: 15_000 });
+    const ready = new Promise((resolve) => {
+      let output = '';
+      held.child.stderr.on('data', (chunk) => {
+        output += chunk;
+        if (output.includes('snapshot ready')) resolve();
+      });
+    });
+    try {
+      await Promise.race([
+        ready,
+        held.then(() => {
+          throw new Error('Reader exited before acquiring snapshot');
+        }),
+      ]);
+      appendFileSync(trace, line('history C'));
+      writer.exec('BEGIN IMMEDIATE');
+      assert.equal(importDirectory(writer, traces), 1);
+      assert.equal(writer.prepare('SELECT max(seq) seq FROM ingest_changes').get().seq, 4);
+      assert.deepEqual(await query(dbPath), committed);
+      writer.exec('ROLLBACK');
+      assert.deepEqual(await query(dbPath), committed);
+      hook();
+      assert.equal(writer.prepare('SELECT max(seq) seq FROM ingest_changes').get().seq, 4);
+    } finally {
+      appendFileSync(heldScript, '\n// released');
+    }
+    const snapshots = JSON.parse((await held).stdout);
+    assert.deepEqual(snapshots, [committed, committed]);
+    const after = await query();
+    assert.equal(after.seq, 4);
+    assert.deepEqual(after.hits.slice(0, 2), committed.hits);
+    assert.equal(after.hits[2].text, line('history C'));
+    hook();
+    // Starting a default query also runs a writer for auto-sync. Let a short
+    // competing write roll back and verify that this path reads the committed rows.
+    writer.exec('BEGIN IMMEDIATE; DELETE FROM messages');
+    const release = setTimeout(() => writer.exec('ROLLBACK'), 500);
+    try {
+      assert.deepEqual(await query(), after);
+    } finally {
+      clearTimeout(release);
+      if (writer.isTransaction) writer.exec('ROLLBACK');
+    }
+
+    writeFileSync(
+      script,
+      `import {readFileSync} from 'node:fs';
+      export default () => {try {readFileSync(${JSON.stringify(dbPath + '-wal')});return 'read';} catch(e){return e.code;}}`,
+    );
+    assert.equal(await query(dbPath), 'ERR_ACCESS_DENIED');
+  } finally {
+    writer.close();
+  }
+});

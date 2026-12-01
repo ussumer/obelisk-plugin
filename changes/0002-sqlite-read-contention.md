@@ -30,3 +30,28 @@
 ## 实际修改与验证
 
 待实现会话回填。
+
+### 2026-12-01 实现完成
+
+**摘要**　插件创建新索引时启用 WAL。遇到短锁，刷新前的探测、CLI 和 Skill 查询子进程均可等待 5 秒，工作区同步沿用 10 秒。读事务只看到开始读取时已提交的历史。旧归档可以原地只读查询，超出等待预算时调用方能看到 SQLite 的锁错误。
+
+**改动。** [历史库连接](../src/runtime/store/database.ts)在打开连接时设置 SQLite 的 busy timeout。可写连接用数据库页数识别尚未初始化的空库，仅在这一步选择 WAL。[工作区同步与 hook](../src/runtime/store/project.ts)保留 10 秒的写等待；[刷新探测、刷新写入和登记入口](../src/runtime/store/refresh.ts)、[CLI](../src/runtime/cli.ts) 和 [Skill 查询子进程](../src/runtime/run.ts)使用 5 秒。等待预算按 SQLite 锁操作计算。默认 Skill 查询先做可写同步，这一步与其他写方争锁；进入只读事务后才固定查询快照。
+
+**实际验收。** [并发回归](../test/sqlite-contention.test.mjs)由测试进程先取得 SQLite 锁，再启动独立的 CLI 或 Skill 进程。WAL 用例通过 PenguinHarness core 0.2.20 的安装接口把插件装入临时 Agent State，使用已安装的 user_prompt hook 命令和 Skill 脚本访问同一份工作区索引。
+
+| 场景 | 观察结果 |
+| --- | --- |
+| 已有 DELETE 归档持有排他锁，约 650 ms 后释放 | `trace.mjs query`、`search`、直接 `resolve` 和查询 worker 都成功。A 的稳定引用可还原原始 CRLF 行。 |
+| 排他锁持续超过 5 秒 | `query` 退出码为 1，stderr 保留 `database is locked` 和 SQLite 原始 `errcode: 5`（SQLITE_BUSY）。释放锁后，将旧库设为只读再查询仍成功，文件字节相同，日志模式保持 DELETE。 |
+| 新工作区 WAL 中 A、B 已提交，另一个写事务已导入 C | 写方看到水位 4。活跃的 `-wal`、`-shm` 存在时，指定该索引的 Skill 查询只检索到 A、B，水位为 3，两条引用均能还原原文。写方回滚后读到相同结果。 |
+| 默认工作区查询已取得快照，此时安装后的 hook 提交 C | 同一查询在提交前后读到相同的 A、B、原文、引用和水位 3。下一次查询读到 C，水位为 4。重复 hook 和同步后引用与水位稳定。默认查询的前置同步也通过了短写锁释放后的复查。 |
+| 脚本尝试直接读工作区的 `-wal` | 得到 `ERR_ACCESS_DENIED`。SQLite 在原有脚本权限下能够正常查询已提交的 WAL 内容。 |
+
+Linux 上分别以 Node 24.14.0、26.13.1 从仓库根目录执行：
+
+```sh
+node --test test/sqlite-contention.test.mjs test/query.test.mjs test/refresh.test.mjs
+npm test
+```
+
+两个版本的针对性回归各 4/4 通过，全量测试（含重新构建）各 27/27 通过。此次实测覆盖本地文件系统和进程间争锁。Windows、macOS、网络文件系统及长时间多写方压力未实测。

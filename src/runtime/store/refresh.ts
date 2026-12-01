@@ -1,6 +1,7 @@
 import { isEntry } from '../platform.js';
 import { select } from '../types.js';
-import { DatabaseSync } from 'node:sqlite';
+import { openHistory } from './database.js';
+import type { DatabaseSync } from 'node:sqlite';
 import { realpathSync } from 'node:fs';
 import { importDirectory } from './trace.js';
 
@@ -22,7 +23,7 @@ export function track(db: DatabaseSync, directory: string, source = 'penguin') {
 // Ordinary imports create frozen archives. Only the explicit track command
 // enrolls a live directory, so old, shared and read-only archives stay usable.
 export function refresh(database: string) {
-  const probe = new DatabaseSync(database, { readOnly: true });
+  const probe = openHistory(database, 'read');
   try {
     if (
       !probe.prepare("SELECT 1 FROM sqlite_master WHERE name='tracked_roots'").get() ||
@@ -32,7 +33,7 @@ export function refresh(database: string) {
   } finally {
     probe.close();
   }
-  const db = new DatabaseSync(database, { timeout: 5000 });
+  const db = openHistory(database, 'write');
   try {
     const roots = select<{ source: string; root: string }>(
       db,
@@ -62,7 +63,7 @@ export function trackMain() {
   const [database, source, directory, ...extra] = process.argv.slice(2);
   if (!database || !source || !directory || extra.length)
     throw new Error('Usage: node refresh.mjs DATABASE SOURCE DIRECTORY');
-  const db = new DatabaseSync(database, { timeout: 5000 });
+  const db = openHistory(database, 'write');
   try {
     console.log(JSON.stringify(track(db, directory, source)));
   } finally {

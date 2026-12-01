@@ -3,7 +3,7 @@ import { foundation } from './store/foundation.js';
 import { track, refresh } from './store/refresh.js';
 import { runQuery } from './query.js';
 import { expand, resolveRef } from './archive.js';
-import { DatabaseSync } from 'node:sqlite';
+import { openHistory } from './store/database.js';
 import { callRecords, importDirectory, resolve, search } from './store/trace.js';
 
 import { sources } from './store/sources.js';
@@ -38,7 +38,7 @@ if (command === 'query') {
   console.log(JSON.stringify(refresh(database)));
 } else {
   if (command === 'search' || command === 'call') refresh(database);
-  const db = new DatabaseSync(database, { readOnly: !['import', 'migrate', 'track'].includes(command) });
+  const db = openHistory(database, ['import', 'migrate', 'track'].includes(command) ? 'write' : 'read');
   try {
     switch (command) {
       case 'migrate':

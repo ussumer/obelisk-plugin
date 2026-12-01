@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { openHistory } from './database.js';
 import { adapters } from '../adapters/index.js';
 import { importDirectory } from './trace.js';
 
@@ -16,7 +16,7 @@ export function syncWorkspace(
   const base = process.env.OBELISK_DATA_HOME ?? join(homedir(), '.local', 'share', 'penguin-obelisk');
   const database = join(base, 'projects', space, 'history.sqlite');
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(database, { timeout: 10000 });
+  const db = openHistory(database, 'write', 10_000);
   try {
     db.exec(
       'CREATE TABLE IF NOT EXISTS archive_space(singleton INTEGER PRIMARY KEY CHECK(singleton=1),workspace TEXT NOT NULL)',
