@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importDirectory } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.mjs';
+import { evidence } from '../skills/history-research/scripts/evidence.js';
 
 test('session discovery preserves exact-ID precedence, project scope and bounded literal fragments', t => {
   const root=mkdtempSync(join(tmpdir(),'session-catalog-'));

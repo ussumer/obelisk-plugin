@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { importDirectory } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.mjs';
+import { evidence } from '../skills/history-research/scripts/evidence.js';
 
 test('native Claude run is discoverable before its parent result, and its previous bytes remain citable', t => {
   const root = mkdtempSync(join(tmpdir(), 'native-run-'));

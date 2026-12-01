@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importDirectory } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.mjs';
+import { evidence } from '../skills/history-research/scripts/evidence.js';
 
 test('search hits retain exact citations; chronological and parent windows distinguish sibling branches', t => {
   const root = mkdtempSync(join(tmpdir(),'messages-'));

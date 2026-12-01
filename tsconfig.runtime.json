@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src/runtime",
+    "outDir": "skills/history-research/scripts",
+    "noEmit": false,
+    "noEmitOnError": true
+  },
+  "include": ["src/runtime/**/*.ts", "src/runtime/**/*.mts"]
+}

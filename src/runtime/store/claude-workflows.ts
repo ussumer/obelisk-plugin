@@ -1,8 +1,9 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 
-export function prepareWorkflows(db) {
+export function prepareWorkflows(db: DatabaseSync) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS workflow_versions (
       segment TEXT NOT NULL, sha256 TEXT NOT NULL, session TEXT NOT NULL, run_id TEXT NOT NULL,
@@ -17,8 +18,10 @@ export function prepareWorkflows(db) {
       FROM workflow_versions v JOIN workflow_heads USING(segment,sha256);
   `);
   const add = db.prepare('INSERT OR IGNORE INTO workflow_versions VALUES(?,?,?,?,?)');
-  const publish = db.prepare('INSERT INTO workflow_heads VALUES(?,?) ON CONFLICT(segment) DO UPDATE SET sha256=excluded.sha256 WHERE sha256!=excluded.sha256');
-  return (file, segment) => {
+  const publish = db.prepare(
+    'INSERT INTO workflow_heads VALUES(?,?) ON CONFLICT(segment) DO UPDATE SET sha256=excluded.sha256 WHERE sha256!=excluded.sha256'
+  );
+  return (file: string, segment: string) => {
     const bytes = readFileSync(file);
     const run = JSON.parse(bytes.toString('utf8'));
     if (typeof run?.runId !== 'string' || !run.runId) return 0;
@@ -26,6 +29,6 @@ export function prepareWorkflows(db) {
     const digest = createHash('sha256').update(bytes).digest('hex');
     const { changes } = add.run(segment, digest, session, run.runId, bytes);
     publish.run(segment, digest);
-    return changes;
+    return Number(changes);
   };
 }

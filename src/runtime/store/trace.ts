@@ -1,15 +1,17 @@
-import { prepareDshViews, logicalView } from '../dsh-seeds.mjs';
-import { prepareToolFacts } from '../tool-events.mjs';
-import { hasSemantics, prepareSemantics } from '../semantics.mjs';
-import { prepareWorkflows } from './claude-workflows.mjs';
-import { sources, segments, readSegment, sessionId, lines, project } from './sources.mjs';
+import { select } from '../types.js';
+import type { DatabaseSync } from 'node:sqlite';
+import { prepareDshViews, logicalView } from '../dsh-seeds.js';
+import { prepareToolFacts } from '../tool-events.js';
+import { hasSemantics, prepareSemantics } from '../semantics.js';
+import { prepareWorkflows } from './claude-workflows.js';
+import { sources, segments, readSegment, sessionId, lines, project } from './sources.js';
 import { createHash } from 'node:crypto';
 import { resolve as absolute, relative, sep } from 'node:path';
 
-const hash = raw => createHash('sha256').update(raw).digest('hex');
+const hash = (raw: Buffer) => createHash('sha256').update(raw).digest('hex');
 const fields = 'source, session, segment, start, end, sha256';
 
-export function importDirectory(db, root, source = 'penguin') {
+export function importDirectory(db: DatabaseSync, root: string, source = 'penguin') {
   if (!sources.includes(source)) throw new Error(`Unknown source: ${source}`);
   root = absolute(root);
   const nested = db.isTransaction;
@@ -41,16 +43,26 @@ export function importDirectory(db, root, source = 'penguin') {
         );
     `);
     prepareDshViews(db);
-    const cursorFor = db.prepare('SELECT * FROM import_cursors WHERE root=? AND source=? AND segment=?');
-    const checkpoint = db.prepare(`INSERT INTO import_cursors VALUES(?,?,?,?,?,?) ON CONFLICT(root,source,segment)
+    const cursorFor = select<{ session: string; byte_end: number; prefix_sha256: string }>(
+      db,
+      'SELECT * FROM import_cursors WHERE root=? AND source=? AND segment=?'
+    );
+    const checkpoint =
+      db.prepare(`INSERT INTO import_cursors VALUES(?,?,?,?,?,?) ON CONFLICT(root,source,segment)
       DO UPDATE SET session=excluded.session,byte_end=excluded.byte_end,prefix_sha256=excluded.prefix_sha256`);
     const addToolFacts = prepareToolFacts(db);
     const classify = prepareSemantics(db);
-    const existing = db.prepare('SELECT sha256 FROM records WHERE source=? AND session=? AND segment=? AND start=?');
-    const insert = db.prepare('INSERT INTO records(source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+    const existing = db.prepare(
+      'SELECT sha256 FROM records WHERE source=? AND session=? AND segment=? AND start=?'
+    );
+    const insert = db.prepare(
+      'INSERT INTO records(source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+    );
     const index = db.prepare('INSERT INTO messages(rowid,body) VALUES(?,?)');
     const addLink = db.prepare('INSERT OR IGNORE INTO record_calls VALUES(?,?,?)');
-    const activate = db.prepare('INSERT INTO dsh_current VALUES(?,?) ON CONFLICT(session) DO UPDATE SET segment=excluded.segment');
+    const activate = db.prepare(
+      'INSERT INTO dsh_current VALUES(?,?) ON CONFLICT(session) DO UPDATE SET segment=excluded.segment'
+    );
     const importWorkflow = source === 'claude' ? prepareWorkflows(db) : null;
     let added = 0;
     for (const file of segments(root, source)) {
@@ -64,7 +76,7 @@ export function importDirectory(db, root, source = 'penguin') {
         const bytes = readSegment(file);
         const cursor = cursorFor.get(root, source, segment);
         const offset = cursor?.byte_end ?? 0;
-        const prefix = createHash('sha256').update(bytes.subarray(0,offset));
+        const prefix = createHash('sha256').update(bytes.subarray(0, offset));
         if (cursor && (bytes.length < offset || prefix.copy().digest('hex') !== cursor.prefix_sha256)) {
           throw new Error('Previously imported trace prefix changed');
         }
@@ -83,28 +95,49 @@ export function importDirectory(db, root, source = 'penguin') {
           }
           const { kind, timestamp, links, body } = project(source, row);
           const penguinCall = source === 'penguin' ? row.payload?.tool_call_id : null;
-          const { lastInsertRowid } = insert.run(...key, start + raw.length, digest, timestamp ?? null,
-            row.type ?? null, kind ?? null, penguinCall ?? null, raw);
-          addToolFacts(lastInsertRowid,source,row);
+          const { lastInsertRowid } = insert.run(
+            ...key,
+            start + raw.length,
+            digest,
+            timestamp ?? null,
+            row.type ?? null,
+            kind ?? null,
+            penguinCall ?? null,
+            raw
+          );
+          addToolFacts(lastInsertRowid, source, row);
           if (source !== 'penguin') {
             for (const { id, kind } of links) addLink.run(lastInsertRowid, id, kind);
           }
           if (body) {
             index.run(lastInsertRowid, body);
-            classify(lastInsertRowid,source,session,row,body);
+            classify(lastInsertRowid, source, session, row, body);
           }
           added++;
         }
-        if (end > offset) checkpoint.run(root,source,segment,session,end,
-          prefix.update(bytes.subarray(offset,end)).digest('hex'));
+        if (end > offset)
+          checkpoint.run(
+            root,
+            source,
+            segment,
+            session,
+            end,
+            prefix.update(bytes.subarray(offset, end)).digest('hex')
+          );
         if (source === 'dsh') {
-          if (db.prepare('SELECT 1 FROM dsh_seed_bounds WHERE session=? AND segment=? AND first_native_seq IS NULL').get(session,segment)) {
+          if (
+            db
+              .prepare(
+                'SELECT 1 FROM dsh_seed_bounds WHERE session=? AND segment=? AND first_native_seq IS NULL'
+              )
+              .get(session, segment)
+          ) {
             throw new Error('Seeded child is waiting for its end-seed record');
           }
           activate.run(session, segment);
         }
       } catch (error) {
-        throw new Error(`${segment}: ${error.message}`, { cause: error });
+        throw new Error(`${segment}: ${String(error)}`, { cause: error });
       }
     }
     db.exec(nested ? 'RELEASE trace_import' : 'COMMIT');
@@ -115,24 +148,35 @@ export function importDirectory(db, root, source = 'penguin') {
   }
 }
 
-export function search(db, phrase, source = null) {
-  prepareDshViews(db,true);
+export function search(db: DatabaseSync, phrase: string, source: string | null = null) {
+  prepareDshViews(db, true);
   if (!hasSemantics(db)) prepareSemantics(db, true);
-  return db.prepare(`SELECT ${fields}, kind, body FROM messages JOIN ${logicalView(db)} r ON r.id=messages.rowid
+  return db
+    .prepare(
+      `SELECT ${fields}, kind, body FROM messages JOIN ${logicalView(db)} r ON r.id=messages.rowid
     JOIN retrieval_policy p ON p.record_id=r.id
-    WHERE messages MATCH ? AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?) ORDER BY rank, source, session, segment, start`)
+    WHERE messages MATCH ? AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?) ORDER BY rank, source, session, segment, start`
+    )
     .all('"' + phrase.replaceAll('"', '""') + '"', source, source);
 }
 
-export function callRecords(db, session, callId, source = 'penguin') {
+export function callRecords(db: DatabaseSync, session: string, callId: string, source = 'penguin') {
   if (source === 'penguin') {
-    return db.prepare(`SELECT ${fields}, kind FROM records WHERE source=? AND session=? AND call_id=?
-      ORDER BY segment,start`).all(source, session, callId);
+    return db
+      .prepare(
+        `SELECT ${fields}, kind FROM records WHERE source=? AND session=? AND call_id=?
+      ORDER BY segment,start`
+      )
+      .all(source, session, callId);
   }
-  prepareDshViews(db,true);
+  prepareDshViews(db, true);
   if (logicalView(db) === 'records') return [];
-  return db.prepare(`SELECT ${fields}, c.kind FROM logical_records r JOIN record_calls c ON r.id=c.record_id
-    WHERE r.source=? AND r.session=? AND c.call_id=? ORDER BY segment,start,c.kind`).all(source, session, callId);
+  return db
+    .prepare(
+      `SELECT ${fields}, c.kind FROM logical_records r JOIN record_calls c ON r.id=c.record_id
+    WHERE r.source=? AND r.session=? AND c.call_id=? ORDER BY segment,start,c.kind`
+    )
+    .all(source, session, callId);
 }
 
-export { resolve } from '../evidence.mjs';
+export { resolve } from '../evidence.js';

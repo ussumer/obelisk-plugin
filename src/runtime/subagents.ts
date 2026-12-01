@@ -1,13 +1,35 @@
-import { sessionCatalog } from './sessions.mjs';
+import { type Locator, type Scope, type Cite, select } from './types.js';
+import type { DatabaseSync } from 'node:sqlite';
+import { sessionCatalog } from './sessions.js';
 
-export function agentTree(db, visible, message) {
-  function subagents(options={}) {
-    if (typeof options === 'string') options = {sessionId:options};
-    const {source=null,sessionId=null,project=null,projectPath=null,after=null,before=null,limit=100} = options;
+interface EdgeRow extends Locator {
+  parent_id: string;
+  child_id: string;
+  parent_call: string | null;
+  indexed: number;
+  messageCount: number;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export function agentTree(db: DatabaseSync, visible: string, message: Cite) {
+  function subagents(options: Scope | string = {}) {
+    if (typeof options === 'string') options = { sessionId: options };
+    const {
+      source = null,
+      sessionId = null,
+      project = null,
+      projectPath = null,
+      after = null,
+      before = null,
+      limit = 100,
+    } = options;
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Expected nonnegative limit');
     // Each edge must name a parent and a child. Keep the observation even
     // when the other transcript has not yet arrived in this project index.
-    const rows = db.prepare(`${sessionCatalog(visible)}, observations AS (
+    const rows = select<EdgeRow>(
+      db,
+      `${sessionCatalog(visible)}, observations AS (
       SELECT r.*,CASE
         WHEN source='dsh' THEN json_extract(CAST(raw AS TEXT),'$.parentSession')
         WHEN source='codex' AND envelope='session_meta' THEN coalesce(
@@ -37,11 +59,33 @@ export function agentTree(db, visible, message) {
         AND (? IS NULL OR parent.project LIKE ?) AND (? IS NULL OR parent.project_path=?)
         AND (? IS NULL OR julianday(coalesce(c.ended_at,e.timestamp))>julianday(?))
         AND (? IS NULL OR julianday(coalesce(c.started_at,e.timestamp))<julianday(?))
-      ORDER BY julianday(coalesce(c.ended_at,e.timestamp)) DESC,e.source,e.parent_id,e.child_id LIMIT ?`)
-      .all(source,source,sessionId,sessionId,project,project,projectPath,projectPath,after,after,before,before,limit);
-    return rows.map(row=>({source:row.source,session_id:row.parent_id,agent_id:row.child_id,
-      parent_tool_use_id:row.parent_call,indexed:!!row.indexed,messageCount:row.messageCount,
-      started_at:row.started_at,ended_at:row.ended_at,citation:message(row)}));
+      ORDER BY julianday(coalesce(c.ended_at,e.timestamp)) DESC,e.source,e.parent_id,e.child_id LIMIT ?`
+    ).all(
+      source,
+      source,
+      sessionId,
+      sessionId,
+      project,
+      project,
+      projectPath,
+      projectPath,
+      after,
+      after,
+      before,
+      before,
+      limit
+    );
+    return rows.map((row) => ({
+      source: row.source,
+      session_id: row.parent_id,
+      agent_id: row.child_id,
+      parent_tool_use_id: row.parent_call,
+      indexed: !!row.indexed,
+      messageCount: row.messageCount,
+      started_at: row.started_at,
+      ended_at: row.ended_at,
+      citation: message(row),
+    }));
   }
-  return {subagents};
+  return { subagents };
 }

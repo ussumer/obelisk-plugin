@@ -1,0 +1,8 @@
+node_modules/
+ifaces.json
+skills/history-research/scripts/
+*.tgz
+
+# Generated compatibility entry points
+/trace.mjs
+/src/*.mjs

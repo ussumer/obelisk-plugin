@@ -1,3 +1,4 @@
+import { type NativeRecord } from '../types.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
@@ -5,11 +6,11 @@ import { zstdDecompressSync } from 'node:zlib';
 export const sources = ['penguin', 'codex', 'claude', 'dsh'];
 const generation = /^session(?:\.v([1-9]\d*))?\.jsonl(\.zstd)?$/;
 
-export function* segments(dir, source) {
+export function* segments(dir: string, source: string): Generator<string> {
   let selected;
   let version = -1;
   const entries = readdirSync(dir, { withFileTypes: true });
-  const names = new Set(entries.filter(e => e.isFile()).map(e => e.name));
+  const names = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
   for (const entry of entries) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -35,28 +36,28 @@ export function* segments(dir, source) {
   if (selected) yield selected;
 }
 
-export function readSegment(file) {
+export function readSegment(file: string) {
   const data = readFileSync(file);
   return /\.zstd?$/.test(file) ? zstdDecompressSync(data) : data;
 }
 
-export function* lines(bytes, start = 0) {
+export function* lines(bytes: Buffer, start = 0) {
   while (start < bytes.length) {
     const newline = bytes.indexOf(10, start);
     if (newline < 0) return;
     const raw = bytes.subarray(start, newline + 1);
-    let row;
+    let row: NativeRecord;
     try {
       row = JSON.parse(raw.toString('utf8'));
     } catch (error) {
-      throw new Error(`Invalid record at byte ${start}: ${error.message}`, { cause: error });
+      throw new Error(`Invalid record at byte ${start}: ${String(error)}`, { cause: error });
     }
     yield { start, raw, row };
     start = newline + 1;
   }
 }
 
-export function sessionId(source, segment, bytes) {
+export function sessionId(source: string, segment: string, bytes: Buffer) {
   const first = lines(bytes).next().value?.row;
   if (!first) return;
   let id;
@@ -64,7 +65,10 @@ export function sessionId(source, segment, bytes) {
     case 'claude': {
       // Queue and snapshot entries can precede the first sessionId.
       for (const { row } of lines(bytes)) {
-        if (row.sessionId) { id = row.sessionId; break; }
+        if (row.sessionId) {
+          id = row.sessionId;
+          break;
+        }
       }
       id ??= basename(segment, '.jsonl');
       if (segment.includes('/subagents/') || basename(segment).startsWith('agent-')) {
@@ -73,8 +77,11 @@ export function sessionId(source, segment, bytes) {
       break;
     }
     case 'dsh':
-      if ((first.version ?? 0) !== Number(generation.exec(basename(segment))[1] ?? 0) ||
-          (first.version ?? 0) > 4) throw new Error('Unsupported or inconsistent DSH format generation');
+      if (
+        (first.version ?? 0) !== Number(generation.exec(basename(segment))![1] ?? 0) ||
+        (first.version ?? 0) > 4
+      )
+        throw new Error('Unsupported or inconsistent DSH format generation');
       if (first.type === 'session') id = first.id;
       break;
     case 'codex':
@@ -87,24 +94,27 @@ export function sessionId(source, segment, bytes) {
   return id;
 }
 
-function contentText(content) {
+function contentText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
-  return content.map(block => block?.text ?? contentText(block?.content)).filter(Boolean).join('\n');
+  return content
+    .map((block) => block?.text ?? contentText(block?.content))
+    .filter(Boolean)
+    .join('\n');
 }
 
-function printable(value) {
+function printable(value: unknown) {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-export function project(source, row) {
+export function project(source: string, row: NativeRecord) {
   const { type, payload: p = {}, data = {} } = row;
   const parts = [];
-  const links = [];
-  const link = (id, kind) => {
-    if (typeof id === 'string' && id) links.push({ id, kind });
+  const links: { id: string; kind: string }[] = [];
+  const link = (id: unknown, kind: string | undefined) => {
+    if (typeof id === 'string' && id && kind) links.push({ id, kind });
   };
-  let kind = type;
+  let kind: string | undefined = type;
   let timestamp = row.timestamp;
   switch (source) {
     case 'penguin':
@@ -117,10 +127,17 @@ export function project(source, row) {
       if (type === 'event_msg') parts.push(p.message);
       if (type === 'compacted') parts.push(p.message);
       if (type === 'response_item') {
-        parts.push(contentText(p.content), p.name, printable(p.arguments), printable(p.input),
-          typeof p.output === 'string' ? p.output : contentText(p.output));
-        if (['function_call', 'custom_tool_call', 'tool_search_call', 'web_search_call'].includes(kind)) link(p.call_id, 'tool_call');
-        if (['function_call_output', 'custom_tool_call_output', 'tool_search_output'].includes(kind)) link(p.call_id, 'tool_call_output');
+        parts.push(
+          contentText(p.content),
+          p.name,
+          printable(p.arguments),
+          printable(p.input),
+          typeof p.output === 'string' ? p.output : contentText(p.output)
+        );
+        if (['function_call', 'custom_tool_call', 'tool_search_call', 'web_search_call'].includes(kind))
+          link(p.call_id, 'tool_call');
+        if (['function_call_output', 'custom_tool_call_output', 'tool_search_output'].includes(kind))
+          link(p.call_id, 'tool_call_output');
       }
       break;
     case 'claude': {
@@ -137,9 +154,10 @@ export function project(source, row) {
     }
     case 'dsh': {
       const millis = row.time ?? row.createdAt;
-      if (Number.isFinite(millis)) timestamp = new Date(millis).toISOString();
+      if (typeof millis === 'number' && Number.isFinite(millis)) timestamp = new Date(millis).toISOString();
       const msg = data.message;
-      if (type.endsWith('/message') || type === 'tool/result') parts.push(contentText(msg?.content ?? data.content));
+      if (type.endsWith('/message') || type === 'tool/result')
+        parts.push(contentText(msg?.content ?? data.content));
       if (type === 'tool/call') {
         parts.push(data.name, printable(data.arguments));
         link(data.callId, 'tool_call');
@@ -155,5 +173,5 @@ export function project(source, row) {
       }
     }
   }
-  return { kind, timestamp, links, body: parts.filter(v => typeof v === 'string' && v).join('\n') };
+  return { kind, timestamp, links, body: parts.filter((v) => typeof v === 'string' && v).join('\n') };
 }

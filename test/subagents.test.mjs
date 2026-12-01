@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { importDirectory } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.mjs';
+import { evidence } from '../skills/history-research/scripts/evidence.js';
 
 test('subagents retain a citable edge before the child arrives and distinguish equal IDs across providers',t=>{
   const root=mkdtempSync(join(tmpdir(),'agent-edges-'));

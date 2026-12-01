@@ -1,11 +1,15 @@
+import type { DatabaseSync } from 'node:sqlite';
+
 // A DSH child can start with a copy of the parent's transcript. Store the
 // bytes in records; restrict message/tool queries to the child's own events.
-export function prepareDshViews(db, temporary=false) {
-  const exists = (schema,name) => !!db.prepare(`SELECT 1 FROM ${schema}.sqlite_master WHERE name=?`).get(name);
-  if (exists('main','logical_records') || (temporary && exists('temp','logical_records'))) return;
-  if (!exists('main','visible_records')) return; // Legacy Penguin-only index.
+export function prepareDshViews(db: DatabaseSync, temporary = false) {
+  const exists = (schema: string, name: string) =>
+    !!db.prepare(`SELECT 1 FROM ${schema}.sqlite_master WHERE name=?`).get(name);
+  if (exists('main', 'logical_records') || (temporary && exists('temp', 'logical_records'))) return;
+  if (!exists('main', 'visible_records')) return; // Legacy Penguin-only index.
   const schema = temporary ? 'temp' : 'main';
-  if (!temporary && exists('temp','logical_records')) db.exec('DROP VIEW temp.logical_records; DROP VIEW temp.dsh_seed_bounds');
+  if (!temporary && exists('temp', 'logical_records'))
+    db.exec('DROP VIEW temp.logical_records; DROP VIEW temp.dsh_seed_bounds');
   db.exec(`CREATE VIEW ${schema}.dsh_seed_bounds AS
     SELECT h.session,h.segment,CASE WHEN coalesce(json_extract(CAST(h.raw AS TEXT),'$.version'),0)<2
       THEN json_extract(CAST(h.raw AS TEXT),'$.seedLength')
@@ -27,7 +31,12 @@ export function prepareDshViews(db, temporary=false) {
       );`);
 }
 
-export function logicalView(db) {
-  return db.prepare("SELECT 1 FROM sqlite_master WHERE name='logical_records' UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name='logical_records' LIMIT 1").get()
-    ? 'logical_records' : 'records';
+export function logicalView(db: DatabaseSync) {
+  return db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE name='logical_records' UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name='logical_records' LIMIT 1"
+    )
+    .get()
+    ? 'logical_records'
+    : 'records';
 }

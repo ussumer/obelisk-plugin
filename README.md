@@ -1,5 +1,9 @@
 # 本地会话记忆检索
 
+开发时先运行 `npm ci` 和 `npm run build`。插件声明位于 `src/index.ts`，官方 `penguin-gen-ifaces` 读取它并生成 `ifaces.json`。TypeScript 编译器把 `src/runtime/` 编译到 `skills/history-research/scripts/`，随 Skill 安装到 Agent State。Agent 现场编写的查询仍是 `.mjs`。
+
+`npm test` 和 `npm pack` 都会先重新构建。生成文件由构建命令管理。
+
 从指定目录导入 Penguin、Codex、Claude Code、DeepSeek Harness 的会话历史，共用一个 SQLite/FTS5 索引。下面的命令从仓库根目录运行，已在 Node.js 26.13.1 验证。数据库路径由调用者指定。导入会保存原文，包括工具输入和输出。
 
 ```sh
@@ -12,7 +16,7 @@ node trace.mjs search history.db SQLite
 node trace.mjs search history.db --source claude SQLite
 node trace.mjs call history.db --source dsh SESSION_ID CALL_ID
 node trace.mjs resolve history.db 'CITATION_JSON'
-node --test test/*.test.mjs
+npm test
 ```
 
 目录可以缩小到一个项目或日期。再次导入同一份历史时沿用同一目录根，引用中的分段路径相对于该根。把搜索或调用结果数组中的一个完整 JSON 对象传给 `resolve` 即可输出该条原始记录。搜索默认覆盖所有已导入来源，工具链按来源、会话、调用 ID 查询。`import` 和 `call` 省略来源时使用 Penguin。

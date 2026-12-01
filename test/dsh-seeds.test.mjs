@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callRecords, importDirectory, search } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.mjs';
+import { evidence } from '../skills/history-research/scripts/evidence.js';
 
 test('DSH seeded children contribute only their own evidence, including across interrupted appends and generations',t=>{
   const root=mkdtempSync(join(tmpdir(),'dsh-seed-'));
