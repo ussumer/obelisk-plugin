@@ -31,7 +31,9 @@ test('stable refs distinguish repeated bytes, survive rebuild and preserve hidde
     try {
       importDirectory(db, dir, 'codex');
       const api = evidence(db);
-      const hits = api.fts('environment_context');
+      assert.deepEqual(api.fts('environment_context'), []);
+      const forensic = { includeHidden: true, includeMeta: true };
+      const hits = api.fts('environment_context', forensic);
       assert.equal(hits.length, 2);
       assert.notEqual(hits[0].stable_ref, hits[1].stable_ref);
       assert.deepEqual(JSON.parse(api.resolve(hits[0].stable_ref)), hidden);
@@ -43,7 +45,8 @@ test('stable refs distinguish repeated bytes, survive rebuild and preserve hidde
       previous = refs;
       importDirectory(db, dir, 'codex');
       assert.equal(db.prepare('SELECT count(*) n FROM ingest_changes').get().n, 4);
-      assert.equal(api.sessionWindow(hits[1].stable_ref, 1, 1).length, 3);
+      assert.deepEqual(api.sessionWindow(hits[1].stable_ref, 1, 1), []);
+      assert.equal(api.sessionWindow(hits[1].stable_ref, 1, 1, forensic).length, 3);
     } finally {
       db.close();
     }

@@ -1,3 +1,4 @@
+import { logicalView, prepareDshViews } from './dsh-seeds.js';
 import { adapterFor } from './adapters/index.js';
 import type { Projection } from './adapters/contract.js';
 import { select } from './types.js';
@@ -23,6 +24,35 @@ export function hasSemantics(db: DatabaseSync) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='message_semantics'").get();
 }
 
+function retrievalPolicy(schema: 'main' | 'temp') {
+  return `CREATE VIEW ${schema}.retrieval_policy AS
+      SELECT s.record_id,s.role,
+        CASE WHEN s.hidden THEN 'hidden'
+          WHEN s.form='response' AND EXISTS (
+            SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
+              AND e.role=s.role AND e.form='event' AND e.text_key=s.text_key)
+          THEN 'duplicate' ELSE 'visible' END AS visibility,
+        (s.meta OR (s.form='response' AND s.role='user'
+          AND EXISTS (SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
+            AND e.role='user' AND e.form='event')
+          AND NOT EXISTS (SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
+            AND e.role='user' AND e.form='event' AND e.text_key IN (s.text_key,s.prompt_key)))) AS is_meta
+      FROM message_semantics s;`;
+}
+
+// Prepare compatibility views on the trusted connection before running a query script.
+export function prepareRetrieval(db: DatabaseSync) {
+  prepareDshViews(db, true);
+  const policy = db.prepare(
+    "SELECT 1 FROM sqlite_master WHERE name='retrieval_policy' UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name='retrieval_policy' LIMIT 1",
+  ).get();
+  if (!policy) {
+    if (hasSemantics(db)) db.exec(retrievalPolicy('temp'));
+    else prepareSemantics(db, true);
+  }
+  return logicalView(db);
+}
+
 // Older read-only indexes receive the same derived data in TEMP for this
 // connection. Their raw database and persisted citations remain untouched.
 type Classify = (
@@ -46,19 +76,7 @@ export function prepareSemantics(db: DatabaseSync, temporary = false): Classify 
       text_key TEXT, prompt_key TEXT, hidden INTEGER, meta INTEGER
     );
     CREATE INDEX ${schema}.event_keys ON message_semantics(source,session,role,form,text_key);
-    CREATE VIEW ${schema}.retrieval_policy AS
-      SELECT s.record_id,s.role,
-        CASE WHEN s.hidden THEN 'hidden'
-          WHEN s.form='response' AND EXISTS (
-            SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
-              AND e.role=s.role AND e.form='event' AND e.text_key=s.text_key)
-          THEN 'duplicate' ELSE 'visible' END AS visibility,
-        (s.meta OR (s.form='response' AND s.role='user'
-          AND EXISTS (SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
-            AND e.role='user' AND e.form='event')
-          AND NOT EXISTS (SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
-            AND e.role='user' AND e.form='event' AND e.text_key IN (s.text_key,s.prompt_key)))) AS is_meta
-      FROM message_semantics s;`);
+    ${retrievalPolicy(schema)}`);
   }
   const insert = db.prepare(`INSERT INTO ${schema}.message_semantics VALUES(?,?,?,?,?,?,?,?,?)`);
   const add = (id: number | bigint, source: string, session: string, projection: Projection, body: string) =>

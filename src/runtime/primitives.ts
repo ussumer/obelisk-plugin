@@ -1,41 +1,69 @@
+import { adapters } from './adapters/index.js';
+import { prepareRetrieval } from './semantics.js';
 import { resolveRef } from './archive.js';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 
-export function primitives(db: DatabaseSync) {
-  function fts(
-    expression: string,
-    { limit = 20, projectPath = null }: { limit?: number; projectPath?: string | null } = {},
-  ) {
+type Visibility = { includeHidden?: boolean; includeMeta?: boolean };
+
+export function primitives(db: DatabaseSync, preparedView?: ReturnType<typeof prepareRetrieval>) {
+  function eligibleRecords({ includeHidden, includeMeta }: Visibility) {
+    const view = preparedView ?? prepareRetrieval(db);
+    const filters: string[] = [];
+    if (includeHidden !== true) filters.push("p.visibility='visible'");
+    if (includeMeta !== true) filters.push('p.is_meta=0');
+    if (!filters.length) return `(SELECT r.*,NULL AS unchecked_raw FROM ${view} r)`;
+    // Non-text records such as tool approvals may have no message policy row.
+    return `(SELECT r.*,CASE WHEN p.record_id IS NULL THEN r.raw END AS unchecked_raw
+      FROM ${view} r LEFT JOIN retrieval_policy p ON p.record_id=r.id
+      WHERE p.record_id IS NULL OR (${filters.join(' AND ')}))`;
+  }
+  function fts(expression: string, options: Visibility & { limit?: number; projectPath?: string | null } = {}) {
+    const { limit = 20, projectPath = null } = options;
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Expected nonnegative limit');
     return db
       .prepare(
         `SELECT r.stable_ref,r.source,r.session,r.project_path,r.speaker,r.timestamp,
-      snippet(messages,0,'[',']','…',24) AS excerpt FROM messages JOIN records r ON r.id=messages.rowid
+      snippet(messages,0,'[',']','…',24) AS excerpt FROM messages JOIN ${eligibleRecords(options)} r ON r.id=messages.rowid
       WHERE messages MATCH ? AND (? IS NULL OR r.project_path=?) ORDER BY rank,r.ingest_seq LIMIT ?`,
       )
       .all(expression, projectPath, projectPath, limit);
   }
-  function sessionWindow(ref: string, before = 3, after = 3) {
+
+  function sessionWindow(ref: string, before = 3, after = 3, options: Visibility = {}) {
     if (![before, after].every((n) => Number.isSafeInteger(n) && n >= 0)) throw new Error('Invalid window');
-    const anchor = db
-      .prepare('SELECT source,session,project_path,segment,start FROM records WHERE stable_ref=?')
-      .get(ref);
-    if (!anchor) throw new Error('Unknown evidence reference');
-    const fields = 'stable_ref,source,session,project_path,speaker,segment,start,timestamp,kind';
-    function side(previous: boolean, limit: number) {
-      const order = previous ? 'DESC' : 'ASC';
-      return db
-        .prepare(
-          `SELECT ${fields} FROM records WHERE source=? AND session=? AND project_path IS ? AND
-        (segment,start) ${previous ? '<' : '>'} (?,?) ORDER BY segment ${order},start ${order} LIMIT ?`,
-        )
-        .all(anchor!.source, anchor!.session, anchor!.project_path, anchor!.segment, anchor!.start, limit);
+    const records = eligibleRecords(options);
+    const fields = 'stable_ref,source,session,project_path,speaker,segment,start,timestamp,kind,unchecked_raw';
+    function visible(row: Record<string, SQLOutputValue>) {
+      const raw = row.unchecked_raw;
+      delete row.unchecked_raw;
+      if (!(raw instanceof Uint8Array)) return true;
+      // Older indexes have no policy entry for bodyless JSONL. Use the source's
+      // annotation for those rows; native adapters may archive non-JSON bytes.
+      const adapter = adapters.find(a => a.id === row.source && !a.nativeRecords);
+      const flags = adapter?.normalize(JSON.parse(Buffer.from(raw).toString())).annotation;
+      return (!flags?.hidden || options.includeHidden === true) && (!flags?.meta || options.includeMeta === true);
     }
-    return [
-      ...side(true, before).reverse(),
-      db.prepare(`SELECT ${fields} FROM records WHERE stable_ref=?`).get(ref),
-      ...side(false, after),
-    ];
+    const anchor = db.prepare(`SELECT ${fields} FROM ${records} WHERE stable_ref=?`).get(ref);
+    if (!anchor) {
+      if (db.prepare('SELECT 1 FROM records WHERE stable_ref=?').get(ref)) return [];
+      throw new Error('Unknown evidence reference');
+    }
+    if (!visible(anchor)) return [];
+    function side(previous: boolean, limit: number) {
+      const rows: Record<string, SQLOutputValue>[] = [];
+      if (!limit) return rows;
+      const order = previous ? 'DESC' : 'ASC';
+      const statement = db.prepare(
+        `SELECT ${fields} FROM ${records} WHERE source=? AND session=? AND project_path IS ? AND
+        (segment,start) ${previous ? '<' : '>'} (?,?) ORDER BY segment ${order},start ${order}`,
+      );
+      for (const row of statement.iterate(anchor!.source, anchor!.session, anchor!.project_path, anchor!.segment, anchor!.start)) {
+        if (visible(row)) rows.push(row);
+        if (rows.length === limit) break;
+      }
+      return rows;
+    }
+    return [...side(true, before).reverse(), anchor, ...side(false, after)];
   }
   function toolChain(source: string, session: string, ...ids: string[]) {
     if (!ids.length) throw new Error('Expected at least one call ID');

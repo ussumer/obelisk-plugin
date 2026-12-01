@@ -6,7 +6,7 @@ import { type NativeRecord, select } from '../types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { setupDshViews, prepareDshViews, logicalView } from '../dsh-seeds.js';
 import { prepareToolFacts } from '../tool-events.js';
-import { hasSemantics, prepareSemantics } from '../semantics.js';
+import { prepareRetrieval, prepareSemantics } from '../semantics.js';
 import { fileProject, resolvedOwner, sameDirectory, sameWorkspace, withinWorkspace } from './scope.js';
 import { segments, lines } from './sources.js';
 import { lstatSync, statSync, type BigIntStats } from 'node:fs';
@@ -337,11 +337,10 @@ export function migratePenguinToolNames(db: DatabaseSync) {
 }
 
 export function search(db: DatabaseSync, phrase: string, source: string | null = null) {
-  prepareDshViews(db, true);
-  if (!hasSemantics(db)) prepareSemantics(db, true);
+  const view = prepareRetrieval(db);
   return db
     .prepare(
-      `SELECT ${fields}, kind, body FROM messages JOIN ${logicalView(db)} r ON r.id=messages.rowid
+      `SELECT ${fields}, kind, body FROM messages JOIN ${view} r ON r.id=messages.rowid
     JOIN retrieval_policy p ON p.record_id=r.id
     WHERE messages MATCH ? AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?) ORDER BY rank, source, session, segment, start`,
     )
