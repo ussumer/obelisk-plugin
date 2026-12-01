@@ -4,7 +4,7 @@ import { track, refresh } from './store/refresh.js';
 import { runQuery } from './query.js';
 import { expand, resolveRef } from './archive.js';
 import { openHistory } from './store/database.js';
-import { callRecords, importDirectory, resolve, search } from './store/trace.js';
+import { callRecords, importDirectory, migratePenguinToolNames, resolve, search } from './store/trace.js';
 
 import { sources } from './store/sources.js';
 
@@ -45,6 +45,7 @@ if (command === 'query') {
       case 'migrate':
         db.exec('BEGIN IMMEDIATE');
         foundation(db);
+        migratePenguinToolNames(db);
         if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='workflow_versions'").get())
           indexWorkflowRefs(db);
         db.exec('COMMIT');

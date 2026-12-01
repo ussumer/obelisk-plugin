@@ -50,7 +50,7 @@ export const penguin: HarnessAdapter = {
     const p = row.payload ?? {};
     const kind = p.type ?? row.type;
     const links = p.tool_call_id ? [{ id: p.tool_call_id, kind }] : [];
-    const parts = [p.text, p.output, p.arguments];
+    const parts = [p.type === 'tool_call' ? p.name : null, p.text, p.output, p.arguments];
     const timestamp = row.timestamp;
     const role = p.role ?? null;
     return {

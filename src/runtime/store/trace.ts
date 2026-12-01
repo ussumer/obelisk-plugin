@@ -280,6 +280,28 @@ export function importDirectory(
   }
 }
 
+// Called inside the explicit migrate transaction, including when the source logs are gone.
+export function migratePenguinToolNames(db: DatabaseSync) {
+  const adapter = adapterFor('penguin');
+  const classify = prepareSemantics(db);
+  const current = db.prepare('SELECT body FROM messages WHERE rowid=?');
+  const index = db.prepare('INSERT OR REPLACE INTO messages(rowid,body) VALUES(?,?)');
+  const calls = select<{ id: number; session: string; raw: Uint8Array }>(
+    db,
+    "SELECT id, session, raw FROM records WHERE source='penguin' AND kind='tool_call'",
+  );
+  for (const { id, session, raw } of calls.iterate()) {
+    const row = JSON.parse(Buffer.from(raw).toString());
+    if (row.payload?.type !== 'tool_call' || typeof row.payload.name !== 'string' || !row.payload.name) continue;
+    const projection = adapter.normalize(row);
+    const prior = current.get(id);
+    if (prior?.body === projection.body) continue;
+    index.run(id, projection.body);
+    // A name-only call previously had neither an FTS row nor a retrieval-policy entry.
+    if (!prior) classify(id, 'penguin', session, projection, projection.body);
+  }
+}
+
 export function search(db: DatabaseSync, phrase: string, source: string | null = null) {
   prepareDshViews(db, true);
   if (!hasSemantics(db)) prepareSemantics(db, true);
