@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -72,4 +74,78 @@ test('case-distinct directories on a sensitive volume keep separate archives and
   assert.deepEqual(query(a),upper);
   assert.deepEqual(query(b),lower);
   assert.equal(readdirSync(join(env.OBELISK_DATA_HOME,'projects')).length,2);
+});
+
+test('new workspace discovery skips broken, unreadable and locked neighbors', t => {
+  const {home, query, env, write} = fixture(t, tmpdir());
+  const archives = join(env.OBELISK_DATA_HOME, 'projects');
+  const file = cwd => join(archives, createHash('sha256').update(cwd).digest('hex'), 'history.sqlite');
+  const newSpace = name => {
+    const cwd = join(home, name);
+    mkdirSync(cwd);
+    return cwd;
+  };
+  const damaged = newSpace('damaged'), denied = newSpace('denied'), healthy = newSpace('healthy');
+  for (const space of [damaged, denied, healthy]) query(space);
+  const locked = [0,1,2].map(i => newSpace('locked' + i));
+  for (const space of locked) query(space);
+  writeFileSync(file(damaged), 'this is not a sqlite file');
+  assert.deepEqual(query(newSpace('after-corruption')).hits, []);
+  const connections = [];
+  try {
+    for (const space of locked) {
+      const lock = new DatabaseSync(file(space));
+      lock.exec('PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE');
+      connections.push(lock);
+    }
+    chmodSync(file(denied), 0);
+    const cwd = newSpace('new');
+    write('mine', [cwd]);
+    // Three 5-second waits would exhaust this deadline. Discovering neighbors must not wait.
+    const result = spawnSync(process.execPath, [runner, join(home,'q.mjs')], {cwd, env, timeout:12_000, encoding:'utf8'});
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).hits.map(h=>h.id), ['mine']);
+    assert.deepEqual(query(healthy).hits, []);
+    const broken = spawnSync(process.execPath, [runner, join(home,'q.mjs')], {cwd:damaged, env, encoding:'utf8'});
+    assert.equal(broken.status, 1);
+    assert.match(broken.stderr, /file is not a database/i);
+    if (process.getuid?.() > 0) {
+      const unreadable = spawnSync(process.execPath, [runner, join(home,'q.mjs')], {cwd:denied, env, encoding:'utf8'});
+      assert.equal(unreadable.status, 1);
+      assert.match(unreadable.stderr, /unable to open|permission denied/i);
+    }
+  } finally {
+    for (const db of connections) db.close();
+    chmodSync(file(denied), 0o600);
+  }
+});
+
+test('binding discovery passes a damaged candidate to recover a readable legacy alias', t => {
+  const {home, query, env, write} = fixture(t, repo);
+  const canonical = join(home, 'WorkSpace'), legacy = join(home, 'workspace');
+  mkdirSync(canonical);
+  if (!existsSync(legacy) || statSync(canonical,{bigint:true}).ino !== statSync(legacy,{bigint:true}).ino)
+    return t.skip('requires a volume with case aliases');
+
+  const projects = join(env.OBELISK_DATA_HOME, 'projects');
+  const key = createHash('sha256').update(legacy).digest('hex');
+  const archive = join(projects, key);
+  mkdirSync(archive, {recursive:true});
+  const db = new DatabaseSync(join(archive, 'history.sqlite'));
+  try {
+    db.exec('CREATE TABLE archive_space(singleton INTEGER PRIMARY KEY,workspace TEXT NOT NULL)');
+    db.prepare('INSERT INTO archive_space VALUES(1,?)').run(legacy);
+  } finally {
+    db.close();
+  }
+  const source = write('legacy', [legacy]);
+  const saved = query(legacy);
+  assert.deepEqual(saved.hits.map(h=>h.id), ['legacy']);
+  rmSync(source);
+  const firstKey = '0'.repeat(64);
+  mkdirSync(join(projects, firstKey));
+  writeFileSync(join(projects, firstKey, 'history.sqlite'), 'invalid database');
+  assert.deepEqual(query(canonical), saved);
+  assert.deepEqual(readdirSync(projects).sort(), [firstKey, key]);
 });

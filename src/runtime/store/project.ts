@@ -10,6 +10,21 @@ import { importDirectory } from './trace.js';
 
 const spaceKey = (path: string) => createHash('sha256').update(path).digest('hex');
 
+// A hash alone does not identify this workspace. Probe unknown candidates without
+// waiting for a lock. The normal open of a selected archive keeps its error policy.
+function readCandidateBinding(file: string) {
+  let db: ReturnType<typeof openHistory> | undefined;
+  try {
+    db = openHistory(file, 'read', 0);
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='archive_space'").get())
+      return db.prepare('SELECT workspace FROM archive_space WHERE singleton=1').get()?.workspace;
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && String(error.code).startsWith('ERR_SQLITE'))) throw error;
+  } finally {
+    db?.close();
+  }
+}
+
 function indexWorkspace(projects: string, requested: string) {
   const database = (workspace: string) => join(projects, spaceKey(workspace), 'history.sqlite');
   if (existsSync(database(requested))) return requested;
@@ -23,15 +38,9 @@ function indexWorkspace(projects: string, requested: string) {
       if (!/^[0-9a-f]{64}$/.test(name)) continue;
       const file = join(projects, name, 'history.sqlite');
       if (!existsSync(file)) continue;
-      const db = openHistory(file, 'read');
-      try {
-        if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='archive_space'").get()) continue;
-        const bound = db.prepare('SELECT workspace FROM archive_space WHERE singleton=1').get()?.workspace;
-        if (typeof bound === 'string' && spaceKey(bound) === name &&
-            bound.toLowerCase() === requested.toLowerCase() && sameWorkspace(bound, requested)) return bound;
-      } finally {
-        db.close();
-      }
+      const bound = readCandidateBinding(file);
+      if (typeof bound === 'string' && spaceKey(bound) === name &&
+          bound.toLowerCase() === requested.toLowerCase() && sameWorkspace(bound, requested)) return bound;
     }
   }
   return spelling;
