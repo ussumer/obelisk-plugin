@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callRecords, importDirectory, search } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.js';
+import { evidence } from '../.test-build/test/support/previous-api/evidence.js';
 
 test('DSH seeded children contribute only their own evidence, including across interrupted appends and generations',t=>{
   const root=mkdtempSync(join(tmpdir(),'dsh-seed-'));
@@ -21,10 +21,11 @@ test('DSH seeded children contribute only their own evidence, including across i
   const boundary=seq=>({type:'session/end-seed',seq,data:{inherited:true}});
   const head=encode([header,text(0,'copied'),copiedCall]);
   writeFileSync(file,head);
-  assert.throws(()=>importDirectory(db,root,'dsh'),/waiting for its end-seed/);
+  assert.equal(importDirectory(db,root,'dsh'),3);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM dsh_current').get().n,0);
   const tail=encode([boundary(2),text(3,'nested copy'),boundary(4),text(5,'native')]);
   appendFileSync(file,tail);
-  assert.equal(importDirectory(db,root,'dsh'),7);
+  assert.equal(importDirectory(db,root,'dsh'),4);
   const api=evidence(db);
   assert.deepEqual(api.search('copied'),[]);
   assert.deepEqual(search(db,'nested'),[]);
@@ -45,4 +46,18 @@ test('DSH seeded children contribute only their own evidence, including across i
   importDirectory(db,root,'dsh');
   assert.deepEqual(api.search('first').map(r=>r.session),['main']);
   assert.equal(api.search('second').length,2);
+});
+
+test('first import archives older generations while late appends cannot regress the active head', t => {
+  const root=mkdtempSync(join(tmpdir(),'dsh-generations-'));
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>{db.close();rmSync(root,{recursive:true,force:true});});
+  for (const version of [4,3]) {
+    writeFileSync(join(root,`session.v${version}.jsonl`),JSON.stringify({type:'session',id:'s',version})+'\n');
+  }
+  assert.equal(importDirectory(db,root,'dsh'),2);
+  appendFileSync(join(root,'session.v3.jsonl'),'{"type":"note"}\n');
+  assert.equal(importDirectory(db,root,'dsh'),1);
+  assert.equal(db.prepare('SELECT segment FROM dsh_current').get().segment,'session.v4.jsonl');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM records').get().n,3);
 });

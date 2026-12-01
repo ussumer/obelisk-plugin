@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { importDirectory } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.js';
+import { evidence } from '../.test-build/test/support/previous-api/evidence.js';
 
 test('tool evidence isolates block, source, session and file; orphan failures remain citable', t=>{
   const root=mkdtempSync(join(tmpdir(),'tool-facts-'));

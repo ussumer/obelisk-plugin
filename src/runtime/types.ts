@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
-export type Source = 'penguin' | 'codex' | 'claude' | 'dsh';
+export type Source = string;
 export interface Locator {
   source: Source;
   session: string;
@@ -56,6 +56,8 @@ export interface ContentBlock {
   isError?: boolean;
 }
 export interface NativeRecord {
+  cwd?: string;
+  gitBranch?: string;
   type: string;
   timestamp?: string;
   sessionId?: string;
@@ -71,6 +73,10 @@ export interface NativeRecord {
   interruptedMessageId?: string;
   message?: { role?: string; content?: string | ContentBlock[]; isMeta?: boolean };
   payload?: {
+    sender?: string;
+    cwd?: string;
+    workspace?: string;
+    git?: { branch?: string };
     type?: string;
     session_id?: string;
     id?: string;

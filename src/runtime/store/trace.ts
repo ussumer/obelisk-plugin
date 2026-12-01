@@ -1,34 +1,46 @@
-import { select } from '../types.js';
+import { readDelta, type Cursor } from './delta.js';
+import { foundation, normalizedProject } from './foundation.js';
+import { adapterFor } from '../adapters/index.js';
+import { type NativeRecord, select } from '../types.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { prepareDshViews, logicalView } from '../dsh-seeds.js';
+import { setupDshViews, prepareDshViews, logicalView } from '../dsh-seeds.js';
 import { prepareToolFacts } from '../tool-events.js';
 import { hasSemantics, prepareSemantics } from '../semantics.js';
-import { prepareWorkflows } from './claude-workflows.js';
-import { sources, segments, readSegment, sessionId, lines, project } from './sources.js';
+import { fileProject, sameWorkspace, withinWorkspace } from './scope.js';
+import { segments, lines } from './sources.js';
 import { createHash } from 'node:crypto';
 import { resolve as absolute, relative, sep } from 'node:path';
 
 const hash = (raw: Buffer) => createHash('sha256').update(raw).digest('hex');
 const fields = 'source, session, segment, start, end, sha256';
 
-export function importDirectory(db: DatabaseSync, root: string, source = 'penguin') {
-  if (!sources.includes(source)) throw new Error(`Unknown source: ${source}`);
+export function importDirectory(
+  db: DatabaseSync,
+  root: string,
+  source = 'penguin',
+  warn: (message: string) => void = console.warn,
+  workspace?: string,
+  files?: Iterable<string>,
+) {
+  const adapter = adapterFor(source);
   root = absolute(root);
   const nested = db.isTransaction;
   db.exec(nested ? 'SAVEPOINT trace_import' : 'BEGIN IMMEDIATE');
   try {
     db.exec(`
-      CREATE TABLE IF NOT EXISTS import_cursors (
-        root TEXT NOT NULL, source TEXT NOT NULL, segment TEXT NOT NULL, session TEXT NOT NULL,
-        byte_end INTEGER NOT NULL, prefix_sha256 TEXT NOT NULL, PRIMARY KEY(root,source,segment)
-      );
+      CREATE TABLE IF NOT EXISTS file_offsets (
+        root TEXT,source TEXT,segment TEXT,session TEXT,byte_end INTEGER,tail_hash TEXT,file_size INTEGER,modified TEXT,identity TEXT,
+        PRIMARY KEY(root,source,segment));
+      CREATE TABLE IF NOT EXISTS import_issues (
+        root TEXT, source TEXT, segment TEXT, message TEXT NOT NULL,
+        PRIMARY KEY(root,source,segment));
       CREATE TABLE IF NOT EXISTS records (
         id INTEGER PRIMARY KEY, source TEXT NOT NULL, session TEXT NOT NULL,
         segment TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
         sha256 TEXT NOT NULL, timestamp TEXT, envelope TEXT, kind TEXT, call_id TEXT,
         raw BLOB NOT NULL, UNIQUE(source, session, segment, start)
       );
-      CREATE INDEX IF NOT EXISTS claude_uuid ON records(session,json_extract(CAST(raw AS TEXT),'$.uuid')) WHERE source='claude';
+
       CREATE INDEX IF NOT EXISTS calls ON records(source, session, call_id);
       CREATE VIRTUAL TABLE IF NOT EXISTS messages USING fts5(body);
       CREATE TABLE IF NOT EXISTS record_calls (
@@ -36,114 +48,190 @@ export function importDirectory(db: DatabaseSync, root: string, source = 'pengui
         PRIMARY KEY(record_id,call_id,kind)
       );
       CREATE INDEX IF NOT EXISTS call_ids ON record_calls(call_id,record_id);
-      CREATE TABLE IF NOT EXISTS dsh_current (session TEXT PRIMARY KEY, segment TEXT NOT NULL);
-      CREATE VIEW IF NOT EXISTS visible_records AS
-        SELECT r.* FROM records r WHERE source != 'dsh' OR EXISTS (
-          SELECT 1 FROM dsh_current d WHERE d.session=r.session AND d.segment=r.segment
-        );
     `);
-    prepareDshViews(db);
-    const cursorFor = select<{ session: string; byte_end: number; prefix_sha256: string }>(
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='archive_space'").get()) {
+      const bound = select<{ workspace: string }>(
+        db,
+        'SELECT workspace FROM archive_space WHERE singleton=1',
+      ).get()!.workspace;
+      if (workspace && workspace !== bound) throw new Error('Mismatched workspace');
+      workspace = bound;
+    }
+    const materialize = foundation(db);
+    setupDshViews(db);
+    const cursorFor = select<Cursor>(
       db,
-      'SELECT * FROM import_cursors WHERE root=? AND source=? AND segment=?'
+      'SELECT * FROM file_offsets WHERE root=? AND source=? AND segment=?',
     );
-    const checkpoint =
-      db.prepare(`INSERT INTO import_cursors VALUES(?,?,?,?,?,?) ON CONFLICT(root,source,segment)
-      DO UPDATE SET session=excluded.session,byte_end=excluded.byte_end,prefix_sha256=excluded.prefix_sha256`);
+    const oldCursor = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='import_cursors'")
+      .get()
+      ? select<{ byte_end: number; prefix_sha256: string }>(
+          db,
+          'SELECT byte_end,prefix_sha256 FROM import_cursors WHERE root=? AND source=? AND segment=?',
+        )
+      : null;
+    const checkpoint = db.prepare('INSERT OR REPLACE INTO file_offsets VALUES(?,?,?,?,?,?,?,?,?)');
     const addToolFacts = prepareToolFacts(db);
     const classify = prepareSemantics(db);
     const existing = db.prepare(
-      'SELECT sha256 FROM records WHERE source=? AND session=? AND segment=? AND start=?'
+      'SELECT sha256 FROM records WHERE source=? AND session=? AND segment=? AND start=?',
     );
     const insert = db.prepare(
-      'INSERT INTO records(source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+      'INSERT INTO records(source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
     );
     const index = db.prepare('INSERT INTO messages(rowid,body) VALUES(?,?)');
     const addLink = db.prepare('INSERT OR IGNORE INTO record_calls VALUES(?,?,?)');
-    const activate = db.prepare(
-      'INSERT INTO dsh_current VALUES(?,?) ON CONFLICT(session) DO UPDATE SET segment=excluded.segment'
+    const knownSpace = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
+    const seenSegment = db.prepare(
+      'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND project_path IS NOT NULL LIMIT 1',
     );
-    const importWorkflow = source === 'claude' ? prepareWorkflows(db) : null;
+    const hooks = adapter.prepare?.(db);
+    // Each RELEASE below commits that file when the caller has no enclosing transaction.
+    if (!nested) db.exec('COMMIT');
     let added = 0;
-    for (const file of segments(root, source)) {
+    function ingest(session: string, segment: string, start: number, raw: Buffer, row: NativeRecord) {
+      const projection = adapter.normalize(row);
+      if (workspace && projection.projectPath && !withinWorkspace(projection.projectPath, workspace))
+        throw new Error('Record belongs to another workspace');
+      if (workspace && projection.projectPath) projection.projectPath = workspace;
+      // An explicit archive may receive two unrelated sessions with the same native ID.
+      // Detect that ambiguity even if the first colliding raw line is byte-identical.
+      if (projection.projectPath) {
+        const known = knownSpace.get(source, session)?.project_path;
+        if (typeof known === 'string' && withinWorkspace(projection.projectPath, known))
+          projection.projectPath = known;
+        if (
+          typeof known === 'string' &&
+          normalizedProject(projection.projectPath) !== known &&
+          !seenSegment.get(source, session, segment)
+        )
+          throw new Error('Conflicting workspace for native session ID; use a separate project archive');
+      }
+      const digest = hash(raw);
+      const key = [source, session, segment, start];
+      const prior = existing.get(...key);
+      if (prior) {
+        if (prior.sha256 !== digest) throw new Error(`Trace changed at byte ${start}`);
+        return;
+      }
+      const { kind, timestamp, links, body } = projection;
+      const { lastInsertRowid } = insert.run(
+        ...key,
+        start + raw.length,
+        digest,
+        timestamp ?? null,
+        row.type ?? null,
+        kind ?? null,
+        links[0]?.id ?? null,
+        raw,
+      );
+      materialize({ id: lastInsertRowid, source, session, segment, start, sha256: digest }, projection);
+      addToolFacts(lastInsertRowid, source, row);
+      for (const { id, kind } of links) addLink.run(lastInsertRowid, id, kind);
+      if (body) {
+        index.run(lastInsertRowid, body);
+        classify(lastInsertRowid, source, session, projection, body);
+      }
+      added++;
+    }
+    for (const file of files ?? segments(root, source)) {
       const path = relative(root, file).split(sep).join('/');
-      const segment = source === 'codex' ? path.replace(/\.zst$/, '') : path;
+      const segment = adapter.segmentName?.(path) ?? path;
+      db.exec('SAVEPOINT trace_file');
+      const priorAdded = added;
+      let authorized = !workspace;
+      db.prepare('DELETE FROM import_issues WHERE root=? AND source=? AND segment=?').run(
+        root,
+        source,
+        segment,
+      );
       try {
-        if (importWorkflow && segment.endsWith('.json')) {
-          added += importWorkflow(file, segment);
+        if (adapter.nativeRecords) {
+          // Each native row carries its own workspace and immutable native coordinate.
+          for (const item of adapter.nativeRecords(file)) {
+            if (workspace && !sameWorkspace(adapter.normalize(item.row).projectPath, workspace)) continue;
+            ingest(item.session, path + '/' + item.segment, item.start, item.raw, item.row);
+          }
+          db.exec('RELEASE trace_file');
           continue;
         }
-        const bytes = readSegment(file);
         const cursor = cursorFor.get(root, source, segment);
-        const offset = cursor?.byte_end ?? 0;
-        const prefix = createHash('sha256').update(bytes.subarray(0, offset));
-        if (cursor && (bytes.length < offset || prefix.copy().digest('hex') !== cursor.prefix_sha256)) {
-          throw new Error('Previously imported trace prefix changed');
+        if (
+          workspace &&
+          !cursor &&
+          !sameWorkspace(fileProject(adapter, adapter.ownerFile?.(file) ?? file), workspace)
+        ) {
+          db.exec('RELEASE trace_file');
+          continue;
         }
-        const end = bytes.lastIndexOf(10) + 1;
-        // Recheck the physical prefix, then parse only newly committed JSONL lines.
-        if (end === offset && source !== 'dsh') continue;
-        const session = cursor?.session ?? sessionId(source, segment, bytes);
-        if (!session) continue;
-        for (const { row, start, raw } of lines(bytes, offset)) {
-          const digest = hash(raw);
-          const key = [source, session, segment, start];
-          const prior = existing.get(...key);
-          if (prior) {
-            if (prior.sha256 !== digest) throw new Error(`Trace changed at byte ${start}`);
-            continue;
-          }
-          const { kind, timestamp, links, body } = project(source, row);
-          const penguinCall = source === 'penguin' ? row.payload?.tool_call_id : null;
-          const { lastInsertRowid } = insert.run(
-            ...key,
-            start + raw.length,
-            digest,
-            timestamp ?? null,
-            row.type ?? null,
-            kind ?? null,
-            penguinCall ?? null,
-            raw
-          );
-          addToolFacts(lastInsertRowid, source, row);
-          if (source !== 'penguin') {
-            for (const { id, kind } of links) addLink.run(lastInsertRowid, id, kind);
-          }
-          if (body) {
-            index.run(lastInsertRowid, body);
-            classify(lastInsertRowid, source, session, row, body);
-          }
-          added++;
+        authorized = true;
+        const sidecar = hooks?.sidecar?.(file, segment);
+        if (sidecar !== undefined) {
+          added += sidecar;
+          db.exec('RELEASE trace_file');
+          continue;
         }
-        if (end > offset)
-          checkpoint.run(
-            root,
-            source,
-            segment,
-            session,
-            end,
-            prefix.update(bytes.subarray(offset, end)).digest('hex')
-          );
-        if (source === 'dsh') {
+        const delta = readDelta(file, cursor);
+        if (!delta) {
+          db.exec('RELEASE trace_file');
+          continue;
+        }
+        const { bytes, base, localOffset, end } = delta;
+        if (!cursor && oldCursor) {
+          const previous = oldCursor.get(root, source, segment);
           if (
-            db
-              .prepare(
-                'SELECT 1 FROM dsh_seed_bounds WHERE session=? AND segment=? AND first_native_seq IS NULL'
-              )
-              .get(session, segment)
+            previous &&
+            (end < previous.byte_end || hash(bytes.subarray(0, previous.byte_end)) !== previous.prefix_sha256)
           ) {
-            throw new Error('Seeded child is waiting for its end-seed record');
+            throw new Error('Previously imported trace prefix changed (legacy cursor)');
           }
-          activate.run(session, segment);
         }
+        const session = cursor?.session ?? adapter.sessionId?.(segment, bytes);
+        if (!session) {
+          db.exec('RELEASE trace_file');
+          continue;
+        }
+        for (const entry of lines(bytes, delta.fullCheck ? 0 : localOffset)) {
+          const { row, raw } = entry;
+          const start = base + entry.start;
+          ingest(session, segment, start, raw, row);
+        }
+        checkpoint.run(
+          root,
+          source,
+          segment,
+          session,
+          base + end,
+          delta.tailHash,
+          delta.size,
+          delta.modified,
+          delta.identity,
+        );
+        hooks?.finish?.(session, segment);
+        db.exec('RELEASE trace_file');
       } catch (error) {
-        throw new Error(`${segment}: ${String(error)}`, { cause: error });
+        db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
+        added = priorAdded;
+        if (error instanceof Error && 'code' in error && String(error.code).startsWith('ERR_SQLITE'))
+          throw error;
+        if (!authorized) {
+          warn('Skipped unreadable history with unverified workspace');
+          continue;
+        }
+        db.prepare('INSERT OR REPLACE INTO import_issues VALUES(?,?,?,?)').run(
+          root,
+          source,
+          segment,
+          String(error),
+        );
+        warn(`Skipped ${file}: ${String(error)}`);
       }
     }
-    db.exec(nested ? 'RELEASE trace_import' : 'COMMIT');
+    if (nested) db.exec('RELEASE trace_import');
     return added;
   } catch (error) {
-    db.exec(nested ? 'ROLLBACK TO trace_import; RELEASE trace_import' : 'ROLLBACK');
+    if (db.isTransaction) db.exec(nested ? 'ROLLBACK TO trace_import; RELEASE trace_import' : 'ROLLBACK');
     throw error;
   }
 }
@@ -155,28 +243,28 @@ export function search(db: DatabaseSync, phrase: string, source: string | null =
     .prepare(
       `SELECT ${fields}, kind, body FROM messages JOIN ${logicalView(db)} r ON r.id=messages.rowid
     JOIN retrieval_policy p ON p.record_id=r.id
-    WHERE messages MATCH ? AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?) ORDER BY rank, source, session, segment, start`
+    WHERE messages MATCH ? AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?) ORDER BY rank, source, session, segment, start`,
     )
     .all('"' + phrase.replaceAll('"', '""') + '"', source, source);
 }
 
 export function callRecords(db: DatabaseSync, session: string, callId: string, source = 'penguin') {
-  if (source === 'penguin') {
+  prepareDshViews(db, true);
+  if (
+    logicalView(db) === 'records' ||
+    !db.prepare("SELECT 1 FROM sqlite_master WHERE name='record_calls'").get()
+  )
     return db
       .prepare(
-        `SELECT ${fields}, kind FROM records WHERE source=? AND session=? AND call_id=?
-      ORDER BY segment,start`
+        `SELECT ${fields},kind FROM records WHERE source=? AND session=? AND call_id=? ORDER BY segment,start`,
       )
       .all(source, session, callId);
-  }
-  prepareDshViews(db, true);
-  if (logicalView(db) === 'records') return [];
   return db
     .prepare(
       `SELECT ${fields}, c.kind FROM logical_records r JOIN record_calls c ON r.id=c.record_id
-    WHERE r.source=? AND r.session=? AND c.call_id=? ORDER BY segment,start,c.kind`
+    WHERE r.source=? AND r.session=? AND c.call_id=? ORDER BY segment,start,c.kind`,
     )
     .all(source, session, callId);
 }
 
-export { resolve } from '../evidence.js';
+export { resolve } from '../archive.js';

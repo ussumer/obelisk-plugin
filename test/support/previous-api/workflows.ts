@@ -1,3 +1,4 @@
+import {runBytes} from '../../../src/runtime/archive.js';
 import {
   type Locator,
   type Source,
@@ -6,7 +7,7 @@ import {
   type RunRef,
   type ContentBlock,
   select,
-} from './types.js';
+} from '../../../src/runtime/types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { sessionCatalog } from './sessions.js';
@@ -18,17 +19,6 @@ interface RunRow {
   sha256: string;
   session: string;
   run_id: string;
-}
-
-export function runBytes(db: DatabaseSync, ref: RunRef) {
-  const row = select<{ raw: Uint8Array }>(
-    db,
-    'SELECT raw FROM workflow_versions WHERE session=? AND run_id=? AND segment=? AND sha256=?'
-  ).get(ref.session, ref.runId, ref.segment, ref.sha256);
-  if (ref.source !== 'claude' || !row || createHash('sha256').update(row.raw).digest('hex') !== ref.sha256) {
-    throw new Error('Invalid workflow run citation');
-  }
-  return Buffer.from(row.raw);
 }
 
 export function nativeWorkflows(db: DatabaseSync, message: Cite, visible: string) {
@@ -108,7 +98,7 @@ export function nativeWorkflows(db: DatabaseSync, message: Cite, visible: string
       WHERE r.source='claude' AND r.segment=? AND c.call_id=? AND c.kind='tool_call'`
     );
     // Match a complete native ID: "run-1" must not claim the result for "run-10".
-    const runToken = new RegExp('(?<![\\w-])' + RegExp.escape(runId) + '(?![\\w-])');
+    const runToken = new RegExp('(?<![\\w-])' + runId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])');
     for (const row of candidates) {
       const blocks: ContentBlock[] = JSON.parse(Buffer.from(row.raw).toString()).message.content;
       const matches = blocks.some(

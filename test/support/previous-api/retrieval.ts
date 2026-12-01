@@ -1,5 +1,5 @@
 import type { SQLInputValue } from 'node:sqlite';
-import { type Locator, type Source, type Scope, select } from './types.js';
+import { type Locator, type Source, type Scope, select } from '../../../src/runtime/types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { sessionCatalog } from './sessions.js';
 

@@ -1,3 +1,5 @@
+import { isEntry, queryEnvironment } from './platform.js';
+import { syncWorkspace } from './store/project.js';
 import { refresh } from './store/refresh.js';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -19,16 +21,22 @@ export function runQuery(database: string, script: string) {
       query,
       process.env.PENGUIN_SESSION_ID?.trim() ?? '',
     ],
-    { stdio: ['ignore', 'inherit', 'inherit'], env: {}, timeout: 60_000, killSignal: 'SIGKILL' }
+    {
+      stdio: ['ignore', 'inherit', 'inherit'],
+      env: queryEnvironment(),
+      timeout: 60_000,
+      killSignal: 'SIGKILL',
+    },
   );
   if (child.error) throw child.error;
   return child.status ?? 1;
 }
 
 export function queryMain() {
-  const [database, script, ...extra] = process.argv.slice(2);
-  if (!database || !script || extra.length) throw new Error('Usage: node query.mjs DATABASE SCRIPT.mjs');
-  process.exitCode = runQuery(database, script);
+  const args = process.argv.slice(2);
+  if (args.length === 1) process.exitCode = runQuery(syncWorkspace(), args[0]);
+  else if (args.length === 2) process.exitCode = runQuery(args[0], args[1]);
+  else throw new Error('Usage: node query.mjs [DATABASE] SCRIPT.mjs');
 }
 
-if (import.meta.main) queryMain();
+if (isEntry(import.meta.url)) queryMain();

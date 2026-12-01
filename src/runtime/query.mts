@@ -1,4 +1,5 @@
+import { isEntry } from './platform.js';
 export * from './query.js';
 import { queryMain } from './query.js';
 
-if (import.meta.main) queryMain();
+if (isEntry(import.meta.url)) queryMain();

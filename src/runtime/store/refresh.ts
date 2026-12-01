@@ -1,3 +1,4 @@
+import { isEntry } from '../platform.js';
 import { select } from '../types.js';
 import { DatabaseSync } from 'node:sqlite';
 import { realpathSync } from 'node:fs';
@@ -33,17 +34,26 @@ export function refresh(database: string) {
   }
   const db = new DatabaseSync(database, { timeout: 5000 });
   try {
-    db.exec('BEGIN IMMEDIATE');
     const roots = select<{ source: string; root: string }>(
       db,
-      'SELECT * FROM tracked_roots ORDER BY source,root'
+      'SELECT * FROM tracked_roots ORDER BY source,root',
     ).all();
     let added = 0;
-    for (const { source, root } of roots) added += importDirectory(db, root, source);
-    db.exec('COMMIT');
+    for (const { source, root } of roots) {
+      try {
+        added += importDirectory(db, root, source);
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          ['ENOENT', 'EACCES', 'ENOTDIR'].includes(String(error.code))
+        ) {
+          console.warn(`Skipped ${root}: ${error.message}`);
+        } else throw error;
+      }
+    }
     return { roots: roots.length, added };
   } finally {
-    // Closing rolls back all refreshed roots together after any failure.
     db.close();
   }
 }
@@ -60,4 +70,4 @@ export function trackMain() {
   }
 }
 
-if (import.meta.main) trackMain();
+if (isEntry(import.meta.url)) trackMain();

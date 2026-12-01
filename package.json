@@ -5,17 +5,18 @@
   "description": "Query raw agent history with SQLite, FTS5 and JavaScript.",
   "type": "module",
   "engines": {
-    "node": ">=26.13.0"
+    "node": "^24.14.0 || >=26.13.0"
   },
   "files": [
     "ifaces.json",
+    "hooks/sync.mjs",
     "skills",
     "src/*.mjs",
     "trace.mjs"
   ],
   "scripts": {
     "build": "node scripts/prepare-build.ts && tsc -p tsconfig.json && tsc -p tsconfig.runtime.json && penguin-gen-ifaces --project tsconfig.json --out ifaces.json",
-    "pretest": "npm run build",
+    "pretest": "npm run build && tsc -p tsconfig.test.json",
     "test": "node --test test/*.test.mjs",
     "prepack": "npm run build"
   },

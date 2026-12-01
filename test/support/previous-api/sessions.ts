@@ -1,5 +1,5 @@
 import type { SQLInputValue } from 'node:sqlite';
-import { type Source, type Scope, select } from './types.js';
+import { type Source, type Scope, select } from '../../../src/runtime/types.js';
 import type { DatabaseSync } from 'node:sqlite';
 
 interface SessionRow {
@@ -21,31 +21,11 @@ function limitValue(value: number) {
 }
 
 export function sessionCatalog(visible: string) {
-  return `WITH coordinates AS (
-    SELECT r.source,r.session AS id,
-      strftime('%Y-%m-%dT%H:%M:%fZ',min(julianday(r.timestamp))) AS started_at,
-      strftime('%Y-%m-%dT%H:%M:%fZ',max(julianday(r.timestamp))) AS ended_at,
-      count(*) AS record_count,count(CASE WHEN p.visibility='visible' THEN 1 END) AS message_count
-    FROM ${visible} r LEFT JOIN retrieval_policy p ON p.record_id=r.id GROUP BY r.source,r.session
-  ), native AS (
-    SELECT c.*,
-      (SELECT path FROM (SELECT CASE r.source
-          WHEN 'claude' THEN json_extract(CAST(r.raw AS TEXT),'$.cwd')
-          WHEN 'dsh' THEN CASE WHEN r.envelope='session' THEN json_extract(CAST(r.raw AS TEXT),'$.cwd') END
-          WHEN 'codex' THEN CASE WHEN r.envelope='session_meta' THEN json_extract(CAST(r.raw AS TEXT),'$.payload.cwd') END
-          WHEN 'penguin' THEN CASE WHEN r.envelope='session_meta' THEN json_extract(CAST(r.raw AS TEXT),'$.payload.workspace') END
-        END AS path FROM ${visible} r WHERE r.source=c.source AND r.session=c.id
-        ORDER BY r.segment,r.start) WHERE typeof(path)='text' AND path<>'' LIMIT 1) AS project_path,
-      (SELECT branch FROM (SELECT CASE r.source
-          WHEN 'claude' THEN json_extract(CAST(r.raw AS TEXT),'$.gitBranch')
-          WHEN 'codex' THEN CASE WHEN r.envelope='session_meta' THEN json_extract(CAST(r.raw AS TEXT),'$.payload.git.branch') END
-        END AS branch FROM ${visible} r WHERE r.source=c.source AND r.session=c.id
-        ORDER BY r.segment DESC,r.start DESC) WHERE typeof(branch)='text' AND branch<>'' LIMIT 1) AS git_branch
-    FROM coordinates c
-  ), catalog AS (
-    SELECT native.*,CASE WHEN project_path IS NOT NULL THEN
-      '-' || replace(trim(replace(project_path,char(92),'/'),'/'),'/','-') END AS project FROM native
-  )`;
+  return `WITH coordinates AS (SELECT source,id FROM sessions), catalog AS (
+    SELECT s.*,count(*) AS record_count,count(CASE WHEN p.visibility='visible' THEN 1 END) AS message_count,
+      '-' || replace(trim(replace(s.project_path,char(92),'/'),'/'),'/','-') AS project
+    FROM sessions s JOIN ${visible} r ON r.source=s.source AND r.session=s.id
+    LEFT JOIN retrieval_policy p ON p.record_id=r.id GROUP BY s.source,s.id)`;
 }
 
 export function sessionDiscovery(db: DatabaseSync, visible: string, invoking: string | null) {

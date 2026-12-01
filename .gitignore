@@ -6,3 +6,5 @@ skills/history-research/scripts/
 # Generated compatibility entry points
 /trace.mjs
 /src/*.mjs
+/.test-build/
+/hooks/sync.mjs

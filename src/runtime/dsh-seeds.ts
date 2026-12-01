@@ -40,3 +40,13 @@ export function logicalView(db: DatabaseSync) {
     ? 'logical_records'
     : 'records';
 }
+
+export function setupDshViews(db: DatabaseSync) {
+  db.exec(`      CREATE TABLE IF NOT EXISTS dsh_current (session TEXT PRIMARY KEY, segment TEXT NOT NULL);
+      CREATE VIEW IF NOT EXISTS visible_records AS
+        SELECT r.* FROM records r WHERE source != 'dsh' OR EXISTS (
+          SELECT 1 FROM dsh_current d WHERE d.session=r.session AND d.segment=r.segment
+        );
+`);
+  prepareDshViews(db);
+}

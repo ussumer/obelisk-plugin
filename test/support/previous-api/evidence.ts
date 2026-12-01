@@ -1,3 +1,5 @@
+import {message,expand,resolve} from '../../../src/runtime/archive.js';
+import {primitives} from '../../../src/runtime/primitives.js';
 import {
   type Locator,
   type Source,
@@ -7,44 +9,20 @@ import {
   type SessionRef,
   type ChainRef,
   select,
-} from './types.js';
+} from '../../../src/runtime/types.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { logicalView } from './dsh-seeds.js';
+import { logicalView } from '../../../src/runtime/dsh-seeds.js';
 import { recordedSummaries } from './summaries.js';
 import { agentTree } from './subagents.js';
 import { toolHistory } from './tool-history.js';
 import { sessionDiscovery } from './sessions.js';
 import { retrieval } from './retrieval.js';
-import { nativeWorkflows, runBytes } from './workflows.js';
+import { nativeWorkflows } from './workflows.js';
 import { createHash } from 'node:crypto';
 
 const fields = 'source,session,segment,start,end,sha256';
 
-export function message(row: Locator): MessageRef {
-  const { source, session, segment, start, end, sha256 } = row;
-  if (
-    ![source, session, segment, sha256].every((v) => typeof v === 'string' && v) ||
-    !Number.isSafeInteger(start) ||
-    !Number.isSafeInteger(end) ||
-    end <= start ||
-    start < 0
-  ) {
-    throw new Error('Incomplete evidence locator; select source,session,segment,start,end,sha256');
-  }
-  return { type: 'message', source, session, segment, start, end, sha256 };
-}
-
-export function resolve(db: DatabaseSync, row: Locator) {
-  const { source, session, segment, start, end, sha256 } = message(row);
-  const record = select<{ raw: Uint8Array }>(
-    db,
-    'SELECT raw FROM records WHERE source=? AND session=? AND segment=? AND start=? AND end=? AND sha256=?'
-  ).get(source, session, segment, start, end, sha256);
-  if (!record || createHash('sha256').update(record.raw).digest('hex') !== sha256)
-    throw new Error('Invalid trace citation');
-  return Buffer.from(record.raw);
-}
-
+export {message,resolve} from '../../../src/runtime/archive.js';
 export function evidence(db: DatabaseSync, caller?: string) {
   const has = (name: string) => !!db.prepare('SELECT 1 FROM sqlite_master WHERE name=?').get(name);
   const physical = has('visible_records') ? 'visible_records' : 'records';
@@ -95,38 +73,9 @@ export function evidence(db: DatabaseSync, caller?: string) {
     return { type: 'workflow', source, session: sessionId, callIds: ids, members };
   }
 
-  function* rawRecords(ref: Citation) {
-    if (ref.type === 'workflow-run') {
-      yield runBytes(db, ref);
-      return;
-    }
-    if (ref.type === 'message' || ref.type === undefined) {
-      yield resolve(db, ref);
-      return;
-    }
-    const sessionRef = ref.type === 'session';
-    if (!sessionRef && ref.type !== 'workflow') throw new Error('Unknown evidence type');
-    const members = sessionRef ? ref.ends : ref.members;
-    if (!Array.isArray(members) || !members.length) throw new Error('Empty evidence');
-    for (const member of members) {
-      if (member.source !== ref.source || member.session !== ref.session)
-        throw new Error('Mixed session evidence');
-      const bytes = resolve(db, member);
-      if (!sessionRef) {
-        yield bytes;
-        continue;
-      }
-      for (const row of select<Locator>(
-        db,
-        `SELECT ${fields} FROM records WHERE source=? AND session=? AND segment=? AND end<=?
-        ORDER BY start`
-      ).iterate(member.source, member.session, member.segment, member.end))
-        yield resolve(db, row);
-    }
-  }
   // Character windows operate on one visible JSONL record. Keep the byte
   // iterator for previously issued citations, including archived segments.
-  function raw(ref: Citation): ReturnType<typeof rawRecords>;
+  function raw(ref: Citation): ReturnType<typeof expand>;
   function raw(
     ref: RecordRef,
     options: { offset?: number; limit?: number }
@@ -139,7 +88,7 @@ export function evidence(db: DatabaseSync, caller?: string) {
     visibility: string;
   } | null;
   function raw(ref: Citation, options?: { offset?: number; limit?: number }) {
-    if (options === undefined) return rawRecords(ref);
+    if (options === undefined) return expand(db,ref);
     if (ref.type !== 'message' && ref.type !== undefined)
       throw new Error('Windowed raw requires a message citation');
     const { offset = 0, limit = 10000 } = options;
@@ -148,9 +97,8 @@ export function evidence(db: DatabaseSync, caller?: string) {
     const { source, session, segment, start, end, sha256 } = message(ref);
     const row = select<{ raw: Uint8Array }>(
       db,
-      `SELECT r.raw FROM ${visible} r LEFT JOIN retrieval_policy p ON p.record_id=r.id
-      WHERE r.source=? AND r.session=? AND r.segment=? AND r.start=? AND r.end=? AND r.sha256=?
-      AND coalesce(p.visibility,'visible')='visible'`
+      `SELECT r.raw FROM records r
+      WHERE r.source=? AND r.session=? AND r.segment=? AND r.start=? AND r.end=? AND r.sha256=?`
     ).get(source, session, segment, start, end, sha256);
     if (!row) return null;
     if (createHash('sha256').update(row.raw).digest('hex') !== sha256)
@@ -168,6 +116,7 @@ export function evidence(db: DatabaseSync, caller?: string) {
     };
   }
   return {
+    ...primitives(db),
     message,
     session,
     toolChain: workflow,

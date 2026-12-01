@@ -1,4 +1,6 @@
-import { type NativeRecord, select } from './types.js';
+import { adapterFor } from './adapters/index.js';
+import type { Projection } from './adapters/contract.js';
+import { select } from './types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 
@@ -6,65 +8,15 @@ import { createHash } from 'node:crypto';
 // sessions and repeated real user events are independent evidence.
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
-function properties(source: string, row: NativeRecord, body: string) {
-  const payload = row.payload ?? {};
-  let role = row.message?.role ?? null;
-  if (source === 'penguin') role = payload.role ?? null;
-  if (source === 'dsh') role = row.data?.message?.role ?? row.data?.role ?? null;
-  let form = 'record';
-  let key = null;
-  let promptKey = null;
-  let hidden = false;
-  if (source === 'codex') {
-    if (row.type === 'event_msg' && ['agent_message', 'user_message'].includes(payload.type ?? '')) {
-      form = 'event';
-      role = payload.type === 'user_message' ? 'user' : 'assistant';
-    } else if (row.type === 'response_item' && payload.type === 'message') {
-      form = 'response';
-      role = payload.role ?? null;
-      if (Array.isArray(payload.content)) {
-        promptKey = digest(payload.content.map((b) => b?.text ?? '').join(''));
-      }
-    }
-    if (form !== 'record') {
-      key = digest(body);
-      const text = body.trim();
-      hidden =
-        role === 'developer' ||
-        (role === 'user' &&
-          ['environment_context', 'codex_internal_context'].some((tag) =>
-            new RegExp('^<' + tag + '(?:\\s[^>]*)?>[\\s\\S]*</' + tag + '>$').test(text)
-          ));
-    }
-  }
-  let meta = false;
-  if (source === 'claude' || source === 'codex') {
-    const content = row.message?.content;
-    const text =
-      source === 'codex'
-        ? body.trimStart()
-        : (typeof content === 'string'
-            ? content
-            : Array.isArray(content)
-              ? content
-                  .filter((block) => block?.type === 'text')
-                  .map((block) => block.text)
-                  .join('\n')
-              : ''
-          ).trimStart();
-    meta =
-      hidden ||
-      row.isMeta === true ||
-      row.message?.isMeta === true ||
-      row.isCompactSummary === true ||
-      typeof row.interruptedMessageId === 'string' ||
-      /^<(system-reminder\b|task-notification\b|local-command\b|command-name>[^<]+<\/command-name>)/.test(
-        text
-      ) ||
-      /^\[Request interrupted by user(?: for tool use)?\]\s*$/.test(text) ||
-      (source === 'codex' && role === 'user' && /^Base directory for this skill(?:\s*:|\s*\n)/.test(text));
-  }
-  return [role ?? null, form, key, promptKey, Number(hidden), Number(meta)];
+function properties({ role, annotation: a }: Projection, body: string) {
+  return [
+    role,
+    a?.form ?? 'record',
+    a?.form ? digest(body) : null,
+    a?.promptText === undefined ? null : digest(a.promptText),
+    Number(!!a?.hidden),
+    Number(!!a?.meta),
+  ];
 }
 
 export function hasSemantics(db: DatabaseSync) {
@@ -77,8 +29,8 @@ type Classify = (
   id: number | bigint,
   source: string,
   session: string,
-  row: NativeRecord,
-  body: string
+  projection: Projection,
+  body: string,
 ) => void;
 export function prepareSemantics(db: DatabaseSync, temporary?: false): Classify;
 export function prepareSemantics(db: DatabaseSync, temporary: true): Classify | undefined;
@@ -109,14 +61,20 @@ export function prepareSemantics(db: DatabaseSync, temporary = false): Classify 
       FROM message_semantics s;`);
   }
   const insert = db.prepare(`INSERT INTO ${schema}.message_semantics VALUES(?,?,?,?,?,?,?,?,?)`);
-  const add = (id: number | bigint, source: string, session: string, row: NativeRecord, body: string) =>
-    insert.run(id, source, session, ...properties(source, row, body));
+  const add = (id: number | bigint, source: string, session: string, projection: Projection, body: string) =>
+    insert.run(id, source, session, ...properties(projection, body));
   if (fresh) {
     for (const r of select<{ id: number; source: string; session: string; raw: Uint8Array; body: string }>(
       db,
-      'SELECT r.id,source,session,raw,body FROM messages m JOIN records r ON r.id=m.rowid'
+      'SELECT r.id,source,session,raw,body FROM messages m JOIN records r ON r.id=m.rowid',
     ).iterate()) {
-      add(r.id, r.source, r.session, JSON.parse(Buffer.from(r.raw).toString()), r.body);
+      add(
+        r.id,
+        r.source,
+        r.session,
+        adapterFor(r.source).normalize(JSON.parse(Buffer.from(r.raw).toString())),
+        r.body,
+      );
     }
   }
   return add;

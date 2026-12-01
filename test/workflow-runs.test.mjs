@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { importDirectory } from '../src/trace.mjs';
-import { evidence } from '../skills/history-research/scripts/evidence.js';
+import { evidence } from '../.test-build/test/support/previous-api/evidence.js';
 
 test('native Claude run is discoverable before its parent result, and its previous bytes remain citable', t => {
   const root = mkdtempSync(join(tmpdir(), 'native-run-'));
@@ -49,4 +49,23 @@ test('native Claude run is discoverable before its parent result, and its previo
   assert.equal(api.workflows().length,1);
   assert.deepEqual(api.workflowTree(id).run.result,{tests:2});
   assert.deepEqual([...api.raw(first.citation)],[Buffer.from(snapshot)]);
+});
+
+test('a workflow watermark points to the exact published version even after later revisions', async t => {
+  const {primitives}=await import('../skills/history-research/scripts/primitives.js');
+  const root=mkdtempSync(join(tmpdir(),'workflow-changefeed-'));
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>{db.close();rmSync(root,{recursive:true,force:true});});
+  const dir=join(root,'owner','workflows');
+  mkdirSync(dir,{recursive:true});
+  const file=join(dir,'run.json');
+  const bytes=['running','complete'].map(status=>JSON.stringify({runId:'r',status},null,2));
+  for(const version of bytes){
+    writeFileSync(file,version);
+    importDirectory(db,root,'claude');
+    importDirectory(db,root,'claude');
+  }
+  const api=primitives(db);
+  const rows=api.sql("SELECT stable_ref FROM ingest_changes WHERE kind='workflow-head' ORDER BY seq");
+  assert.deepEqual(rows.map(row=>api.resolve(row.stable_ref).toString()),bytes);
 });

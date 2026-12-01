@@ -1,10 +1,12 @@
 # 本地会话记忆检索
 
+本轮重构依据与验收条件见[架构评审记录](ARCHITECTURE-REVIEW.zh.md)。
+
 开发时先运行 `npm ci` 和 `npm run build`。插件声明位于 `src/index.ts`，官方 `penguin-gen-ifaces` 读取它并生成 `ifaces.json`。TypeScript 编译器把 `src/runtime/` 编译到 `skills/history-research/scripts/`，随 Skill 安装到 Agent State。Agent 现场编写的查询仍是 `.mjs`。
 
 `npm test` 和 `npm pack` 都会先重新构建。生成文件由构建命令管理。
 
-从指定目录导入 Penguin、Codex、Claude Code、DeepSeek Harness 的会话历史，共用一个 SQLite/FTS5 索引。下面的命令从仓库根目录运行，已在 Node.js 26.13.1 验证。数据库路径由调用者指定。导入会保存原文，包括工具输入和输出。
+从指定目录导入 Penguin、Codex、Claude Code、DeepSeek Harness 的会话历史，共用一个 SQLite/FTS5 索引。下面的命令从仓库根目录运行，已在 Node.js 26.13.1 验证。显式归档命令由调用者指定数据库路径。导入会保存原文，包括工具输入和输出。
 
 ```sh
 node trace.mjs import history.db test/fixtures/penguin
@@ -25,7 +27,7 @@ npm test
 | --- | --- |
 | Codex | 读取 rollout JSONL 和 .jsonl.zst，使用 session_meta 的 id。索引消息、可见事件和工具调用及返回。事件与响应项分别保留，二者有时会包含相同的对话文本。 |
 | Claude Code | 读取 projects 下的会话 JSONL，使用 sessionId，缺失时使用文件名。子代理以所属会话和 agent 文件名区分。单行可有多个 tool_use 或 tool_result；每个 ID 都能定位到完整原行。 |
-| DSH | 读取 session.jsonl、session.vN.jsonl 及对应的 .zstd。接受 v0–v4，按会话目录选最高代，同代优先压缩文件。识别 v3 嵌套工具结果、v4 工具消息和 code/ptc-dispatch 子调用。新一代导入后，检索使用新分段，已返回的旧引用仍可解析。 |
+| DSH | 读取 session.jsonl、session.vN.jsonl 及对应的 .zstd。接受 v0–v4，原文层保存发现的各代，逻辑视图选已就绪的最高代，同代优先压缩文件。识别 v3 嵌套工具结果、v4 工具消息和 code/ptc-dispatch 子调用。新一代导入后，检索使用新分段，已返回的旧引用仍可解析。 |
 
 字节范围采用左闭右开区间，包含行尾。压缩输入以解压后的 JSONL 字节计算位置和摘要。当前入口针对本地会话日志做批量导入，每次重新扫描目录，按已结束的行入库。本入口处理会话日志。
 
@@ -33,14 +35,15 @@ npm test
 
 ## Agent 自写 JS 查询
 
-使用 Node 26.13 或更高版本。在项目 Workspace 中准备只包含该项目授权历史的 `history.sqlite`，或在提问时给出索引路径。数据库是本次查询的数据范围。同一索引可包含多个 harness。回看已导入的月份无需重新导入。
+支持 Node 24.14+（24.x）及 Node 26.13+。从 Workspace 根目录运行已安装的 Skill。默认按规范化的工作区绝对路径独立建库，根目录为 `$OBELISK_DATA_HOME`，缺省为 `~/.local/share/penguin-obelisk`，数据库在 `projects/<工作区路径的 SHA-256>/history.sqlite`。普通 user_prompt hook 只同步当前 Penguin trace，Skill 查询前会发现并增量导入四个来源。文件内的项目路径必须能匹配当前工作区，缺失归属的历史可手工导入显式归档。直接传入数据库时，整个指定库都是该查询的授权范围。下面的 `SKILL_DIR` 指向已安装的 `history-research` 目录。
 
 ```sh
+node "$SKILL_DIR/scripts/query.mjs" ./review.mjs
 node trace.mjs query history.sqlite ./review.mjs
 node trace.mjs expand history.sqlite 'CITATION_JSON'
 ```
 
-查询文件默认导出一个函数，可在 JavaScript 中组合多次参数化 SQL、FTS5 检索和原文读取。每次运行共用一个只读事务。运行器在单独的 Node 权限进程中执行项目查询，读取范围为脚本、运行器和指定索引。脚本输出 JSON，`expand` 输出引用对应的原始 JSONL。跨月筛选、时间边界、三种引用和字段示例见 [history-research Skill](skills/history-research/SKILL.md)。
+查询文件默认导出一个函数，可在 JavaScript 中组合多次参数化 SQL、FTS5 检索和原文读取。每次运行共用一个只读事务。运行器在单独的 Node 权限进程中执行项目查询，读取范围为脚本、运行器和指定索引。脚本输出 JSON，`expand` 输出引用对应的原始 JSONL。查询函数与证据引用示例见 [history-research Skill](skills/history-research/SKILL.md)。
 
 宿主安装已在 PenguinHarness 0.2.20 验证。0.2.18 的服务端安装结果会额外报告缺少 index.js，即使 Skill 已能安装到 Agent。
 
@@ -57,6 +60,18 @@ node trace.mjs refresh history.sqlite
 node trace.mjs query history.sqlite ./review.mjs
 ```
 
-`query`、`search` 和 `call` 在查询前刷新登记的目录，多个来源一起提交。只有完整换行的新增记录才进入索引，已登记的 JSONL 分段从上次字节位置继续解析。每次仍读取文件并核验已提交前缀的 SHA-256，压缩文件以解压后的字节核验。前缀被改写或登记的目录不可读时，查询会报告失败；`resolve` 和 `expand` 可离线复查先前已保存的引用。显式登记适用于来源目录与索引位于同一执行环境的部署。
+刷新以文件为回滚边界。健康文件继续导入，损坏文件的路径和原因写到 stderr 与 `import_issues`。普通 JSONL 通过文件身份、大小、修改时间和已提交尾部最多 4096 字节进行增量检查，完成换行后才发布新记录。尾检不能发现保留相同尾块的中段篡改。压缩文件发生变化时需重新解压。既有引用继续指向数据库内的原字节。
 
-Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话精确匹配时，查询结果标记 `is_invoking`，用于区分当前 Agent 的检索操作与独立的历史证据。
+Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话精确匹配时，SQL 函数 `invoking_session()` 返回当前会话 ID，用于区分当前 Agent 的检索操作与独立的历史证据。
+
+### 来源与扩展
+
+默认 CodeAct 脚本接收五个函数：`sql`、`fts`、`resolve`、`sessionWindow`、`toolChain`。在 `records`、`sessions`、`record_calls` 和 `ingest_changes` 上用参数化 SQL 组合领域问题。旧版本的专题查询实现仅用于开发期回归对照，打包的 Skill 不携带这些模块。升级已有数据库请先运行 `node trace.mjs migrate DATABASE`。
+
+默认日志根依次来自 Penguin 当前 project/agent 的 traces、`$CODEX_HOME/sessions`、`$CLAUDE_CONFIG_DIR/projects` 和 `$DSH_HOME/sessions`。后面三个环境变量的缺省目录分别是 `~/.codex`、`~/.claude` 和 `~/.dsh`。用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 覆盖相应的绝对路径。默认发现要求文件中出现可归属的工作区，同一批内出现冲突路径会跳过该文件的本次写入。对于编排进程不可见的宿主目录，需挂载可读路径或导入已有归档。
+
+新增来源在 `src/runtime/adapters/` 实现 `HarnessAdapter` 并登记到 `index.ts`。JSONL 来源复用字节游标，可提供原生文件发现、身份、元数据、工具事件与侧文件。SQLite 等存储可实现 `nativeRecords` 返回不可变原文与原生记录坐标，原生扫描策略由 adapter 负责。
+
+图消费者在每个 Space 独立保存游标。在只读连接顺序读取 `ingest_changes`，用 `stable_ref` 取证，再用自己的数据库事务同时写图和游标。事件包括 `record`、`session-attributed`、`active-segment` 和 `workflow-head`。重新建库后应重新消费，证据引用可复现，序号属于单个数据库实例。显式跨项目归档可能包含未知归属，下游须按项目验证证据归属。
+
+图的跨库证据键采用工作区与 `stable_ref` 的组合。若显式归档遇到同一来源、同一原生会话 ID 指向不同工作区，导入会报告冲突并保留先前提交的数据。为第二个工作区使用独立索引即可保留双方的证据。

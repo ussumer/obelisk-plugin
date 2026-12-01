@@ -26,22 +26,25 @@ test('an agent-written monthly query pins session, message and tool-workflow evi
   earlier.payload.text = 'Keep SQLite pending a recovery test.';
   writeFileSync(join(input,'nov.jsonl'), [header,earlier].map(row => JSON.stringify(row)+'\n').join(''));
   run('import', input);
-  writeFileSync(script, `export default ({sql,session,message,workflow,raw}) => {
-    const decisions = sql(\`SELECT r.* FROM messages JOIN visible_records r ON r.id=messages.rowid
-      WHERE messages MATCH ? AND julianday(timestamp)>=julianday(?) AND julianday(timestamp)<julianday(?)
-      ORDER BY julianday(timestamp)\`, 'SQLite','2026-11-01T00:00:00+08:00','2027-01-01T00:00:00+08:00');
-    const last = decisions.at(-1);
-    const id = JSON.parse([...raw(message(last))][0]).payload.text.match(/call_\\d+/)[0];
-    return { months:decisions.map(d=>d.timestamp.slice(0,7)), session:session(last.source,last.session),
-      message:message(last), workflow:workflow(last.source,last.session,id) };
+  writeFileSync(script, `export default api => {
+    const {sql,fts,resolve,sessionWindow,toolChain}=api;
+    const decisions=fts('SQLite').sort((a,b)=>a.timestamp.localeCompare(b.timestamp));
+    const last=decisions.at(-1);
+    const callId=JSON.parse(resolve(last.stable_ref)).payload.text.match(/call_\\d+/)[0];
+    return {surface:Object.keys(api).sort(),months:decisions.map(d=>d.timestamp.slice(0,7)),
+      session:sql('SELECT stable_ref FROM records WHERE source=? AND session=? ORDER BY segment,start',last.source,last.session).map(r=>r.stable_ref),
+      message:[last.stable_ref],workflow:toolChain(last.source,last.session,callId).map(r=>r.stable_ref),
+      adjacent:sessionWindow(last.stable_ref,1,0).map(r=>r.stable_ref)};
   }`);
   const refs = JSON.parse(run('query', script));
+  assert.deepEqual(refs.surface,['fts','resolve','sessionWindow','sql','toolChain']);
   assert.deepEqual(refs.months, ['2026-11','2026-12']);
+  assert.equal(refs.adjacent[0],refs.workflow.at(-1));
   appendFileSync(file, lines.at(-1));
   run('import', input);
   for (const [key, original] of Object.entries({
     session:bytes, message:Buffer.from(lines[6]), workflow:Buffer.from(lines[2]+lines[3]+lines[5]),
-  })) assert.deepEqual(run('expand', JSON.stringify(refs[key])), original);
+  })) assert.deepEqual(Buffer.concat(refs[key].map(ref=>run('resolve', ref))), original);
 
   for (const statement of ['DELETE FROM records', 'ATTACH DATABASE \":memory:\" AS other']) {
     writeFileSync(script, 'export default ({sql})=>sql('+JSON.stringify(statement)+')');

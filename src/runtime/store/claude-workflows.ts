@@ -17,9 +17,10 @@ export function prepareWorkflows(db: DatabaseSync) {
         json_extract(CAST(raw AS TEXT),'$.status') AS status
       FROM workflow_versions v JOIN workflow_heads USING(segment,sha256);
   `);
+  indexWorkflowRefs(db);
   const add = db.prepare('INSERT OR IGNORE INTO workflow_versions VALUES(?,?,?,?,?)');
   const publish = db.prepare(
-    'INSERT INTO workflow_heads VALUES(?,?) ON CONFLICT(segment) DO UPDATE SET sha256=excluded.sha256 WHERE sha256!=excluded.sha256'
+    'INSERT INTO workflow_heads VALUES(?,?) ON CONFLICT(segment) DO UPDATE SET sha256=excluded.sha256 WHERE sha256!=excluded.sha256',
   );
   return (file: string, segment: string) => {
     const bytes = readFileSync(file);
@@ -28,7 +29,36 @@ export function prepareWorkflows(db: DatabaseSync) {
     const session = basename(dirname(dirname(resolve(file))));
     const digest = createHash('sha256').update(bytes).digest('hex');
     const { changes } = add.run(segment, digest, session, run.runId, bytes);
-    publish.run(segment, digest);
+    db.prepare('INSERT OR IGNORE INTO workflow_refs VALUES(?,?,?)').run(
+      workflowRef(segment, digest),
+      segment,
+      digest,
+    );
+    if (publish.run(segment, digest).changes) {
+      const ref = workflowRef(segment, digest);
+      db.prepare(
+        `INSERT INTO ingest_changes(kind,stable_ref,source,session,project_path)
+        VALUES('workflow-head',?,'claude',?,(SELECT project_path FROM sessions WHERE source='claude' AND id=?))`,
+      ).run(ref, session, session);
+    }
     return Number(changes);
   };
+}
+
+function workflowRef(segment: string, digest: string) {
+  return (
+    'obelisk://workflow/' +
+    createHash('sha256')
+      .update(JSON.stringify(['claude', segment, digest]))
+      .digest('base64url')
+  );
+}
+export function indexWorkflowRefs(db: DatabaseSync) {
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='workflow_refs'").get()) return;
+  db.exec(
+    'CREATE TABLE workflow_refs(stable_ref TEXT PRIMARY KEY,segment TEXT NOT NULL,sha256 TEXT NOT NULL)',
+  );
+  const insert = db.prepare('INSERT INTO workflow_refs VALUES(?,?,?)');
+  for (const row of db.prepare('SELECT segment,sha256 FROM workflow_versions').iterate())
+    insert.run(workflowRef(String(row.segment), String(row.sha256)), row.segment, row.sha256);
 }

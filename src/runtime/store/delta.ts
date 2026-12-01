@@ -1,0 +1,67 @@
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { zstdDecompressSync } from 'node:zlib';
+
+export interface Cursor {
+  session: string;
+  byte_end: number;
+  tail_hash: string;
+  file_size: number;
+  modified: string;
+  identity: string;
+}
+const tailSize = 4096;
+const digest = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
+function readRange(fd: number, start: number, length: number) {
+  const buf = Buffer.allocUnsafe(length);
+  for (let n = 0; n < length; ) {
+    const count = readSync(fd, buf, n, length - n, start + n);
+    if (!count) throw new Error('File truncated while indexing');
+    n += count;
+  }
+  return buf;
+}
+
+// Positions always refer to decompressed JSONL. A changed zstd container is
+// decoded as a whole; ordinary append-only files seek directly to the tail.
+export function readDelta(path: string, cursor?: Cursor) {
+  const fd = openSync(path, 'r');
+  try {
+    const stat = fstatSync(fd, { bigint: true });
+    const size = Number(stat.size),
+      modified = String(stat.mtimeNs),
+      identity = stat.dev + '/' + String(stat.ino);
+    if (cursor && size === cursor.file_size && modified === cursor.modified && identity === cursor.identity)
+      return null;
+    const compressed = /\.zstd?$/.test(path);
+    const offset = cursor?.byte_end ?? 0;
+    const fullCheck = !!cursor && (identity !== cursor.identity || size <= cursor.file_size);
+    const base = fullCheck ? 0 : Math.max(0, offset - tailSize);
+    if (!compressed && size < offset) throw new Error('Previously imported trace prefix changed (truncated)');
+    const bytes = compressed
+      ? zstdDecompressSync(readRange(fd, 0, size)).subarray(base)
+      : readRange(fd, base, size - base);
+    const localOffset = offset - base;
+    if (
+      cursor &&
+      (bytes.length < localOffset ||
+        digest(bytes.subarray(Math.max(0, localOffset - tailSize), localOffset)) !== cursor.tail_hash)
+    ) {
+      throw new Error('Previously imported trace prefix changed (tail mismatch)');
+    }
+    const end = bytes.lastIndexOf(10) + 1;
+    return {
+      bytes,
+      base,
+      localOffset,
+      end,
+      fullCheck,
+      size,
+      modified,
+      identity,
+      tailHash: digest(bytes.subarray(Math.max(0, end - tailSize), end)),
+    };
+  } finally {
+    closeSync(fd);
+  }
+}

@@ -73,13 +73,19 @@ try {
       run:workflows({sessionId:'${sid}'}).map(r=>[r.run_id,r.status,workflowTree(r.run_id).agents.length])
     };`);
   const localFile=join(work,'local-query.mjs');
-  write(localFile,`export default ({search,raw,message,failures,fileHistory,workflows,workflowTree})=>({
-      records:search('storageverdict',{projectPath:'/study',contextLimit:0}).map(h=>JSON.parse(raw(message(h),{}).text)).sort((a,b)=>(a.timestamp??'').localeCompare(b.timestamp??'')),
-      november:search('storageverdict',{projectPath:'/study',after:'2026-11-01T00:00:00Z',before:'2026-12-01T00:00:00Z',contextLimit:0}).length,
-      failed:failures({source:'claude'}).map(h=>[h.toolCall.name,h.result.content]),
-      files:fileHistory('${path}',{source:'claude'}).map(h=>h.toolCall.name),
-      run:workflows({sessionId:'${sid}',projectPath:'/study'}).map(r=>[r.run_id,r.status,workflowTree(r.run_id).agents.length])
-    });`);
+  write(localFile,`export default ({fts,resolve,sql,toolChain})=>{
+    const hits=fts('storageverdict',{projectPath:'/study'});
+    const calls=sql("SELECT f.*,r.stable_ref FROM tool_facts f JOIN records r ON r.id=f.record_id WHERE r.source='claude'");
+    return {
+      records:hits.map(h=>JSON.parse(resolve(h.stable_ref))).sort((a,b)=>(a.timestamp??'').localeCompare(b.timestamp??'')),
+      november:hits.filter(r=>r.timestamp?.startsWith('2026-11')).length,
+      failed:calls.filter(f=>f.failed).map(f=>[calls.find(c=>c.kind==='call'&&c.call_id===f.call_id).name,
+        JSON.parse(resolve(f.stable_ref)).message.content.find(b=>b.tool_use_id===f.call_id).content]),
+      files:calls.filter(f=>f.file_path==='${path}').map(f=>f.name),
+      run:sql("SELECT raw FROM workflow_versions JOIN workflow_heads USING(segment,sha256) WHERE session=?",'${sid}')
+        .map(r=>JSON.parse(Buffer.from(r.raw))).map(r=>[r.runId,r.status,r.workflowProgress.filter(a=>a.type==='workflow_agent').length])
+    };
+  }`);
   const a=JSON.parse(run(reference,['--query',refFile]));
   const b=JSON.parse(run(process.execPath,[cli,'query',db,localFile]));
   assert.deepEqual(b,a);

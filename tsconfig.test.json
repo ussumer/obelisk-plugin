@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.runtime.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": ".test-build"
+  },
+  "include": [
+    "test/support/previous-api/**/*.ts"
+  ]
+}

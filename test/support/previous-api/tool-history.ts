@@ -1,8 +1,8 @@
 import type { SQLInputValue } from 'node:sqlite';
-import { type Locator, type Scope, type Cite, select } from './types.js';
+import { type Locator, type Scope, type Cite, select } from '../../../src/runtime/types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { sessionCatalog } from './sessions.js';
-import { toolEvents } from './tool-events.js';
+import { toolEvents } from '../../../src/runtime/tool-events.js';
 
 interface ToolRow extends Locator {
   raw: Uint8Array;
