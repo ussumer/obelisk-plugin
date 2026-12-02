@@ -17,5 +17,5 @@
     "user_format":"Numbered facts in source order:\n{lines}\n\nQuestion: {question}",
     "attempts": "One request per arm and question, including identical prompts. HTTP, parsing, incomplete outputs and other execution failures receive an empty prediction and zero primary score. No retries; preserve refusals verbatim."
   },
-  "scoring": "Use pinned official utils.eval_other_utils.post_process with sub_dataset=factconsolidation_mh_6k. Primary metric exact_match, retain all metrics. Gold is accessed for scoring only. Report paired counts, both discordant directions, and exact-match denominators including failures."
+  "scoring": "Use pinned official utils.eval_other_utils.post_process with sub_dataset=factconsolidation_mh_6k. Primary metric substring_exact_match per official README §Metrics line 178. Also report the originally preregistered exact_match and F1; retain all metrics. Corrected before any retrieval/reader/scoring, on plan-side notice. Gold is accessed for scoring only. Report paired counts, both discordant directions, and both accuracy denominators including failures."
 }
