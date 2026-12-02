@@ -97,3 +97,20 @@ node eval/graph-m2/replay.mjs "$D"
 分别用 1647b8b 的默认 Skill 同步两条 Penguin 中文消息，调用 graph build / extract，确认肯定句和否认句在各自的旧图库里都实际发布过依赖。随后在相同 H、相同来源库上用返修版 extract 并设 max-calls=0。两版 Node 均从已有模型响应重验，肯定句图库保留 1 条边，否认句图库从 1 条降为 0，两库各保留 2 条主张；再次执行均报告 unchanged，四次升级与四次重复执行总共 0 次模型调用。两版全量测试各 52/52，零跳过。独立构建使用的源码、测试及冻结数据经 Git 树比对与 f1c8bd6 一致。
 
 离线重放第三次真实响应在两版仍为 7 条主张、5 个提及、0 条边。此次返修通过。M2 仍缺计划要求的真实对话跨命题依赖正例；M3 待此项验收。三次开发调用的原额度已耗尽。
+
+## 新增预算的真实依赖开发样例 · GCC
+
+执行与计划共同选定 GCC 提交 f05bbca3d9598cd78daa4aaf13d5a7c8d7465069。输入为 2021-01-06 维护者提交说明第 9–12 行的连续 187 字节，保留原始 tab、换行及上下文，作为同一条维护者记录归档。[上游提交](https://github.com/gcc-mirror/gcc/commit/f05bbca3d9598cd78daa4aaf13d5a7c8d7465069) 在首次模型请求之前，08abc5c 固定了原文哈希、范围、离线对照、评分和停止条件。[预登记](../eval/graph-m2/gcc-dependency/registration.json)
+
+[Makefile.def 第 564 行](https://github.com/gcc-mirror/gcc/blob/f05bbca3d9598cd78daa4aaf13d5a7c8d7465069/Makefile.def#L564) 确认此处 Checking 指 check-libctf；[第 465 行](https://github.com/gcc-mirror/gcc/blob/f05bbca3d9598cd78daa4aaf13d5a7c8d7465069/Makefile.def#L465) 确认 all-ld 的上游。两条构建规则和评分答案只供核对。调用前通过真实管理入口检查了 dsflash 将收到的包，现场逐字段比对再发出。工作区 H=2，原文角色保持维护者转述，五个单元均带 reported 标记；没有历史端点、题目或预期方向进入输入。
+
+| 预登记直接依赖（依赖项 → 先决项） | 原文与模型实际输出 | 核对结果 |
+| --- | --- | --- |
+| check-libctf → all-ld | 提交说明第 11–12 行给出 libctf 的语境及 “Checking depends on all-ld.”。模型以 e5 为依据，提出实体 n8 Checking → n9 all-ld。 | 引文可逐字还原，字面方向正确。模型没有将 Checking 绑定到 libctf 的检查目标。 |
+| all-ld → all-libctf | 提交说明第 10 行为 “(dependencies): all-ld depends on all-libctf.”。模型以 e2 为依据，提出实体 n3 all-ld → n4 all-libctf。 | 两个目标名称、方向和整句引文均与上游相符。 |
+
+**阶段结果。** 原始 JSON 的 relations 有两条 depends_on 实体提案，dependencies 为空。字面实体方向与逐字引文各为 2/2；严格的跨命题依赖提案为 0/2。n9 与 n3 名称相同，ID 和原生位置不同，模型没有返回以同一中间命题连接的两跳路径。反向边和把间接依赖当作直接边的次数均为 0。生产路径发布 5 条维护者陈述、9 个实体提及、0 条关系。多行转述规则在关系校验时拒绝这两条候选；c5 的 topic 另因原句没有该词而留空。没有为该样本重写输入、调提示或放宽校验器。
+
+**调用与复核。** 使用新增 3 次预算中的 1 次，剩余 2 次。请求 deepseek-v4.1-flash，返回 deepseek-v4-1-flash-260910，HTTP 200、stop。提示与紧凑 JSON 合计 3,528 UTF-8 字节，o200k_base 正文计数 1,118；供应商记录输入 1,216、输出 481、总计 1,697 tokens，请求往返 2.581 秒。一次调用已足以观测原始提案；保持同一输入与校验器会继续拒绝多行转述，不再重复付费。[原始响应、包与逐跳评分](../eval/graph-m2/gcc-dependency/result.json)
+
+以 Node 24.14.0 和 26.13.1 分别运行 `node eval/graph-m2/gcc-dependency/verify.mjs`，离线重放均通过。脚本从保存的只读原库重建工作副本，把保存的原始响应送入管理入口，验证关系候选的实体 ID、原句、stable_ref、JSON 偏移、跨行语境和最终表行数。此轮没有修改生产运行时。单一样本验证了模型能读出两条字面方向，未通过真实跨命题依赖的 M2 放行条件。

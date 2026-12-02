@@ -1,0 +1,161 @@
+{
+  "registration_commit": "08abc5c",
+  "history_sha256": "284c2f24addc830bb7d7e22cdcd8e244f1755e1286b663a0cb076ece5ff9ee98",
+  "model_calls": 1,
+  "dispatched": {
+    "utc": "2026-12-02T04:46:47.733Z",
+    "model": "deepseek-v4.1-flash",
+    "max_tokens": 4096
+  },
+  "prompt_sha256": "4b7ab31430b403b884ab21276932bfa90fdb29048ce298bbac1943ab9e904cc7",
+  "input_utf8_bytes": 3528,
+  "input_o200k_body_tokens": 1118,
+  "packet": {
+    "workspace": "65943df515966e6ff3bfb147626538129804b69f4f8bb69b82b6d46d774d4ccd",
+    "generation": "07668c51-d491-40de-ab78-28f264aa133f",
+    "H": 2,
+    "build": "d8683edb835d5c0d3afdb9a2909a2163e6dbcc4e198f7d31536f8ad68c3b9a26",
+    "evidence": [
+      {
+        "ref": "obelisk://record/06zQI3ie9yp7a2kKtNt6oW8VK5H4N9XwzCp69jX5Svg",
+        "reported": true,
+        "source": "penguin",
+        "session": "f05bbca3d9598cd78daa4aaf13d5a7c8d7465069",
+        "speaker": "unknown",
+        "time": "2021-01-06T22:58:58.000Z",
+        "path": [
+          "payload",
+          "text"
+        ],
+        "start": 1,
+        "text": "* Makefile.def: Sync with binutils-gdb:",
+        "e": "e1"
+      },
+      {
+        "ref": "obelisk://record/06zQI3ie9yp7a2kKtNt6oW8VK5H4N9XwzCp69jX5Svg",
+        "reported": true,
+        "source": "penguin",
+        "session": "f05bbca3d9598cd78daa4aaf13d5a7c8d7465069",
+        "speaker": "unknown",
+        "time": "2021-01-06T22:58:58.000Z",
+        "path": [
+          "payload",
+          "text"
+        ],
+        "start": 42,
+        "text": "(dependencies): all-ld depends on all-libctf.",
+        "e": "e2"
+      },
+      {
+        "ref": "obelisk://record/06zQI3ie9yp7a2kKtNt6oW8VK5H4N9XwzCp69jX5Svg",
+        "reported": true,
+        "source": "penguin",
+        "session": "f05bbca3d9598cd78daa4aaf13d5a7c8d7465069",
+        "speaker": "unknown",
+        "time": "2021-01-06T22:58:58.000Z",
+        "path": [
+          "payload",
+          "text"
+        ],
+        "start": 89,
+        "text": "(host_modules): libctf is no longer no_install.",
+        "e": "e3"
+      },
+      {
+        "ref": "obelisk://record/06zQI3ie9yp7a2kKtNt6oW8VK5H4N9XwzCp69jX5Svg",
+        "reported": true,
+        "source": "penguin",
+        "session": "f05bbca3d9598cd78daa4aaf13d5a7c8d7465069",
+        "speaker": "unknown",
+        "time": "2021-01-06T22:58:58.000Z",
+        "path": [
+          "payload",
+          "text"
+        ],
+        "start": 138,
+        "text": "No longer no_check.",
+        "e": "e4"
+      },
+      {
+        "ref": "obelisk://record/06zQI3ie9yp7a2kKtNt6oW8VK5H4N9XwzCp69jX5Svg",
+        "reported": true,
+        "source": "penguin",
+        "session": "f05bbca3d9598cd78daa4aaf13d5a7c8d7465069",
+        "speaker": "unknown",
+        "time": "2021-01-06T22:58:58.000Z",
+        "path": [
+          "payload",
+          "text"
+        ],
+        "start": 159,
+        "text": "Checking depends on all-ld.",
+        "e": "e5"
+      }
+    ],
+    "known": []
+  },
+  "response": {
+    "elapsed_ms": 2581,
+    "http_status": 200,
+    "model": "deepseek-v4-1-flash-260910",
+    "usage": {
+      "completion_tokens": 481,
+      "prompt_tokens": 1216,
+      "total_tokens": 1697,
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      },
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      }
+    },
+    "finish_reason": "stop",
+    "content": "{\"claims\":[{\"id\":\"c1\",\"e\":\"e1\",\"quote\":\"* Makefile.def: Sync with binutils-gdb:\",\"anchor\":\"Makefile.def\",\"topic\":\"Sync with binutils-gdb\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c2\",\"e\":\"e2\",\"quote\":\"(dependencies): all-ld depends on all-libctf.\",\"anchor\":\"all-ld\",\"topic\":\"dependencies\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c3\",\"e\":\"e3\",\"quote\":\"(host_modules): libctf is no longer no_install.\",\"anchor\":\"libctf\",\"topic\":\"host_modules\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c4\",\"e\":\"e4\",\"quote\":\"No longer no_check.\",\"anchor\":\"no_check\",\"topic\":\"no_check\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c5\",\"e\":\"e5\",\"quote\":\"Checking depends on all-ld.\",\"anchor\":\"Checking\",\"topic\":\"dependencies\",\"authority\":\"attributed_report\",\"stance\":\"reported\"}],\"entities\":[{\"id\":\"n1\",\"name\":\"Makefile.def\",\"e\":\"e1\"},{\"id\":\"n2\",\"name\":\"binutils-gdb\",\"e\":\"e1\"},{\"id\":\"n3\",\"name\":\"all-ld\",\"e\":\"e2\"},{\"id\":\"n4\",\"name\":\"all-libctf\",\"e\":\"e2\"},{\"id\":\"n5\",\"name\":\"libctf\",\"e\":\"e3\"},{\"id\":\"n6\",\"name\":\"no_install\",\"e\":\"e3\"},{\"id\":\"n7\",\"name\":\"no_check\",\"e\":\"e4\"},{\"id\":\"n8\",\"name\":\"Checking\",\"e\":\"e5\"},{\"id\":\"n9\",\"name\":\"all-ld\",\"e\":\"e5\"}],\"relations\":[{\"from\":\"n3\",\"to\":\"n4\",\"type\":\"depends_on\",\"e\":\"e2\",\"quote\":\"(dependencies): all-ld depends on all-libctf.\"},{\"from\":\"n8\",\"to\":\"n9\",\"type\":\"depends_on\",\"e\":\"e5\",\"quote\":\"Checking depends on all-ld.\"}],\"dependencies\":[]}"
+  },
+  "published": {
+    "recipe": "d8683edb835d5c0d3afdb9a2909a2163e6dbcc4e198f7d31536f8ad68c3b9a26",
+    "H": 2,
+    "packets": 1,
+    "calls": 1,
+    "cache_hits": 0,
+    "gaps": [
+      "e8601533a61318d4e90030a7a91c8c2a9b71fe49abff7155ab6f3e770abce781: c5: topic label ungrounded; scope unknown",
+      "e8601533a61318d4e90030a7a91c8c2a9b71fe49abff7155ab6f3e770abce781: depends_on: relationship or direction unsupported by e2",
+      "e8601533a61318d4e90030a7a91c8c2a9b71fe49abff7155ab6f3e770abce781: depends_on: relationship or direction unsupported by e5"
+    ],
+    "claims": 5,
+    "edges": 0
+  },
+  "source_record": {
+    "ref": "obelisk://record/06zQI3ie9yp7a2kKtNt6oW8VK5H4N9XwzCp69jX5Svg",
+    "sha256": "9b5465b35635aaa6eb6a27ddd17041b3e3b117e9da73a0173f8aa39355834623"
+  },
+  "scoring": {
+    "literal_entity_directions": 2,
+    "verbatim_witnesses": 2,
+    "qualified_claim_dependencies": 0,
+    "published_claim_dependencies": 0,
+    "connected_two_hop_paths": 0,
+    "reversed_edges": 0,
+    "transitive_shortcut_edges": 0,
+    "hops": [
+      {
+        "proposed": "n8 -> n9",
+        "witness": "e5",
+        "source_context": [
+          "e3",
+          "e4",
+          "e5"
+        ],
+        "make_line": 564,
+        "note": "Direction is literal. The response does not link Checking to libctf or reuse the intermediate node n3."
+      },
+      {
+        "proposed": "n3 -> n4",
+        "witness": "e2",
+        "make_line": 465,
+        "note": "Correct literal target names, but both endpoints are entity mentions rather than distinct claim versions."
+      }
+    ]
+  }
+}
