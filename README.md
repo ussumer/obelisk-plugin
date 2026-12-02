@@ -94,7 +94,7 @@ node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-
 
 ### Graph View 抽取
 
-在已完成 `graph build` 或 `graph refresh` 的工作区执行 `node /path/to/plugin/trace.mjs graph extract --max-calls N`。这会将该工作区的证据片段发给 FathomPeak 的 `deepseek-v4.1-flash`。凭证由宿主的 `OBELISK_EXTRACT_KEY_FILE` 文件或 `OBELISK_EXTRACT_KEY` 环境变量提供。N 是本次命令的调用上限；设为 0 可只复用已核验结果。管理命令可沿用 `--history`、`--graph`、`--workspace` 和冻结清单。日常 Skill 查询和 hook 不会触发模型。
+在已完成 `graph build` 或 `graph refresh` 的工作区执行 `node /path/to/plugin/trace.mjs graph extract --max-calls N`。宿主通过 `OBELISK_EXTRACT_BASE_URL` 和 `OBELISK_EXTRACT_MODEL` 明确指定兼容 Chat Completions 的服务和模型。凭证由宿主的 `OBELISK_EXTRACT_KEY_FILE` 文件或 `OBELISK_EXTRACT_KEY` 环境变量提供。N 是本次命令的调用上限；设为 0 可只复用已核验结果。管理命令可沿用 `--history`、`--graph`、`--workspace` 和冻结清单。日常 Skill 查询和 hook 不会触发模型。
 
 普通主张和实体提及沿用原抽取配方。含显式操作前提的短消息可触发一次补充请求，两类请求共用命令的调用上限。达到上限时保存成功响应，下次可继续；两类证据都完成后才替换已发布的图。操作前提以 `claim_version.stance = 'prerequisite_state'` 表示目标或动作的就绪条件。边从依赖项指向先决项，每一跳及作用范围的原句保存在 `support` 中。
 

@@ -293,12 +293,12 @@ test('the real adapter entry only sends its selected packet; model failures leav
     `
     import {writeFileSync} from 'node:fs';
     globalThis.fetch=async (url,opts)=>{
-      if(url!=='https://api.fathompeak.cn/v1/chat/completions'||opts.redirect!=='error'||opts.headers.Authorization!=='Bearer fixtureonly')throw Error('wrong endpoint or credentials');
+      if(url!=='https://fixture.invalid/openai/v1/chat/completions'||opts.redirect!=='error'||opts.headers.Authorization!=='Bearer fixtureonly')throw Error('wrong endpoint or credentials');
       const b=JSON.parse(opts.body);writeFileSync(process.env.CAPTURE,JSON.stringify(b));
       return Response.json({model:'deepseek-v4-1-flash-260910',usage:{prompt_tokens:100},choices:[{finish_reason:'stop',message:{content:JSON.stringify({claims:[],entities:[],relations:[],dependencies:[]})}}]});
     };`,
   );
-  const env = { ...f.env, OBELISK_EXTRACT_KEY: 'fixtureonly', CAPTURE: capture };
+  const env = { ...f.env, OBELISK_EXTRACT_MODEL: 'provider-custom-v1', OBELISK_EXTRACT_BASE_URL: 'https://fixture.invalid/openai/v1/', OBELISK_EXTRACT_KEY: 'fixtureonly', CAPTURE: capture };
   const invoke = () =>
     execFileSync(process.execPath, ['--import', stub, cli, 'graph', 'extract', ...args(a, 2)], {
       env,
@@ -307,7 +307,8 @@ test('the real adapter entry only sends its selected packet; model failures leav
   assert.equal(JSON.parse(invoke()).calls, 2);
   const b = JSON.parse(readFileSync(capture));
   assert.equal(b.max_tokens, 4096);
-  assert.equal(b.model, 'deepseek-v4.1-flash');
+  assert.equal(b.model, 'provider-custom-v1');
+  assert.equal(b.thinking, undefined);
   assert.ok(!JSON.stringify(b).includes('fixtureonly') && !JSON.stringify(b).includes('external canary'));
   assert.equal(query(a.graph, 'SELECT model FROM extraction_attempt')[0].model, 'deepseek-v4-1-flash-260910');
   assert.equal(JSON.parse(invoke()).unchanged, true);
@@ -607,7 +608,7 @@ test('default composed extractor keeps the independently established M0 cross-se
   const run = () =>
     JSON.parse(
       execFileSync(process.execPath, ['--import', stub, cli, 'graph', 'extract', ...args(a, 2)], {
-        env: { ...f.env, OBELISK_EXTRACT_KEY: 'fixtureonly' },
+        env: { ...f.env, OBELISK_EXTRACT_MODEL: 'provider-custom-v1', OBELISK_EXTRACT_BASE_URL: 'https://fixture.invalid/openai/v1/', OBELISK_EXTRACT_KEY: 'fixtureonly' },
       }),
     );
   assert.equal(run().calls, 2);

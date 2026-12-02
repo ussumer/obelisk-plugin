@@ -7,7 +7,6 @@ import {
   legacyRecipe,
   hash,
   inputBytes,
-  model,
   recipe as fathomRecipe,
   type Answer,
   type Endpoint,
@@ -16,15 +15,6 @@ import {
   type Unit,
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
-
-function sameModel(actual: string) {
-  const normalized = actual.replaceAll('.', '-');
-  const name = model.replaceAll('.', '-');
-  return (
-    normalized === name ||
-    (normalized.startsWith(name + '-') && /^\d{6,8}$/.test(normalized.slice(name.length + 1)))
-  );
-}
 
 export const validatorVersion = 5;
 
@@ -170,7 +160,6 @@ export async function extract(
     let answer: Answer | undefined, part: Projection;
     if (cached) {
       answer = JSON.parse(String(cached.answer)) as Answer;
-      if (combined && !sameModel(answer.model)) throw new Error('Unexpected cached model ' + answer.model);
       part = validate(answer.raw, p);
       hits++;
     } else {
@@ -183,8 +172,6 @@ export async function extract(
           throw new Error(
             'Incomplete extraction: ' + answer.finish + ' (reported model ' + answer.model + ')',
           );
-        if ((combined || adapter.recipe === fathomRecipe) && !sameModel(answer.model))
-          throw new Error('Unexpected reported model ' + answer.model);
         part = validate(answer.raw, p);
       } catch (error) {
         audit.run(

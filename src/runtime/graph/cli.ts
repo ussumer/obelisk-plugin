@@ -14,7 +14,7 @@ import { openHistory } from '../store/database.js';
 import { workspaceDatabase } from '../store/project.js';
 import { binding, has, historyPrefix } from './binding.js';
 import { clearExtraction, extract, validatorVersion } from './extraction.js';
-import { fathompeak, type Extractor } from './extractor.js';
+import { configuredExtractor, type Extractor } from './extractor.js';
 import { consume } from './evidence.js';
 
 const buildId = 'stage1-logical-evidence-v1';
@@ -34,7 +34,7 @@ function instant(value?: string) {
   return new Date(value).toISOString();
 }
 
-export async function graphMain(command: string, args: string[], adapter: Extractor = fathompeak) {
+export async function graphMain(command: string, args: string[], adapter: Extractor = configuredExtractor) {
   if (command === 'crystal') {
     command = 'crystal-' + (args[0] ?? 'list');
     args = args.slice(1);
