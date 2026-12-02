@@ -26,7 +26,7 @@
 - **增量与故障。** 对所讨论的改动说明失败前后哪些原文、引用、文件游标与消费水位可见。半行、已结束的坏行、被改写的已提交前缀有不同后果。任何跳过、回填或重试都应能解释诊断、恢复和重复执行的结果。[导入](src/runtime/store/trace.ts) · [追加及恢复测试](test/refresh.test.mjs)
 - **验收。** 选择这次改动真正服务的入口，验证一个正常样例和能推翻方案的反例。默认工作区遗漏要从工作区入口验，宿主集成要从已安装插件验。性能主张写明负载、前后测量和仍未知的部分。单测、合成差分、历史迁移和线上吞吐各自只支持它们测过的结论。[项目测试](test/project.test.mjs) · [上游差分脚本](test/compare-obelisk.mjs)
 
-在 Linux 下使用 /mnt/c/dev/penguin/penguin-harness-obelisk 运行命令和修改仓库。
+Graph View 开发在 Linux 的 /mnt/c/dev/penguin/penguin-harness-obelisk-graph-view 工作树、feat/graph-view 分支进行。图运行时代码放在 src/runtime/graph/。
 
 进度：[0001 残行恢复](changes/0001-penguin-trace-recovery.md)与[0002 只读归档](changes/0002-sqlite-read-contention.md)已通过独立验收，[0003 Claude 子会话工作区归属](changes/0003-claude-subagent-workspace.md)已在返修提交 0a45db6 通过独立验收。
 
@@ -41,3 +41,5 @@
 [0009 逻辑检索与下钻窗口](changes/0009-logical-retrieval-primitives.md) 已在 35a82c2 通过独立验收。
 
 [0010 可选 user_prompt 同步的失败处理](changes/0010-user-prompt-hook-failures.md) 已在 f25da85 通过独立验收。
+
+Graph View 按[实施计划](GRAPH_VIEW_PLAN.zh.md)和 [M0 验收记录](changes/0011-graph-view-baseline.md)接续；「执行」回传提交，「计划」独立复验。
