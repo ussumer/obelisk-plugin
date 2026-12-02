@@ -54,7 +54,7 @@ export function consume(
       cursor = change.seq;
     }
   }
-  if (!affected.size) return;
+  if (!affected.size) return [];
   const rows =
     history.prepare(`SELECT source,session,segment,stable_ref,speaker,timestamp,project_path,unchecked_raw
     FROM ${eligibleRecords(prepareRetrieval(history))} WHERE source=? AND session=? AND stable_ref IS NOT NULL`);
@@ -70,8 +70,16 @@ export function consume(
   const insert =
     graph.prepare(`INSERT INTO evidence(workspace,stable_ref,source,session,segment,speaker,event_time,ref_type)
     VALUES(?,?,?,?,?,?,?,?)`);
+  const priorRefs = new Set<string>();
+  const referenced =
+    has(graph, 'crystal_ref') &&
+    graph.prepare(
+      'SELECT DISTINCT e.stable_ref FROM evidence e JOIN crystal_ref r USING(stable_ref) WHERE e.source=? AND e.session=?',
+    );
   for (const { seq, source, session } of affected.values()) {
     try {
+      if (referenced)
+        for (const r of referenced.iterate(source, session)) priorRefs.add(String(r.stable_ref));
       remove.run(source, session);
       for (const row of rows.iterate(source, session)) {
         if (!belongs(row.project_path) || !visible(row)) continue;
@@ -111,4 +119,5 @@ export function consume(
       throw new Error(`Cannot project ${source}/${session} (last change seq ${seq})`, { cause });
     }
   }
+  return [...priorRefs];
 }

@@ -20,7 +20,7 @@ interface Snapshot {
   sources: Record<string, string>;
 }
 
-function fileDigest(path: string) {
+export function fileDigest(path: string) {
   const fd = openSync(path, 'r');
   try {
     const hash = createHash('sha256');
@@ -54,7 +54,13 @@ export function historyPrefix(db: DatabaseSync, through: number) {
   };
 }
 
-export function binding(db: DatabaseSync, path: string, project?: string, manifest?: string) {
+export function binding(
+  db: DatabaseSync,
+  path: string,
+  project?: string,
+  manifest?: string,
+  pair?: { generation: string; phase: string; coverage: Coverage[] },
+) {
   const bound = has(db, 'archive_space')
     ? db.prepare('SELECT * FROM archive_space WHERE singleton=1').get()
     : null;
@@ -74,6 +80,11 @@ export function binding(db: DatabaseSync, path: string, project?: string, manife
     if (matches.length !== 1) throw new Error('Frozen archive digest/watermark does not match manifest');
     snapshot = matches[0];
     generation = 'sha256:' + digest;
+  }
+  if (pair) {
+    if (generation && !pair.generation.startsWith('sha256:') && generation !== pair.generation)
+      throw Error('Frozen history generation mismatch');
+    generation = pair.generation;
   }
   if (typeof generation !== 'string' || !generation)
     throw new Error('History needs explicit migration or a frozen SHA-256 manifest');
@@ -99,5 +110,12 @@ export function binding(db: DatabaseSync, path: string, project?: string, manife
     }
     return report;
   });
-  return { workspace, bound: !!bound, generation, head, phase: snapshot?.phase ?? null, coverage };
+  return {
+    workspace,
+    bound: !!bound,
+    generation,
+    head,
+    phase: pair?.phase ?? snapshot?.phase ?? null,
+    coverage: pair?.coverage ?? coverage,
+  };
 }

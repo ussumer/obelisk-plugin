@@ -99,3 +99,27 @@ node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-
 普通主张和实体提及沿用原抽取配方。含显式操作前提的短消息可触发一次补充请求，两类请求共用命令的调用上限。达到上限时保存成功响应，下次可继续；两类证据都完成后才替换已发布的图。操作前提以 `claim_version.stance = 'prerequisite_state'` 表示目标或动作的就绪条件。边从依赖项指向先决项，每一跳及作用范围的原句保存在 `support` 中。
 
 `graph status` 的 `processed_seq` 是可见证据水位，`extraction.H` 是已完成抽取的水位。查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 resolve；在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。真实样例的无网络复验步骤见 [0013](changes/0013-graph-extractor.md)。
+
+### 审阅综合结论与冻结阶段
+
+在完成 M2 抽取的工作区运行以下管理命令。首次 sync 建立候选，后续 extract 在同一发布事务内更新相关主题。日常 Skill 查询、审阅与冻结不发模型请求。
+
+~~~sh
+node trace.mjs graph crystal sync
+node trace.mjs graph crystal list
+node trace.mjs graph crystal show --id "$version"
+node trace.mjs graph crystal confirm --id "$version" --text "$edited_conclusion"
+node trace.mjs graph crystal dismiss --id "$version" --text "$reason"
+node trace.mjs graph crystal reevaluate --id "$stale_version"
+~~~
+
+三个有独立来源依据的组才能形成 unreviewed 提案。show 返回每组贡献、说话者、条件、异议、原生测量调用和结果引用，以及审阅历史。省略 confirm 的 --text 即接受原提案。依据变更会使原版本变为 stale；从 reevaluate 的 reevaluation.current 取得新提案 ID，确认后才发布新的确认结论。组数不足时该字段为 null。默认列表优先显示 confirmed，并列出 unreviewed；--include all 可查已驳回和过期版本。
+
+~~~sh
+node trace.mjs graph status --after 2026-10-01 --before 2026-11-01 --bucket week
+node trace.mjs graph freeze --out ./october-before --phase before
+node trace.mjs graph status --snapshot ./october-before
+node trace.mjs graph crystal list --snapshot ./october-before
+~~~
+
+日期区间采用 UTC 左闭右开边界，周按 ISO 周年计算。status 的 buckets、claims.buckets、crystals.buckets 分别计算证据、主张和当前可展示结论，unknown_time 单列。版本记录中的 published_seq 和审阅事件中的 H 指归档水位。历史阶段查询使用配对快照，--before 仅筛选事件时间。freeze 要求全新的输出目录和当前的证据、抽取与结晶水位；在固定读事务下通过 SQLite backup 生成两个独立文件及 phase.json。快照读取会核对两库摘要及绑定，后续工作区写入不改变它。

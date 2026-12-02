@@ -1,3 +1,12 @@
+import { freeze, frozenPair } from './freeze.js';
+import {
+  currentSourceRules,
+  inspectCrystals,
+  reevaluateCrystal,
+  reconcileCrystals,
+  invalidateCrystals,
+  reviewCrystal,
+} from './crystals.js';
 import { DatabaseSync } from 'node:sqlite';
 import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -26,8 +35,23 @@ function instant(value?: string) {
 }
 
 export async function graphMain(command: string, args: string[], adapter: Extractor = fathompeak) {
-  if (!['build', 'refresh', 'status', 'extract'].includes(command))
-    throw new Error('Expected graph build|refresh|status|extract');
+  if (command === 'crystal') {
+    command = 'crystal-' + (args[0] ?? 'list');
+    args = args.slice(1);
+  }
+  const crystalWrite = ['crystal-sync', 'crystal-confirm', 'crystal-dismiss', 'crystal-reevaluate'].includes(
+    command,
+  );
+  const crystalRead = command === 'crystal-list' || command === 'crystal-show';
+  if (
+    !crystalRead &&
+    !crystalWrite &&
+    command !== 'freeze' &&
+    !['build', 'refresh', 'status', 'extract'].includes(command)
+  )
+    throw new Error(
+      'Expected graph build|refresh|status|extract|freeze or crystal sync|list|show|confirm|dismiss|reevaluate',
+    );
   const flags = new Map<string, string>();
   const valid = [
     '--history',
@@ -38,14 +62,47 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
     '--before',
     '--bucket',
     '--max-calls',
+    '--id',
+    '--text',
+    '--include',
+    '--out',
+    '--phase',
+    '--snapshot',
   ];
   for (let i = 0; i < args.length; i += 2) {
     if (!valid.includes(args[i]) || !args[i + 1] || flags.has(args[i]))
       throw new Error('Invalid graph option: ' + args[i]);
     flags.set(args[i], args[i + 1]);
   }
-  const historyFile = realpathSync(flags.get('--history') ?? workspaceDatabase(realpathSync(process.cwd())));
-  const graphFile = resolve(flags.get('--graph') ?? join(dirname(historyFile), 'graph.sqlite'));
+  const scopedOptions: Record<string, string[]> = {
+    '--id': ['crystal-show', 'crystal-confirm', 'crystal-dismiss', 'crystal-reevaluate'],
+    '--text': ['crystal-confirm', 'crystal-dismiss'],
+    '--include': ['crystal-list'],
+    '--out': ['freeze'],
+    '--phase': ['freeze'],
+  };
+  for (const [key, commands] of Object.entries(scopedOptions)) {
+    if (flags.has(key) && !commands.includes(command)) throw Error('Invalid ' + key + ' for ' + command);
+  }
+  if (flags.has('--include') && flags.get('--include') !== 'all') throw Error('Expected --include all');
+  const directory = flags.get('--snapshot');
+  if (
+    directory &&
+    (!(command === 'status' || crystalRead) ||
+      ['--history', '--graph', '--workspace', '--manifest'].some((k) => flags.has(k)))
+  )
+    throw Error('Use the frozen pair alone for read-only commands');
+  const pair = directory ? frozenPair(directory) : undefined;
+  const historyFile = realpathSync(
+    (directory ? join(directory, 'history.sqlite') : undefined) ??
+      flags.get('--history') ??
+      workspaceDatabase(realpathSync(process.cwd())),
+  );
+  const graphFile = resolve(
+    (directory ? join(directory, 'graph.sqlite') : undefined) ??
+      flags.get('--graph') ??
+      join(dirname(historyFile), 'graph.sqlite'),
+  );
   const original = statSync(historyFile, { bigint: true });
   const target = statSync(graphFile, { bigint: true, throwIfNoEntry: false });
   const canonicalGraph = target
@@ -73,7 +130,7 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
   const maxCalls = Number(flags.get('--max-calls'));
   if (command === 'extract' && (!flags.has('--max-calls') || !Number.isSafeInteger(maxCalls) || maxCalls < 0))
     throw new Error('graph extract requires --max-calls N');
-  const writing = command !== 'status';
+  const writing = ['refresh', 'build', 'extract'].includes(command) || crystalWrite;
   if (!target && command === 'refresh') throw new Error('Missing graph: run graph build');
   const graph =
     target || writing ? new DatabaseSync(graphFile, { readOnly: !writing, timeout: 10000 }) : null;
@@ -85,9 +142,12 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
     try {
       history.exec('BEGIN');
       const selected =
-        flags.get('--workspace') ?? (flags.has('--history') ? undefined : realpathSync(process.cwd()));
-      const raw = binding(history, historyFile, selected, flags.get('--manifest'));
+        pair?.workspace ??
+        flags.get('--workspace') ??
+        (flags.has('--history') ? undefined : realpathSync(process.cwd()));
+      const raw = binding(history, historyFile, selected, flags.get('--manifest'), pair);
       if (!graph) {
+        if (command !== 'status') throw Error('Missing graph: run graph build');
         console.log(
           JSON.stringify({
             status: 'missing',
@@ -103,6 +163,13 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
           throw new Error('Not an initialized Graph View database');
         graph.exec(schema);
       }
+      const frozen = has(graph, 'frozen_phase') && graph.prepare('SELECT * FROM frozen_phase').get();
+      if (frozen && writing) throw Error('Frozen graph is read-only');
+      if (
+        pair &&
+        (!frozen || pair.phase !== frozen.phase || pair.H !== frozen.H || pair.recipe !== frozen.recipe)
+      )
+        throw Error('Frozen phase does not match graph');
       const state = graph.prepare('SELECT * FROM graph_state WHERE singleton=1').get();
       if (state?.schema_version === 1 && command === 'build') {
         graph.exec('ALTER TABLE graph_state ADD COLUMN processed_prefix TEXT');
@@ -126,17 +193,96 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
         graph.prepare('SELECT source,root,status,diagnostic FROM scan_coverage ORDER BY source').all();
       const coverage = raw.coverage.sort((a, b) => a.source.localeCompare(b.source));
       const checkFile = () => {
+        if (pair && directory && JSON.stringify(frozenPair(directory)) !== JSON.stringify(pair))
+          throw Error('Frozen phase changed during query');
         const now = statSync(historyFile, { bigint: true });
         if (now.ino !== original.ino || now.dev !== original.dev)
           throw new Error('History replaced during graph operation');
       };
+      if (
+        pair &&
+        (raw.head !== pair.H ||
+          state?.processed_prefix !== pair.prefix ||
+          (pair.crystal_identity !== undefined &&
+            graph.prepare('SELECT identity FROM crystal_watermark').get()?.identity !==
+              pair.crystal_identity) ||
+          graph.prepare('SELECT recipe FROM extraction_state').get()?.recipe !== pair.recipe)
+      )
+        throw Error('Frozen graph watermark or recipe mismatch');
+      const current = start === raw.head && JSON.stringify(coverage) === JSON.stringify(saved());
+      if (crystalRead || crystalWrite || command === 'freeze') {
+        const id = flags.get('--id');
+        let result: unknown;
+        if (crystalRead) {
+          if (!pair && has(graph, 'crystal_watermark') && !currentSourceRules(graph))
+            throw Error('Source rule upgrade requires graph crystal sync');
+          if (!current) throw Error('Refresh graph evidence before inspecting crystals');
+          if (command === 'crystal-show' && !id) throw Error('Expected --id');
+          result = inspectCrystals(graph, id, flags.get('--include') === 'all', after, before);
+        } else {
+          if (
+            !current ||
+            !has(graph, 'extraction_state') ||
+            !graph
+              .prepare('SELECT 1 FROM extraction_state WHERE H=? AND prefix=? AND validator=?')
+              .get(raw.head, state!.processed_prefix, validatorVersion)
+          )
+            throw Error('Current graph evidence and M2 extraction required');
+          if (command === 'freeze') {
+            const out = flags.get('--out'),
+              phase = flags.get('--phase');
+            if (
+              !out ||
+              !phase ||
+              !currentSourceRules(graph) ||
+              !graph
+                .prepare(
+                  'SELECT 1 FROM crystal_watermark w JOIN extraction_state x ON w.H=x.H AND w.recipe=x.recipe',
+                )
+                .get()
+            )
+              throw Error('Sync crystals and specify --out and --phase');
+            result = await freeze(
+              out,
+              history,
+              graph,
+              {
+                phase,
+                workspace: raw.workspace,
+                generation: raw.generation,
+                H: raw.head,
+                prefix: String(state!.processed_prefix),
+                recipe: String(graph.prepare('SELECT recipe FROM extraction_state').get()!.recipe),
+                crystal_identity: String(
+                  graph.prepare('SELECT identity FROM crystal_watermark').get()!.identity,
+                ),
+                coverage,
+              },
+              checkFile,
+            );
+          } else {
+            const sync = reconcileCrystals(history, graph, raw.head);
+            if (command === 'crystal-sync') result = sync;
+            else if (!id) throw Error('Expected --id');
+            else if (command === 'crystal-reevaluate') result = reevaluateCrystal(graph, id, raw.head);
+            else result = reviewCrystal(graph, id, command.slice(8), flags.get('--text'), raw.head);
+          }
+        }
+        checkFile();
+        graph.exec('COMMIT');
+        console.log(JSON.stringify(result));
+        return;
+      }
       if (command === 'extract') {
         if (start !== raw.head || JSON.stringify(coverage) !== JSON.stringify(saved()))
           throw new Error('Refresh graph evidence before extraction');
         const result = await extract(history, graph, adapter, maxCalls, checkFile);
+        const crystals = has(graph, 'crystal_basis')
+          ? reconcileCrystals(history, graph, raw.head)
+          : undefined;
         checkFile();
         graph.exec('COMMIT');
-        console.log(JSON.stringify(result));
+        console.log(JSON.stringify({ ...result, crystals }));
         return;
       }
       if (writing) {
@@ -145,10 +291,22 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
             command === 'build' &&
             (!matches ||
               historyPrefix(history, Number(state!.processed_seq)).digest !== state!.processed_prefix);
-          if (diverged) clearExtraction(graph, true);
+          if (diverged) {
+            clearExtraction(graph, true);
+            for (const table of [
+              'crystal_watermark',
+              'crystal_basis',
+              'crystal_ref',
+              'crystal_version',
+              'crystal_member',
+              'crystal_review',
+            ])
+              if (has(graph, table)) graph.exec('DELETE FROM ' + table);
+          }
         }
         if (command === 'build') graph.exec('DELETE FROM evidence; DELETE FROM scan_coverage');
-        consume(history, graph, raw.workspace, start, raw.head, raw.bound);
+        const oldRefs = consume(history, graph, raw.workspace, start, raw.head, raw.bound);
+        invalidateCrystals(graph, raw.head, command === 'build' ? undefined : oldRefs);
         if (
           has(graph, 'extraction_state') &&
           graph
@@ -202,7 +360,48 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       const extraction =
         has(graph, 'extraction_state') &&
         graph.prepare('SELECT * FROM extraction_state WHERE singleton=1').get();
+      const temporal = (table: 'claim_version' | 'crystal_version') => {
+        if (!has(graph, table)) return { buckets: [], unknown_time: 0 };
+        const current =
+          table === 'crystal_version'
+            ? "id IN (SELECT current_id FROM crystal_basis) AND status IN ('confirmed','unreviewed')"
+            : '1';
+        const window = [
+          'event_time IS NOT NULL',
+          ...(after ? ['event_time>=?'] : []),
+          ...(before ? ['event_time<?'] : []),
+        ].join(' AND ');
+        return {
+          buckets: graph
+            .prepare(
+              'SELECT strftime(?,event_time) AS bucket,count(*) AS count FROM ' +
+                table +
+                ' WHERE ' +
+                current +
+                ' AND ' +
+                window +
+                ' GROUP BY 1 ORDER BY 1',
+            )
+            .all(format, ...params.slice(1)),
+          unknown_time: graph
+            .prepare('SELECT count(*) AS n FROM ' + table + ' WHERE ' + current + ' AND event_time IS NULL')
+            .get()!.n,
+        };
+      };
+      const crystalState =
+        has(graph, 'crystal_watermark') && graph.prepare('SELECT H,recipe FROM crystal_watermark').get();
       const report = {
+        crystal_state: crystalState
+          ? {
+              ...crystalState,
+              current:
+                (!!pair || currentSourceRules(graph)) &&
+                !!extraction &&
+                extraction.H === raw.head &&
+                crystalState.H === raw.head &&
+                crystalState.recipe === extraction.recipe,
+            }
+          : null,
         status: lag ? 'lagging' : 'current',
         workspace: raw.workspace,
         archive_generation: raw.generation,
@@ -217,7 +416,7 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
               ...(extraction.validator === validatorVersion ? {} : { status: 'requires-revalidation' }),
             }
           : null,
-        phase: writing ? raw.phase : state?.phase,
+        phase: pair?.phase ?? (writing ? raw.phase : state?.phase),
         coverage: stored.map((row) => ({
           ...row,
           evidence_count: counts.find((c) => c.source === row.source)?.evidence_count ?? 0,
@@ -226,6 +425,8 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
         before,
         bucket,
         buckets,
+        claims: temporal('claim_version'),
+        crystals: temporal('crystal_version'),
         unknown_time: counts.reduce((sum, c) => sum + Number(c.unknown_time), 0),
       };
       checkFile();

@@ -1,0 +1,439 @@
+import { join, dirname } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { hash } from './extractor.js';
+import { has } from './binding.js';
+import { originReader, type Citation, type Origin } from './crystal-origin.js';
+import { select } from '../types.js';
+
+type Claim = {
+  id: string;
+  topic: string;
+  subject: string;
+  statement: string;
+  condition: string | null;
+  authority: string;
+  stance: string;
+  event_time: string | null;
+};
+type Member = Claim & {
+  citations: Citation[];
+  origin: Origin | null;
+  group: string | null;
+  objection: boolean;
+};
+type Relation = { id: string; type: string; from_id: string; to_id: string; reason: string };
+const digest = (x: unknown) => hash(JSON.stringify(x));
+const norm = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+const schema = [
+  'CREATE TABLE IF NOT EXISTS crystal_watermark(singleton INTEGER PRIMARY KEY,identity TEXT,H INTEGER,recipe TEXT)',
+  'CREATE INDEX IF NOT EXISTS claim_time ON claim_version(event_time)',
+  'CREATE TABLE IF NOT EXISTS crystal_basis(cluster TEXT PRIMARY KEY,topic TEXT,subject TEXT,fingerprint TEXT,current_id TEXT,detail TEXT)',
+  'CREATE TABLE IF NOT EXISTS crystal_version(id TEXT PRIMARY KEY,cluster TEXT,signature TEXT,previous TEXT,status TEXT,draft TEXT,conclusion TEXT,event_time TEXT,published_seq INTEGER,groups_count INTEGER,relations_json TEXT)',
+  'CREATE INDEX IF NOT EXISTS crystal_time ON crystal_version(event_time)',
+  'CREATE INDEX IF NOT EXISTS crystal_versions ON crystal_version(cluster,signature)',
+  'CREATE TABLE IF NOT EXISTS crystal_member(version TEXT,claim_id TEXT,source_group TEXT,contribution TEXT,PRIMARY KEY(version,claim_id))',
+  'CREATE TABLE IF NOT EXISTS crystal_ref(cluster TEXT,stable_ref TEXT,PRIMARY KEY(cluster,stable_ref))',
+  'CREATE INDEX IF NOT EXISTS crystal_reverse ON crystal_ref(stable_ref,cluster)',
+  'CREATE TABLE IF NOT EXISTS crystal_review(seq INTEGER PRIMARY KEY,version TEXT,action TEXT,at TEXT,H INTEGER,text TEXT)',
+  'CREATE INDEX IF NOT EXISTS crystal_reviews ON crystal_review(version,seq)',
+].join(';');
+function audit(db: DatabaseSync, id: string, action: string, H: number, text: string) {
+  db.prepare('INSERT INTO crystal_review(version,action,at,H,text) VALUES(?,?,?,?,?)').run(
+    id,
+    action,
+    new Date().toISOString(),
+    H,
+    text,
+  );
+}
+function retire(db: DatabaseSync, id: string | null, H: number, reason: string) {
+  if (
+    id &&
+    db
+      .prepare(
+        "UPDATE crystal_version SET status='stale' WHERE id=? AND status IN ('confirmed','unreviewed')",
+      )
+      .run(id).changes
+  )
+    audit(db, id, 'stale', H, reason);
+}
+
+export function invalidateCrystals(db: DatabaseSync, H: number, priorRefs?: string[]) {
+  if (!has(db, 'crystal_basis') || priorRefs?.length === 0) return [];
+  const sql =
+    'SELECT DISTINCT b.cluster,b.current_id FROM crystal_ref r JOIN crystal_basis b USING(cluster) LEFT JOIN evidence e USING(stable_ref) WHERE e.stable_ref IS NULL AND b.fingerprint IS NOT NULL';
+  const query = db.prepare(sql + (priorRefs ? ' AND r.stable_ref=?' : ''));
+  const rows = priorRefs ? priorRefs.flatMap((ref) => query.all(ref)) : query.all();
+  const changed = [...new Map(rows.map((r) => [r.cluster, r])).values()];
+  for (const row of changed) {
+    retire(db, row.current_id as string | null, H, 'Source or provenance witness left the visible archive');
+    db.prepare('UPDATE crystal_basis SET current_id=NULL,fingerprint=NULL WHERE cluster=?').run(row.cluster);
+  }
+  return changed.map((r) => r.cluster);
+}
+
+// Include the evaluator in both incremental shortcuts. A previously published
+// interpretation must be reconsidered at the same archive and extraction H.
+const sourceRules = 'native-input-overlap-v2';
+export function currentSourceRules(db: DatabaseSync) {
+  return (
+    has(db, 'crystal_watermark') &&
+    String(db.prepare('SELECT identity FROM crystal_watermark').get()?.identity ?? '').startsWith(
+      sourceRules + ':',
+    )
+  );
+}
+
+function groupMembers(members: Member[]) {
+  // Connected components prevent both copied output and shared ancestry from
+  // bridging two apparently independent groups.
+  const voters = members.filter((m) => m.origin && !m.objection);
+  const parents = voters.map((_, i) => i);
+  function root(i: number): number {
+    while (parents[i] !== i) {
+      parents[i] = parents[parents[i]];
+      i = parents[i];
+    }
+    return i;
+  }
+  const seen = new Map<string, number>();
+  voters.forEach((m, i) => {
+    for (const key of [
+      'target:' + m.origin!.target,
+      // A tsc project operand can denote a file or a directory. In the
+      // directory interpretation it denotes that directory's tsconfig.json.
+      // Intersect both possibilities without consulting today's filesystem.
+      ...(m.origin!.channel === 'compiler' ? ['target:' + join(m.origin!.target, 'tsconfig.json')] : []),
+      'output:' + m.origin!.output,
+      'lineage:' + m.origin!.lineage,
+      'text:' + norm(m.statement),
+    ]) {
+      const prior = seen.get(key);
+      if (prior === undefined) seen.set(key, i);
+      else parents[root(i)] = root(prior);
+    }
+  });
+  // A test or diff over a directory can include an explicitly selected
+  // descendant. Without an archived selection listing these are not disjoint.
+  const selected = new Map(voters.map((m, i) => [JSON.stringify([m.origin!.channel, m.origin!.target]), i]));
+  voters.forEach((m, i) => {
+    const { channel, target } = m.origin!;
+    if (channel !== 'test runner' && channel !== 'repository check') return;
+    for (let parent = dirname(target); ; parent = dirname(parent)) {
+      const other = selected.get(JSON.stringify([channel, parent]));
+      if (other !== undefined) parents[root(i)] = root(other);
+      if (parent === dirname(parent)) break;
+    }
+  });
+  const groups = Map.groupBy(voters, (_, i) => root(i));
+  for (const group of groups.values()) {
+    const id = digest([...new Set(group.map((m) => [m.origin!.channel, m.origin!.target].join(':')))].sort());
+    for (const m of group) m.group = id;
+  }
+  return groups.size;
+}
+
+export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: number) {
+  if (!has(db, 'extraction_state') || db.prepare('SELECT H FROM extraction_state').get()?.H !== H)
+    throw Error('Current M2 extraction required');
+  db.exec(schema);
+  const identity =
+    sourceRules + ':' + digest(db.prepare('SELECT H,prefix,recipe,validator FROM extraction_state').get());
+  if (
+    db.prepare('SELECT identity FROM crystal_watermark WHERE singleton=1').get()?.identity === identity &&
+    !db.prepare('SELECT 1 FROM crystal_basis WHERE fingerprint IS NULL LIMIT 1').get()
+  )
+    return { H, scanned_claims: 0, touched: [] };
+  const origin = originReader(history, db);
+  const supports = select<Citation & { owner: string }>(
+    db,
+    'SELECT s.*,e.source,e.session,e.segment,e.speaker,e.ref_type,e.event_time FROM support s JOIN evidence e USING(stable_ref) ORDER BY owner,stable_ref,path,start',
+  ).all();
+  const cites = Map.groupBy(supports, (s) => s.owner);
+  const relations = select<Relation>(
+    db,
+    "SELECT * FROM graph_relation WHERE type IN ('replaces','challenges','contradicts') ORDER BY id",
+  ).all();
+  const claims = select<Claim>(db, 'SELECT * FROM claim_version ORDER BY id').all();
+  const byId = new Map(claims.map((c) => [c.id, c]));
+  const state = db.prepare('SELECT workspace,archive_generation FROM graph_state').get()!;
+  const clusterOf = (c: Claim) =>
+    digest([state.workspace, state.archive_generation, norm(c.topic), norm(c.subject)]);
+  const clusters = Map.groupBy(
+      claims.filter((c) => c.topic),
+      clusterOf,
+    ),
+    edgesByCluster = new Map<string, Relation[]>();
+  for (const e of relations) {
+    const keys = new Set(
+      [byId.get(e.from_id), byId.get(e.to_id)].filter((c): c is Claim => !!c).map(clusterOf),
+    );
+    for (const k of keys) {
+      const existing = edgesByCluster.get(k);
+      if (existing) existing.push(e);
+      else edgesByCluster.set(k, [e]);
+    }
+  }
+  const stored = new Map(
+    db
+      .prepare('SELECT * FROM crystal_basis')
+      .all()
+      .map((b) => [String(b.cluster), b]),
+  );
+  const touched: string[] = [];
+  for (const key of new Set([...clusters.keys(), ...stored.keys()])) {
+    const base = clusters.get(key) ?? [],
+      ids = new Set(base.map((c) => c.id));
+    const edges = edgesByCluster.get(key) ?? [];
+    const relevant = new Map(base.map((c) => [c.id, c]));
+    for (const e of edges)
+      for (const id of [e.from_id, e.to_id]) if (byId.has(id)) relevant.set(id, byId.get(id)!);
+    const rows = [...relevant.values()];
+    const fingerprint = digest([
+      sourceRules,
+      rows.map((c) => [c, cites.get(c.id)]),
+      edges.map((e) => [e, cites.get(e.id)]),
+    ]);
+    const old = stored.get(key);
+    if (old?.fingerprint === fingerprint) continue;
+    touched.push(key);
+    const members: Member[] = rows.map((c) => {
+      const citations = cites.get(c.id) ?? [];
+      const main = citations.find((s) => s.excerpt === c.statement);
+      const objection =
+        ['opposed', 'withdrawn'].includes(c.stance) ||
+        edges.some((e) => e.from_id === c.id || (e.to_id === c.id && e.type !== 'replaces'));
+      return {
+        ...c,
+        citations,
+        objection,
+        group: null,
+        origin: main && ids.has(c.id) ? origin(main, c.authority, c.stance) : null,
+      };
+    });
+    const groups = groupMembers(members);
+    const detail = {
+      groups,
+      members,
+      relations: edges.map((e) => ({ ...e, citations: cites.get(e.id) ?? [] })),
+    };
+    // A review belongs to the proposition and its native evidence, not to local
+    // model aliases or a particular recipe's claim IDs.
+    const spans = (rows: Citation[]) => rows.map((s) => [s.stable_ref, s.path, s.start, s.excerpt]);
+    const semanticIds = new Map(
+      members.map((m) => [
+        m.id,
+        digest([
+          norm(m.subject),
+          norm(m.topic),
+          m.statement,
+          m.condition,
+          m.stance,
+          m.authority,
+          m.objection,
+          m.group,
+          m.origin,
+          spans(m.citations),
+        ]),
+      ]),
+    );
+    const signature = digest([
+      key,
+      [...semanticIds.values()].sort(),
+      detail.relations
+        .map((e) =>
+          digest([e.type, semanticIds.get(e.from_id), semanticIds.get(e.to_id), spans(e.citations)]),
+        )
+        .sort(),
+    ]);
+    const topic = base[0]?.topic ?? String(old?.topic),
+      subject = base[0]?.subject ?? String(old?.subject);
+    const prior = old?.current_id as string | null;
+    const current = db
+      .prepare('SELECT id,status,signature FROM crystal_version WHERE id=?')
+      .get(prior ?? null);
+    let id: string | null = null;
+    if (current?.signature === signature) id = String(current.id);
+    else {
+      retire(db, prior, H, 'Membership, scope or relationship evidence changed');
+      if (groups >= 3) {
+        const past = db
+          .prepare(
+            'SELECT id,status FROM crystal_version WHERE cluster=? AND signature=? ORDER BY rowid DESC LIMIT 1',
+          )
+          .get(key, signature);
+        if (past?.status === 'dismissed') id = String(past.id);
+        else {
+          const previous =
+            db.prepare('SELECT id FROM crystal_version WHERE cluster=? ORDER BY rowid DESC LIMIT 1').get(key)
+              ?.id ?? null;
+          id = digest([
+            signature,
+            db.prepare('SELECT count(*) n FROM crystal_version WHERE signature=?').get(signature)!.n,
+          ]);
+          const decisions = members
+            .filter((m) => m.group && m.authority === 'user_decision')
+            .map((m) => m.statement);
+          const measurements = members
+            .filter((m) => m.group && m.authority === 'tool_fact')
+            .map((m) => m.origin!.description + ': ' + m.statement);
+          const objections = [
+            ...new Set([
+              ...members.filter((m) => m.objection).map((m) => m.statement),
+              ...edges.map((e) => e.reason),
+            ]),
+          ];
+          const draft = [
+            'For ' +
+              topic +
+              ', the evidence on ' +
+              subject +
+              ' comes from ' +
+              groups +
+              ' independent source groups.',
+            decisions.length ? 'The adopted scope is recorded as: ' + decisions.join(' ') : '',
+            measurements.length
+              ? 'Evidence for that scope is limited to the following observed inputs: ' +
+                measurements.join(' ')
+              : '',
+            objections.length
+              ? 'The following evidence qualifies or disputes this conclusion: ' + objections.join(' ')
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          const times = [
+            ...members.flatMap((m) => [
+              m.event_time,
+              ...m.citations.map((s) => s.event_time),
+              ...(m.origin ? [m.origin.proof_time] : []),
+            ]),
+            ...detail.relations.flatMap((e) => e.citations.map((s) => s.event_time)),
+          ];
+          const time = times.every((t): t is string => t !== null) ? times.sort().at(-1)! : null;
+          db.prepare("INSERT INTO crystal_version VALUES(?,?,?,?,'unreviewed',?,?,?,?,?,?)").run(
+            id,
+            key,
+            signature,
+            previous,
+            draft,
+            draft,
+            time,
+            H,
+            groups,
+            JSON.stringify(detail.relations),
+          );
+          for (const m of members)
+            db.prepare('INSERT INTO crystal_member VALUES(?,?,?,?)').run(
+              id,
+              m.id,
+              m.group,
+              JSON.stringify(m),
+            );
+          audit(db, id, 'proposed', H, draft);
+        }
+      }
+    }
+    db.prepare('INSERT OR REPLACE INTO crystal_basis VALUES(?,?,?,?,?,?)').run(
+      key,
+      topic,
+      subject,
+      fingerprint,
+      id,
+      JSON.stringify(detail),
+    );
+    db.prepare('DELETE FROM crystal_ref WHERE cluster=?').run(key);
+    const put = db.prepare('INSERT OR IGNORE INTO crystal_ref VALUES(?,?)');
+    for (const m of members) {
+      for (const s of m.citations) put.run(key, s.stable_ref);
+      if (m.origin) put.run(key, m.origin.proof);
+    }
+    for (const e of detail.relations) for (const s of e.citations) put.run(key, s.stable_ref);
+  }
+  db.prepare('INSERT OR REPLACE INTO crystal_watermark VALUES(1,?,?,?)').run(
+    identity,
+    H,
+    db.prepare('SELECT recipe FROM extraction_state').get()!.recipe,
+  );
+  return { H, scanned_claims: claims.length, touched };
+}
+
+export function inspectCrystals(
+  db: DatabaseSync,
+  id?: string,
+  all = false,
+  after: string | null = null,
+  before: string | null = null,
+) {
+  if (!has(db, 'crystal_basis')) return [];
+  if (!id) {
+    const clauses = all
+      ? ['1']
+      : ["id IN (SELECT current_id FROM crystal_basis) AND status IN ('confirmed','unreviewed')"];
+    if (after) clauses.push('event_time>=?');
+    if (before) clauses.push('event_time<?');
+    return db
+      .prepare(
+        'SELECT id,v.cluster,b.topic,b.subject,signature,previous,status,conclusion,event_time,published_seq,groups_count FROM crystal_version v JOIN crystal_basis b USING(cluster) WHERE ' +
+          clauses.join(' AND ') +
+          " ORDER BY (status='confirmed') DESC,event_time DESC,id",
+      )
+      .all(...[after, before].filter((v): v is string => v !== null));
+  }
+  const version = db
+    .prepare(
+      'SELECT v.*,b.topic,b.subject FROM crystal_version v JOIN crystal_basis b USING(cluster) WHERE id=?',
+    )
+    .get(id);
+  if (!version) throw Error('Unknown crystal version');
+  const basis = db
+    .prepare('SELECT current_id,fingerprint,detail FROM crystal_basis WHERE cluster=?')
+    .get(version.cluster);
+  const { relations_json, ...fields } = version;
+  return {
+    ...fields,
+    relations: JSON.parse(String(relations_json)),
+    members: db
+      .prepare('SELECT contribution FROM crystal_member WHERE version=? ORDER BY claim_id')
+      .all(id)
+      .map((m) => JSON.parse(String(m.contribution))),
+    history: db.prepare('SELECT * FROM crystal_review WHERE version=? ORDER BY seq').all(id),
+    reevaluation: basis?.fingerprint
+      ? { current: basis.current_id, ...JSON.parse(String(basis.detail)) }
+      : { current: null, pending: true },
+  };
+}
+
+export function reevaluateCrystal(db: DatabaseSync, id: string, H: number) {
+  const prior = db
+    .prepare(
+      'SELECT v.status,b.current_id FROM crystal_version v JOIN crystal_basis b USING(cluster) WHERE v.id=?',
+    )
+    .get(id);
+  if (!prior || prior.status !== 'stale') throw Error('Expected a stale crystal version');
+  audit(db, id, 'reevaluate', H, prior.current_id ? String(prior.current_id) : 'No qualifying replacement');
+  return inspectCrystals(db, id);
+}
+
+export function reviewCrystal(
+  db: DatabaseSync,
+  id: string,
+  action: string,
+  text: string | undefined,
+  H: number,
+) {
+  const v = db
+    .prepare('SELECT v.* FROM crystal_version v JOIN crystal_basis b ON b.current_id=v.id WHERE v.id=?')
+    .get(id);
+  if (!v || v.status !== 'unreviewed') throw Error('Review requires the current unreviewed version');
+  if (!['confirm', 'dismiss'].includes(action) || (text !== undefined && !text.trim()))
+    throw Error('Invalid review');
+  const conclusion = action === 'confirm' ? (text ?? String(v.draft)) : String(v.draft);
+  db.prepare('UPDATE crystal_version SET status=?,conclusion=? WHERE id=?').run(
+    action === 'confirm' ? 'confirmed' : 'dismissed',
+    conclusion,
+    id,
+  );
+  audit(db, id, action === 'confirm' && text ? 'edit-confirm' : action, H, text ?? conclusion);
+  return inspectCrystals(db, id);
+}
