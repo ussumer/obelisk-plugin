@@ -75,3 +75,17 @@ Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话�
 图消费者在每个 Space 独立保存游标。在只读连接顺序读取 `ingest_changes`，用 `stable_ref` 取证，再用自己的数据库事务同时写图和游标。事件包括 `record`、`session-attributed`、`active-segment` 和 `workflow-head`。重新建库后应重新消费，证据引用可复现，序号属于单个数据库实例。显式跨项目归档可能包含未知归属，下游须按项目验证证据归属。
 
 图的跨库证据键采用工作区与 `stable_ref` 的组合。若显式归档遇到同一来源、同一原生会话 ID 指向不同工作区，导入会报告冲突并保留先前提交的数据。为第二个工作区使用独立索引即可保留双方的证据。
+
+### Graph View 证据管理
+
+在已有 Stage 1 工作区索引的项目目录运行：
+
+```sh
+node /path/to/plugin/trace.mjs graph build
+node /path/to/plugin/trace.mjs graph refresh
+node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-01 --bucket week
+```
+
+`build` 从当前原库完整重建同目录的 `graph.sqlite`；`refresh` 消费新变更，代际或工作区不匹配时报告错误。命令只读历史库。可写旧工作区库可先运行一次默认 Skill 同步，或显式执行 `node trace.mjs migrate HISTORY` 完成代际迁移。状态返回图水位、原库头部、每来源的归档证据数与扫描观测、UTC 半开时间窗的日/ISO 周/月计数，以及时间未知的条数。来源的记录总数按整个图快照统计，时间桶按所选范围统计。
+
+可用 `--history HISTORY --graph GRAPH` 指定文件。对 M0 的只读历史另传 `--manifest summary.json`，图输出选择可写目录；命令校验整库 SHA-256 和 H。显式多项目单文件快照还须提供 `--workspace PATH`。缺失图的工作区照常使用 Stage 1 的 Skill。当前图保存引用与证据元数据，按 stable_ref 可用 `node trace.mjs resolve HISTORY REF` 获取原文字节。

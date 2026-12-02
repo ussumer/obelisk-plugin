@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, statSync, mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { openHistory } from './database.js';
 import { adapters } from '../adapters/index.js';
+import { ensureGeneration } from './generation.js';
 import { WorkspaceCache } from './workspace-cache.js';
 import { importDirectory } from './trace.js';
 
@@ -25,27 +26,60 @@ export function syncWorkspace(
   const db = openHistory(database, 'live', timeout);
   const cache = new WorkspaceCache(join(dirname(database), 'discovery.sqlite'));
   try {
+    ensureGeneration(db, workspace);
     db.exec(
-      'CREATE TABLE IF NOT EXISTS archive_space(singleton INTEGER PRIMARY KEY CHECK(singleton=1),workspace TEXT NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS workspace_scans(source TEXT PRIMARY KEY,root TEXT NOT NULL,status TEXT NOT NULL,diagnostic TEXT)',
     );
-    db.prepare('INSERT OR IGNORE INTO archive_space VALUES(1,?)').run(workspace);
-    if (db.prepare('SELECT workspace FROM archive_space').get()?.workspace !== workspace)
-      throw new Error('Database belongs to another workspace');
+    const scan = db.prepare(`INSERT INTO workspace_scans(source,root,status,diagnostic) VALUES(?,?,?,?)
+      ON CONFLICT(source) DO UPDATE SET root=excluded.root,status=excluded.status,diagnostic=excluded.diagnostic
+      WHERE (root,status,diagnostic) IS NOT (excluded.root,excluded.status,excluded.diagnostic)`);
     for (const adapter of adapters) {
       if (current && current.source !== adapter.id) continue;
       const override = process.env['OBELISK_' + adapter.id.toUpperCase() + '_ROOT'];
       const root = current?.root ?? override ?? adapter.defaultRoot();
       if (!isAbsolute(root)) throw new Error('Expected absolute history root: ' + root);
       // Initialize the schema even on a new machine with no prior sessions.
-      importDirectory(
-        db,
-        root,
-        adapter.id,
-        console.warn,
-        workspace,
-        current ? [current.file] : existsSync(root) ? undefined : [],
-        cache,
-      );
+      let diagnostic: string | null = null;
+      const observed = { files: 0 };
+      let status: string;
+      try {
+        const exists = !!current || existsSync(root);
+        if (!exists) {
+          // Stage 1 skips inaccessible roots. Distinguish them from missing roots for coverage.
+          try {
+            statSync(root, { throwIfNoEntry: false });
+          } catch (error) {
+            diagnostic = String(error);
+          }
+        }
+        importDirectory(
+          db,
+          root,
+          adapter.id,
+          (message) => {
+            diagnostic = message;
+            console.warn(message);
+          },
+          workspace,
+          current ? [current.file] : exists ? undefined : [],
+          cache,
+          observed,
+        );
+        status = diagnostic
+          ? 'read-failed'
+          : current
+            ? 'partial'
+            : !exists
+              ? 'unscanned-missing-root'
+              : observed.files === 0
+                ? 'scanned-empty'
+                : 'scanned';
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && String(error.code).startsWith('ERR_SQLITE')))
+          scan.run(adapter.id, root, 'read-failed', String(error));
+        throw error;
+      }
+      scan.run(adapter.id, root, status, diagnostic);
     }
     cache.flush();
   } finally {

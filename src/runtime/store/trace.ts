@@ -24,6 +24,7 @@ export function importDirectory(
   workspace?: string,
   files?: Iterable<string>,
   cache?: WorkspaceCache,
+  scanCounts?: { files: number },
 ) {
   const adapter = adapterFor(source);
   root = absolute(root);
@@ -162,6 +163,7 @@ export function importDirectory(
       added++;
     }
     for (const file of files ?? segments(root, source)) {
+      if (scanCounts) scanCounts.files++;
       const path = relative(root, file).split(sep).join('/');
       const segment = adapter.segmentName?.(path) ?? path;
       let observed: BigIntStats | undefined;

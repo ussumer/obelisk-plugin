@@ -1,3 +1,5 @@
+import { graphMain } from './graph/cli.js';
+import { ensureGeneration } from './store/generation.js';
 import { indexWorkflowRefs } from './store/claude-workflows.js';
 import { foundation } from './store/foundation.js';
 import { track, refresh } from './store/refresh.js';
@@ -26,13 +28,14 @@ if (args[0] === '--source' && ['search', 'call', 'import', 'track'].includes(com
   args.splice(0, 2);
   if (!sources.includes(source)) throw new Error('Expected --source ' + sources.join('|'));
 }
-if (!database || arity.get(command) !== args.length) {
+if (command === 'graph') {
+  graphMain(database, args);
+} else if (!database || arity.get(command) !== args.length) {
   console.error(
     'Usage: node trace.mjs {track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',
   );
   process.exit(2);
-}
-if (command === 'query') {
+} else if (command === 'query') {
   process.exitCode = runQuery(database, args[0]);
 } else if (command === 'refresh') {
   console.log(JSON.stringify(refresh(database)));
@@ -44,6 +47,7 @@ if (command === 'query') {
     switch (command) {
       case 'migrate':
         db.exec('BEGIN IMMEDIATE');
+        ensureGeneration(db);
         foundation(db);
         migratePenguinToolNames(db);
         if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='workflow_versions'").get())
