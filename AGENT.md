@@ -43,3 +43,5 @@ Graph View 开发在 Linux 的 /mnt/c/dev/penguin/penguin-harness-obelisk-graph-
 [0010 可选 user_prompt 同步的失败处理](changes/0010-user-prompt-hook-failures.md) 已在 f25da85 通过独立验收。
 
 Graph View 按[实施计划](GRAPH_VIEW_PLAN.zh.md)和 [M0 验收记录](changes/0011-graph-view-baseline.md)接续；「执行」回传提交，「计划」独立复验。
+
+Graph View M0 已于 e2cff58 通过独立验收；当前项为 [M1 原文到图的证据管道](changes/0012-graph-evidence-pipeline.md)。
