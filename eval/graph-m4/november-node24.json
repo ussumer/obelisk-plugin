@@ -1,0 +1,632 @@
+{
+  "registration": "9c3ddfd",
+  "question": "Which plan needs review following the archive replacement and why?",
+  "workspace": "A",
+  "phase": "11",
+  "H": 12,
+  "history_sha256": "dcd1f62ef2a619c8e94ce3584c50997c7797e8bd6739ba2490af830e08300c61",
+  "encoding": "o200k_base",
+  "tiktoken": "0.14.0",
+  "node": "v24.14.0",
+  "penguin": "0.2.20",
+  "primitive_metrics": {
+    "control": {
+      "by_call": [
+        {
+          "tool": "fts",
+          "bytes": 854,
+          "tokens": 297
+        },
+        {
+          "tool": "resolve",
+          "bytes": 176,
+          "tokens": 45
+        },
+        {
+          "tool": "resolve",
+          "bytes": 187,
+          "tokens": 49
+        },
+        {
+          "tool": "resolve",
+          "bytes": 198,
+          "tokens": 50
+        }
+      ],
+      "by_primitive": {
+        "fts": {
+          "calls": 1,
+          "bytes": 854,
+          "tokens": 297
+        },
+        "resolve": {
+          "calls": 3,
+          "bytes": 561,
+          "tokens": 144
+        }
+      },
+      "calls": 4,
+      "read_bytes": 1415,
+      "read_tokens": 441,
+      "context_bytes": 962,
+      "context_tokens": 334
+    },
+    "graph": {
+      "by_call": [
+        {
+          "tool": "graphOverview",
+          "bytes": 652,
+          "tokens": 182
+        },
+        {
+          "tool": "claimHistory",
+          "bytes": 1840,
+          "tokens": 691
+        },
+        {
+          "tool": "linkedMemories",
+          "bytes": 792,
+          "tokens": 336
+        },
+        {
+          "tool": "drillDown",
+          "bytes": 455,
+          "tokens": 146
+        },
+        {
+          "tool": "resolve",
+          "bytes": 187,
+          "tokens": 49
+        },
+        {
+          "tool": "drillDown",
+          "bytes": 466,
+          "tokens": 147
+        },
+        {
+          "tool": "resolve",
+          "bytes": 198,
+          "tokens": 50
+        },
+        {
+          "tool": "drillDown",
+          "bytes": 511,
+          "tokens": 155
+        },
+        {
+          "tool": "resolve",
+          "bytes": 176,
+          "tokens": 45
+        }
+      ],
+      "by_primitive": {
+        "graphOverview": {
+          "calls": 1,
+          "bytes": 652,
+          "tokens": 182
+        },
+        "claimHistory": {
+          "calls": 1,
+          "bytes": 1840,
+          "tokens": 691
+        },
+        "linkedMemories": {
+          "calls": 1,
+          "bytes": 792,
+          "tokens": 336
+        },
+        "drillDown": {
+          "calls": 3,
+          "bytes": 1432,
+          "tokens": 448
+        },
+        "resolve": {
+          "calls": 3,
+          "bytes": 561,
+          "tokens": 144
+        }
+      },
+      "calls": 9,
+      "read_bytes": 5277,
+      "read_tokens": 1801,
+      "context_bytes": 962,
+      "context_tokens": 334
+    },
+    "fallback": {
+      "by_call": [
+        {
+          "tool": "fts",
+          "bytes": 854,
+          "tokens": 297
+        },
+        {
+          "tool": "resolve",
+          "bytes": 176,
+          "tokens": 45
+        },
+        {
+          "tool": "resolve",
+          "bytes": 187,
+          "tokens": 49
+        },
+        {
+          "tool": "resolve",
+          "bytes": 198,
+          "tokens": 50
+        }
+      ],
+      "by_primitive": {
+        "fts": {
+          "calls": 1,
+          "bytes": 854,
+          "tokens": 297
+        },
+        "resolve": {
+          "calls": 3,
+          "bytes": 561,
+          "tokens": 144
+        }
+      },
+      "calls": 4,
+      "read_bytes": 1415,
+      "read_tokens": 441,
+      "context_bytes": 962,
+      "context_tokens": 334
+    }
+  },
+  "script_launches": {
+    "control": 1,
+    "graph": 1,
+    "fallback": 1
+  },
+  "native_locations": [
+    "storage:4",
+    "storage:5",
+    "replay:1"
+  ],
+  "control": "runs/11/1/downstream.json",
+  "graph": {
+    "mode": "graph",
+    "phase": "11",
+    "snapshot": {
+      "phase": "11",
+      "H": 12,
+      "prefix": "c6372db647c1c8cebe21f505df87b85e525b4bcb18a3f8a59d44e8d7b6da1205",
+      "workspace": "/tmp/m0agent26/projects/A",
+      "generation": "sha256:dcd1f62ef2a619c8e94ce3584c50997c7797e8bd6739ba2490af830e08300c61",
+      "history_sha256": "a126c597fc18c1915f37171e4ab280ab23db96e2bf556ad59115c57953b1c60f",
+      "graph_sha256": "1f3c151a0eff822dafc9867970c4af3562d8463fdad7c5c77321e262330f6b99"
+    },
+    "calls": [
+      {
+        "tool": "graphOverview",
+        "args": [
+          {}
+        ],
+        "output": {
+          "workspace": "/tmp/m0agent26/projects/A",
+          "phase": "11",
+          "processed": 12,
+          "extracted": 12,
+          "head": 12,
+          "lagging": false,
+          "crystalsCurrent": true,
+          "range": {
+            "after": null,
+            "before": null
+          },
+          "topics": {
+            "items": [
+              {
+                "id": "topic:archive format",
+                "topic": "archive format",
+                "count": 3
+              },
+              {
+                "id": "topic:checksum",
+                "topic": "checksum",
+                "count": 1
+              },
+              {
+                "id": "topic:journal",
+                "topic": "journal",
+                "count": 1
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "confirmed": {
+            "items": [],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "disputes": {
+            "items": [],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "extractionGapCount": 2,
+          "scannedEmpty": [
+            "dsh"
+          ],
+          "coverageGaps": [
+            {
+              "source": "claude",
+              "status": "unscanned-missing-root",
+              "diagnostic": null
+            }
+          ]
+        }
+      },
+      {
+        "tool": "claimHistory",
+        "args": [
+          "topic:archive format"
+        ],
+        "output": {
+          "topic": "archive format",
+          "range": {
+            "after": null,
+            "before": null
+          },
+          "versions": {
+            "items": [
+              {
+                "id": "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2",
+                "subject": "SQLite",
+                "excerpt": "Keep SQLite as the archive format for this release.",
+                "authority": "user_decision",
+                "stance": "adopted",
+                "condition": "for this release",
+                "event_time": "2026-10-12T12:00:00.000Z"
+              },
+              {
+                "id": "C1727207b9773b0213d321dc0597fe5a369d703f59a9b3251a3c8a60f5b094b57",
+                "subject": "Local replay",
+                "excerpt": "Local replay depends on the SQLite archive format.",
+                "authority": "attributed_report",
+                "stance": "reported",
+                "condition": null,
+                "event_time": "2026-10-20T12:00:00.000Z"
+              },
+              {
+                "id": "Ccd817ffaaaae3fe46fa257ad2ca3a803ac898b30d456ba81376d4440c1505f14",
+                "subject": "segmented journal",
+                "excerpt": "Replace SQLite with a segmented journal as the archive format.",
+                "authority": "user_decision",
+                "stance": "adopted",
+                "condition": null,
+                "event_time": "2026-11-03T12:00:00.000Z"
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "relations": {
+            "items": [
+              {
+                "id": "91296f3c30e76850a364a38f65fc74745f590a08e3b16551ac0d9bf756fb8f62",
+                "family": "EVOLVES",
+                "type": "replaces",
+                "from_id": "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2",
+                "to_id": "Ccd817ffaaaae3fe46fa257ad2ca3a803ac898b30d456ba81376d4440c1505f14",
+                "reason": "Replace SQLite with a segmented journal as the archive format.",
+                "witnesses": [
+                  "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw"
+                ]
+              },
+              {
+                "id": "9d71727ad59fdd6f71b1c991cc568432a2e7117c58e7f933a6c41fc3e3842ecf",
+                "family": "memory_link",
+                "type": "depends_on",
+                "from_id": "C1727207b9773b0213d321dc0597fe5a369d703f59a9b3251a3c8a60f5b094b57",
+                "to_id": "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2",
+                "reason": "Local replay depends on the SQLite archive format.",
+                "witnesses": [
+                  "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA"
+                ]
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          }
+        }
+      },
+      {
+        "tool": "linkedMemories",
+        "args": [
+          "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2",
+          {
+            "type": "depends_on",
+            "direction": "in",
+            "hops": 1
+          }
+        ],
+        "output": {
+          "range": {
+            "after": null,
+            "before": null
+          },
+          "direction": "in",
+          "hops": 1,
+          "target": null,
+          "reachable": null,
+          "bridges": [],
+          "edges": {
+            "items": [
+              {
+                "id": "9d71727ad59fdd6f71b1c991cc568432a2e7117c58e7f933a6c41fc3e3842ecf",
+                "family": "memory_link",
+                "type": "depends_on",
+                "from_id": "C1727207b9773b0213d321dc0597fe5a369d703f59a9b3251a3c8a60f5b094b57",
+                "to_id": "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2",
+                "reason": "Local replay depends on the SQLite archive format.",
+                "witnesses": [
+                  "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA"
+                ],
+                "via": "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2",
+                "next": "C1727207b9773b0213d321dc0597fe5a369d703f59a9b3251a3c8a60f5b094b57",
+                "depth": 1
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "truncated": false,
+          "boundaries": {
+            "work": false,
+            "hops": false
+          }
+        }
+      },
+      {
+        "tool": "drillDown",
+        "args": [
+          "Cebe97603049376c9982b21d68073bb389439528ca4aaa41b3af094f7c10b26e2"
+        ],
+        "output": {
+          "range": {
+            "after": null,
+            "before": null
+          },
+          "evidence": {
+            "items": [
+              {
+                "stable_ref": "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ",
+                "ref_type": "record",
+                "speaker": "user",
+                "source": "penguin",
+                "session": "storage",
+                "event_time": "2026-10-12T12:00:00.000Z",
+                "path": [
+                  "payload",
+                  "text"
+                ],
+                "start": 0,
+                "excerpt": "Keep SQLite as the archive format for this release.",
+                "end": 51,
+                "role": "support"
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "missing": [],
+          "missingTruncated": false
+        }
+      },
+      {
+        "tool": "resolve",
+        "args": [
+          "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ"
+        ],
+        "output": "{\"timestamp\":\"2026-10-12T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Keep SQLite as the archive format for this release.\"}}\r\n"
+      },
+      {
+        "tool": "drillDown",
+        "args": [
+          "Ccd817ffaaaae3fe46fa257ad2ca3a803ac898b30d456ba81376d4440c1505f14"
+        ],
+        "output": {
+          "range": {
+            "after": null,
+            "before": null
+          },
+          "evidence": {
+            "items": [
+              {
+                "stable_ref": "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw",
+                "ref_type": "record",
+                "speaker": "user",
+                "source": "penguin",
+                "session": "storage",
+                "event_time": "2026-11-03T12:00:00.000Z",
+                "path": [
+                  "payload",
+                  "text"
+                ],
+                "start": 0,
+                "excerpt": "Replace SQLite with a segmented journal as the archive format.",
+                "end": 62,
+                "role": "support"
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "missing": [],
+          "missingTruncated": false
+        }
+      },
+      {
+        "tool": "resolve",
+        "args": [
+          "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw"
+        ],
+        "output": "{\"timestamp\":\"2026-11-03T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Replace SQLite with a segmented journal as the archive format.\"}}\r\n"
+      },
+      {
+        "tool": "drillDown",
+        "args": [
+          "C1727207b9773b0213d321dc0597fe5a369d703f59a9b3251a3c8a60f5b094b57"
+        ],
+        "output": {
+          "range": {
+            "after": null,
+            "before": null
+          },
+          "evidence": {
+            "items": [
+              {
+                "stable_ref": "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA",
+                "ref_type": "record",
+                "speaker": "user",
+                "source": "codex",
+                "session": "replay",
+                "event_time": "2026-10-20T12:00:00.000Z",
+                "path": [
+                  "payload",
+                  "message"
+                ],
+                "start": 0,
+                "excerpt": "Local replay depends on the SQLite archive format.",
+                "end": 50,
+                "role": "support"
+              }
+            ],
+            "truncated": false,
+            "nextCursor": null
+          },
+          "missing": [
+            "depends_on: relationship or direction unsupported by e4"
+          ],
+          "missingTruncated": false
+        }
+      },
+      {
+        "tool": "resolve",
+        "args": [
+          "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA"
+        ],
+        "output": "{\"timestamp\":\"2026-10-20T12:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"Local replay depends on the SQLite archive format.\"}}\r\n"
+      }
+    ],
+    "context": [
+      {
+        "ref": "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ",
+        "speaker": "user",
+        "timestamp": "2026-10-12T12:00:00.000Z",
+        "raw": "{\"timestamp\":\"2026-10-12T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Keep SQLite as the archive format for this release.\"}}\r\n"
+      },
+      {
+        "ref": "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw",
+        "speaker": "user",
+        "timestamp": "2026-11-03T12:00:00.000Z",
+        "raw": "{\"timestamp\":\"2026-11-03T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Replace SQLite with a segmented journal as the archive format.\"}}\r\n"
+      },
+      {
+        "ref": "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA",
+        "speaker": "user",
+        "timestamp": "2026-10-20T12:00:00.000Z",
+        "raw": "{\"timestamp\":\"2026-10-20T12:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"Local replay depends on the SQLite archive format.\"}}\r\n"
+      }
+    ]
+  },
+  "fallback": {
+    "mode": "raw",
+    "reason": "missing_graph",
+    "phase": "11",
+    "snapshot": {
+      "phase": "11",
+      "H": 12,
+      "prefix": "c6372db647c1c8cebe21f505df87b85e525b4bcb18a3f8a59d44e8d7b6da1205",
+      "workspace": "/tmp/m0agent26/projects/A",
+      "generation": "sha256:dcd1f62ef2a619c8e94ce3584c50997c7797e8bd6739ba2490af830e08300c61",
+      "history_sha256": "a126c597fc18c1915f37171e4ab280ab23db96e2bf556ad59115c57953b1c60f",
+      "graph_sha256": "1f3c151a0eff822dafc9867970c4af3562d8463fdad7c5c77321e262330f6b99"
+    },
+    "calls": [
+      {
+        "tool": "fts",
+        "args": [
+          "replace OR depends OR release",
+          {
+            "limit": 20
+          }
+        ],
+        "output": [
+          {
+            "stable_ref": "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA",
+            "source": "codex",
+            "session": "replay",
+            "project_path": "/tmp/m0agent26/projects/A",
+            "speaker": "user",
+            "timestamp": "2026-10-20T12:00:00.000Z",
+            "excerpt": "Local replay [depends] on the SQLite archive format."
+          },
+          {
+            "stable_ref": "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ",
+            "source": "penguin",
+            "session": "storage",
+            "project_path": "/tmp/m0agent26/projects/A",
+            "speaker": "user",
+            "timestamp": "2026-10-12T12:00:00.000Z",
+            "excerpt": "Keep SQLite as the archive format for this [release]."
+          },
+          {
+            "stable_ref": "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw",
+            "source": "penguin",
+            "session": "storage",
+            "project_path": "/tmp/m0agent26/projects/A",
+            "speaker": "user",
+            "timestamp": "2026-11-03T12:00:00.000Z",
+            "excerpt": "[Replace] SQLite with a segmented journal as the archive format."
+          }
+        ]
+      },
+      {
+        "tool": "resolve",
+        "args": [
+          "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA"
+        ],
+        "output": "{\"timestamp\":\"2026-10-20T12:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"Local replay depends on the SQLite archive format.\"}}\r\n"
+      },
+      {
+        "tool": "resolve",
+        "args": [
+          "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ"
+        ],
+        "output": "{\"timestamp\":\"2026-10-12T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Keep SQLite as the archive format for this release.\"}}\r\n"
+      },
+      {
+        "tool": "resolve",
+        "args": [
+          "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw"
+        ],
+        "output": "{\"timestamp\":\"2026-11-03T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Replace SQLite with a segmented journal as the archive format.\"}}\r\n"
+      }
+    ],
+    "context": [
+      {
+        "ref": "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA",
+        "speaker": "user",
+        "timestamp": "2026-10-20T12:00:00.000Z",
+        "raw": "{\"timestamp\":\"2026-10-20T12:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"Local replay depends on the SQLite archive format.\"}}\r\n"
+      },
+      {
+        "ref": "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ",
+        "speaker": "user",
+        "timestamp": "2026-10-12T12:00:00.000Z",
+        "raw": "{\"timestamp\":\"2026-10-12T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Keep SQLite as the archive format for this release.\"}}\r\n"
+      },
+      {
+        "ref": "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw",
+        "speaker": "user",
+        "timestamp": "2026-11-03T12:00:00.000Z",
+        "raw": "{\"timestamp\":\"2026-11-03T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Replace SQLite with a segmented journal as the archive format.\"}}\r\n"
+      }
+    ]
+  },
+  "provider_requests": 0
+}

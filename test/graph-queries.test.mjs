@@ -1,0 +1,333 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  appendFileSync,
+  rmSync,
+  copyFileSync,
+  chmodSync,
+} from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import test from 'node:test';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const runner = process.env.M4_INSTALLED_RUNNER ?? join(root, 'skills/history-research/scripts/query.mjs');
+const example = join(dirname(runner), '../examples/downstream.mjs');
+const { graphMain } = await import(pathToFileURL(join(dirname(runner), 'graph/cli.js')));
+const { combinedRecipe } = await import(pathToFileURL(join(dirname(runner), 'graph/extractor.js')));
+const line = (row) => JSON.stringify(row) + '\r\n';
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'skill-graph-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cwd = join(dir, 'workspace');
+  mkdirSync(cwd);
+  const env = { ...process.env, OBELISK_DATA_HOME: join(dir, 'data') };
+  for (const src of ['CLAUDE', 'PENGUIN', 'CODEX', 'DSH']) {
+    env['OBELISK_' + src + '_ROOT'] = join(dir, src);
+    mkdirSync(join(dir, src));
+  }
+  const q = join(dir, 'query.mjs');
+  const run = (opts, script) =>
+    JSON.parse(
+      execFileSync(process.execPath, [runner, ...opts, script], { cwd, env, stdio: 'pipe', timeout: 30000 }),
+    );
+  const query = (opts, body) => {
+    writeFileSync(q, 'export default ' + body);
+    return run(opts, q);
+  };
+  return { dir, cwd, env, q, query, run };
+}
+test('paired M0 queries paginate, traverse, resolve and fall back within the selected archive', async (t) => {
+  const { dir, run, query } = fixture(t);
+  execFileSync('tar', [
+    'xzf',
+    join(root, 'eval/graph-m0/baseline-evidence.tar.gz'),
+    '-C',
+    dir,
+    'summary.json',
+    'frozen/11/A/history.sqlite',
+    'frozen/12/A/history.sqlite',
+    'frozen/11/B/history.sqlite',
+  ]);
+  const phase = join(dir, 'phase');
+  execFileSync(process.execPath, [join(root, 'eval/graph-m4/prepare.mjs'), runner, dir, '11', phase], {
+    stdio: 'pipe',
+  });
+  const flags = ['--snapshot', phase],
+    report = run(flags, example);
+  assert.equal(report.mode, 'graph');
+  assert.equal(report.phase, '11');
+  assert.equal(report.context.length, 3);
+  assert.ok(report.context.every((x) => x.raw.endsWith('\r\n')));
+  const overview = report.calls[0].output;
+  assert.equal(overview.processed, overview.head);
+  assert.ok(overview.coverageGaps.some((c) => c.source === 'claude'));
+  const pages = query(
+    flags,
+    "({graph:g})=>{const a=g.graphOverview({limit:1}).topics;const b=g.graphOverview({limit:1,cursors:{topics:a.nextCursor}}).topics;const e=g.graphSql('select id from entity where name=?','Local replay')[0];return [a,b,g.linkedMemories(e.id,{type:'depends_on'}),g.claimHistory('archive format',{before:'2026-11-01'}),g.graphOverview({after:'2026-12-01'}).topics]}",
+  );
+  assert.ok(pages[0].truncated);
+  assert.notEqual(pages[0].items[0].id, pages[1].items[0].id);
+  assert.equal(pages[2].edges.items[0].family, 'RELATES_TO');
+  assert.ok(pages[3].versions.items.every((x) => x.event_time < '2026-11-01'));
+  assert.deepEqual(pages[4].items, []);
+  assert.throws(
+    () =>
+      query(
+        flags,
+        "({graph:g})=>g.graphOverview({after:'2026-12-01',cursors:{topics:" +
+          JSON.stringify(pages[0].nextCursor) +
+          '}})',
+      ),
+    /cursor/,
+  );
+  const db = new DatabaseSync(join(phase, 'history.sqlite'), { readOnly: true });
+  const known = new Set(
+    db
+      .prepare('select stable_ref from records')
+      .all()
+      .map((x) => x.stable_ref),
+  );
+  db.close();
+  const excluded = [];
+  for (const folder of ['12/A', '11/B']) {
+    const f = new DatabaseSync(join(dir, 'frozen', folder, 'history.sqlite'), { readOnly: true });
+    excluded.push(
+      ...f
+        .prepare('select stable_ref from records')
+        .all()
+        .map((r) => r.stable_ref)
+        .filter((r) => !known.has(r)),
+    );
+    f.close();
+  }
+  const isolation =
+    "({resolve,fts,graph})=>({foreign:fts('canary OR verification').length,blocked:" +
+    JSON.stringify(excluded) +
+    ".every(ref=>{try{resolve(ref);return false}catch{return true}}),graph:graph?.graphSql('select count(*) AS n from evidence where stable_ref=?'," +
+    JSON.stringify(excluded[0]) +
+    ')[0].n??null})';
+  assert.deepEqual(query(flags, isolation), { foreign: 0, blocked: true, graph: 0 });
+  const gfile = join(phase, 'graph.sqlite');
+  const permission =
+    "({graph,graphStatus})=>({allowed:process.permission.has('fs.read'," +
+    JSON.stringify(gfile) +
+    '),reason:graphStatus.reason,graph:!!graph})';
+  assert.equal(query(flags, permission).allowed, true);
+  rmSync(gfile);
+  assert.deepEqual(query(flags, permission), { allowed: false, reason: 'missing_graph', graph: false });
+  const fallback = run(flags, example);
+  assert.equal(fallback.mode, 'raw');
+  assert.equal(fallback.reason, 'missing_graph');
+  assert.deepEqual(query(flags, isolation), { foreign: 0, blocked: true, graph: null });
+  writeFileSync(gfile, 'damaged');
+  assert.equal(query(flags, permission).allowed, false);
+  assert.deepEqual(query(flags, isolation), { foreign: 0, blocked: true, graph: null });
+  const raw = join(phase, 'history.sqlite');
+  chmodSync(raw, 0o600);
+  appendFileSync(raw, 'changed');
+  assert.throws(() => run(flags, example), /digest/);
+});
+
+test('a directional two-hop route preserves its intermediate ID, cap and exact relation witnesses', async (t) => {
+  const { dir, query } = fixture(t),
+    base = join(root, 'eval/graph-m2/gcc-dependency'),
+    history = join(dir, 'history.sqlite'),
+    graph = join(dir, 'graph.sqlite');
+  writeFileSync(history, gunzipSync(readFileSync(join(base, 'history.sqlite.gz'))));
+  const reads = [
+    JSON.parse(readFileSync(join(base, 'repair/ordinary.json'))).find((r) => r.sample === 'combined-gcc'),
+    JSON.parse(readFileSync(join(base, 'repair/attempts.json')))[5],
+  ];
+  const args = ['--history', history, '--graph', graph];
+  await graphMain('build', args);
+  await graphMain('extract', [...args, '--max-calls', '2'], {
+    recipe: combinedRecipe,
+    async run(packet) {
+      const a = reads.shift();
+      assert.deepEqual(JSON.parse(JSON.stringify(packet)), a.packet);
+      return { model: a.response.model, usage: a.response.usage, raw: a.response.content };
+    },
+  });
+  const flags = ['--graph', history];
+  const data = query(
+    flags,
+    "({graph:g,resolve})=>{const rows=g.graphSql('select id,subject from claim_version where stance=?','prerequisite_state');const id=s=>rows.find(r=>r.subject===s).id;const walk=(a,b,h,d)=>g.linkedMemories(id(a),{target:id(b),hops:h,direction:d,type:'depends_on'});const f=walk('Checking','all-libctf',2,'out');const evidence=f.edges.items.map(e=>g.drillDown(e.id).evidence.items.every(s=>{const doc=JSON.parse(resolve(s.stable_ref));const field=s.path.reduce((v,k)=>v[k],doc);return field.slice(s.start,s.end)===s.excerpt}));return [f,walk('all-libctf','Checking',2,'in'),walk('Checking','all-libctf',1,'out'),walk('all-libctf','Checking',2,'out'),evidence]}",
+  );
+  for (const found of data.slice(0, 2)) {
+    assert.equal(found.reachable, true);
+    assert.equal(found.edges.items.length, 2);
+    assert.equal(found.bridges[0].label, 'all-ld');
+  }
+  assert.equal(data[2].reachable, false);
+  assert.equal(data[2].boundaries.hops, true);
+  assert.equal(data[3].reachable, false);
+  assert.deepEqual(data[4], [true, true]);
+  const rights = query(
+    flags,
+    "({graph:g,sql})=>{const blocked=f=>{try{f();return false}catch{return true}};return [blocked(()=>g.graphSql('CREATE TABLE extra(id)')),blocked(()=>g.graphSql('ATTACH DATABASE ? AS neighbor',':memory:')),blocked(()=>sql('DELETE FROM records')),process.permission.has('fs.read'," +
+      JSON.stringify(join(dir, 'neighbor.sqlite')) +
+      ')]}',
+  );
+  assert.deepEqual(rights, [true, true, true, false]);
+  const db = new DatabaseSync(graph);
+  db.prepare('UPDATE graph_state SET archive_generation=?').run('different');
+  db.close();
+  const fallback = query(
+    flags,
+    "({graph:g,graphStatus,fts})=>[g===null,graphStatus.reason,fts('Checking').length,process.permission.has('fs.read'," +
+      JSON.stringify(graph) +
+      ')]',
+  );
+  assert.deepEqual(fallback, [true, 'graph_binding_mismatch', 1, false]);
+  rmSync(graph);
+  const bad = new DatabaseSync(graph);
+  bad.exec('CREATE TABLE unrelated(id)');
+  bad.close();
+  assert.deepEqual(
+    query(flags, "({graph,graphStatus,fts})=>[graph,graphStatus.reason,fts('Checking').length]"),
+    [null, 'schema_incompatible', 1],
+  );
+});
+
+test('default bound WAL pair stays pinned while a later workflow revision and history head are published', async (t) => {
+  const { dir, cwd, env, query } = fixture(t),
+    src = env.OBELISK_CLAUDE_ROOT,
+    side = join(src, 'owner', 'workflows');
+  mkdirSync(side, { recursive: true });
+  writeFileSync(
+    join(src, 'owner.jsonl'),
+    line({ type: 'user', sessionId: 'owner', cwd, message: { role: 'user', content: 'Initial message.' } }),
+  );
+  for (const [text, time] of [
+    ['Keep bundle for release.', '2026-09-01T00:00:00Z'],
+    ['package challenges bundle release.', '2026-10-01T00:00:00Z'],
+  ])
+    appendFileSync(
+      join(src, 'owner.jsonl'),
+      line({
+        type: 'user',
+        sessionId: 'owner',
+        cwd,
+        timestamp: time,
+        message: { role: 'user', content: text },
+      }),
+    );
+  const wf = (n) =>
+    JSON.stringify({
+      runId: 'step',
+      status: 'complete',
+      result: 'Workflow revision ' + n + '.',
+      timestamp: '2026-10-31T23:00:00Z',
+    }) + '\r\n';
+  writeFileSync(join(side, 'run.json'), wf(1));
+  query([], "({sql})=>sql('select count(*) from records')");
+  const history = join(
+      env.OBELISK_DATA_HOME,
+      'projects',
+      createHash('sha256').update(cwd).digest('hex'),
+      'history.sqlite',
+    ),
+    graph = join(dirname(history), 'graph.sqlite');
+  const args = ['--history', history, '--graph', graph];
+  const adapter = {
+    recipe: 'workflow-queries-v1',
+    async run(p) {
+      const claims = p.evidence
+        .filter((u) => u.text.startsWith('Workflow revision') || u.text.includes('bundle'))
+        .map((u, i) => ({
+          id: 'c' + i,
+          e: u.e,
+          quote: u.text,
+          anchor: u.text.startsWith('Workflow')
+            ? 'Workflow'
+            : u.text.startsWith('Keep')
+              ? 'bundle'
+              : 'package',
+          topic: u.text.startsWith('Workflow') ? 'revision' : 'release',
+          authority: 'attributed_report',
+          stance: 'reported',
+        }));
+      const old = [...p.known, ...claims].find((c) => c.anchor === 'bundle'),
+        next = claims.find((c) => c.anchor === 'package');
+      const relations =
+        old && next ? [{ from: old.id, to: next.id, e: next.e, quote: next.quote, type: 'challenges' }] : [];
+      return {
+        model: 'fixture',
+        usage: {},
+        raw: JSON.stringify({ claims, entities: [], relations, dependencies: [] }),
+      };
+    },
+  };
+  await graphMain('build', args);
+  await graphMain('extract', [...args, '--max-calls', '3'], adapter);
+  const writer = new DatabaseSync(graph);
+  writer.exec('PRAGMA journal_mode=WAL');
+  t.after(() => writer.close());
+  const read =
+    "({graph:g,resolve})=>{const h=g.claimHistory('revision').versions.items[0];const s=g.drillDown(h.id).evidence.items[0];return [g.graphOverview().head,s.ref_type,resolve(s.stable_ref).toString('hex')]}";
+  const objection = query(
+    ['--graph'],
+    "({graph:g})=>{const e=g.graphOverview().disputes.items[0];return [e.type,g.drillDown(e.from_id).evidence.items.filter(s=>s.role==='refutation').map(s=>s.excerpt)]}",
+  );
+  assert.deepEqual(objection, ['challenges', ['package challenges bundle release.']]);
+  const initial = query(['--graph'], read);
+  assert.equal(initial[1], 'workflow');
+  assert.equal(initial[2], Buffer.from(wf(1)).toString('hex'));
+  const holding = join(dir, 'hold.mjs');
+  writeFileSync(
+    holding,
+    "import {readFileSync} from 'node:fs';export default async api=>{const read=" +
+      read +
+      "; const first=read(api);process.stdout.write('ready\\n');while(!readFileSync(new URL(import.meta.url),'utf8').endsWith('//ok'))await new Promise(r=>setTimeout(r,20));return [first,read(api)];}",
+  );
+  const child = spawn(process.execPath, [runner, '--graph', holding], {
+    cwd,
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(() => child.kill());
+  const output = [];
+  let errors = '';
+  const done = new Promise((res, rej) => {
+    child.stdout.on('data', (x) => output.push(x.toString()));
+    child.stderr.on('data', (x) => (errors += x));
+    child.once('close', (code) => (code === 0 ? res() : rej(Error(errors))));
+  });
+  await Promise.race([new Promise((res) => child.stdout.once('data', res)), done]);
+  writeFileSync(join(side, 'run.json'), wf(2));
+  const lag = query(['--graph'], '({graph:g,graphStatus})=>[g.graphOverview(),graphStatus.status]');
+  assert.equal(lag[1], 'lagging');
+  assert.ok(lag[0].head > lag[0].processed);
+  assert.ok(lag[0].verify);
+  await graphMain('refresh', args);
+  await graphMain('extract', [...args, '--max-calls', '3'], adapter);
+  appendFileSync(holding, '//ok');
+  await done;
+  assert.deepEqual(JSON.parse(output.join('').slice(6)), [initial, initial]);
+  assert.equal(query(['--graph'], read)[2], Buffer.from(wf(2)).toString('hex'));
+  const raw = new DatabaseSync(history);
+  raw.exec("INSERT INTO ingest_changes(kind,source,session) VALUES('future-format','claude','owner')");
+  await assert.rejects(graphMain('refresh', args), /Unknown ingest/);
+  assert.equal(
+    query(['--graph', history], "({graph:g,fts})=>g.graphOverview().lagging && fts('Initial').length===1"),
+    true,
+  );
+  raw.exec("UPDATE ingest_changes SET project_path='different-prefix' WHERE seq=1");
+  raw.close();
+  assert.deepEqual(
+    query(
+      ['--graph', history],
+      "({graph,graphStatus,fts})=>[graph,graphStatus.reason,fts('Initial').length]",
+    ),
+    [null, 'prefix_mismatch', 1],
+  );
+});

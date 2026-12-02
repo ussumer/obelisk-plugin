@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path';
 import { fileDigest, historyPrefix, type Coverage } from './binding.js';
 
-interface Phase {
+export interface Phase {
   version: 1;
   phase: string;
   workspace: string;

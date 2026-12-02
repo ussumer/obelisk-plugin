@@ -285,6 +285,23 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
       '--bucket',
       'week',
     );
+    const overviewScript = join(root, 'graph-overview.mjs');
+    writeFileSync(
+      overviewScript,
+      'export default ({graph:g})=>{const list=g.graphOverview().confirmed.items;return [list,g.drillDown(list[0].id,{limit:100}).evidence.items]}',
+    );
+    const [confirmed, witnesses] = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [process.env.M4_INSTALLED_RUNNER ?? skill, '--snapshot', directory, overviewScript],
+        { cwd: work, env, stdio: 'pipe' },
+      ),
+    );
+    assert.deepEqual(
+      confirmed.map((v) => v.id),
+      [first.id],
+    );
+    assert.ok(witnesses.some((s) => s.role === 'provenance'));
     assert.equal(early.phase, 'before');
     assert.equal(early.crystals.buckets[0].bucket, '2026-W44');
     assert.equal(early.crystals.buckets[0].count, 1);

@@ -123,3 +123,7 @@ node trace.mjs graph crystal list --snapshot ./october-before
 ~~~
 
 日期区间采用 UTC 左闭右开边界，周按 ISO 周年计算。status 的 buckets、claims.buckets、crystals.buckets 分别计算证据、主张和当前可展示结论，unknown_time 单列。版本记录中的 published_seq 和审阅事件中的 H 指归档水位。历史阶段查询使用配对快照，--before 仅筛选事件时间。freeze 要求全新的输出目录和当前的证据、抽取与结晶水位；在固定读事务下通过 SQLite backup 生成两个独立文件及 phase.json。快照读取会核对两库摘要及绑定，后续工作区写入不改变它。
+
+### 在已安装 Skill 内读图
+
+在工作区运行 node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs" 可以从概览追踪归档格式的修订、下游计划和所依据的原文。查询冻结阶段使用 --snapshot DIR 替代 --graph。两库分别固定只读事务，验证绑定、前缀和阶段后再加载脚本；图缺失或不兼容时保留原文原语和回退原因。选项、分页和证据位置见 [Skill 使用说明](skills/history-research/SKILL.md)。
