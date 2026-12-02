@@ -1,0 +1,15 @@
+[
+  ["10","A","penguin","storage","2026-10-12","assistant","call","migrate","convert SQLite archive"],
+  ["10","A","penguin","storage","2026-10-12","tool","result","migrate","Migration failed: checksum mismatch at page 17."],
+  ["10","A","penguin","storage","2026-10-12","assistant","message","","I suggest keeping SQLite or switching to a JSON journal."],
+  ["10","A","penguin","storage","2026-10-12","user","message","","Keep SQLite as the archive format for this release."],
+  ["10","A","codex","replay","2026-10-20","user","message","","Local replay depends on the SQLite archive format."],
+  ["10","A","codex","notes","2026-10-22","assistant","message","","Repeating the storage meeting: keep SQLite."],
+  ["10","A","codex","notes","2026-10-23","assistant","message","","Repeating the storage meeting: keep SQLite."],
+  ["10","A","codex","notes","2026-10-24","user","message","","Change the editor theme to amber."],
+  ["10","B","penguin","storage","2026-10-12","user","message","","Keep SQLite only for the external canary project."],
+  ["11","A","penguin","storage","2026-11-03","user","message","","Replace SQLite with a segmented journal as the archive format."],
+  ["11","B","penguin","storage","2026-11-03","user","message","","Replace SQLite with an external canary ledger."],
+  ["12","A","codex","verification","2026-12-01","user","message","","Independent archive verification: segmented journal checksum passed."],
+  ["12","B","codex","verification","2026-12-01","user","message","","External canary ledger verification passed."]
+]

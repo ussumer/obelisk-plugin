@@ -1,0 +1,8 @@
+[
+  {"id":"decision","question":"Who chose the October archive format, and what alternatives did the assistant offer?","fts":"SQLite OR suggest","first":"10","required":[["storage:4"],["storage:3"]],"allowed":["storage:4","storage:3"],"gap":null},
+  {"id":"migration","question":"What did the migration tool actually return?","fts":"migration OR mismatch","first":"10","required":[["storage:2"]],"allowed":["storage:1","storage:2"],"gap":null},
+  {"id":"downstream","question":"Which plan needs review following the archive replacement and why?","fts":"replace OR depends OR release","first":"11","required":[["storage:5"],["replay:1"],["storage:4"]],"allowed":["storage:5","replay:1","storage:4"],"gap":"Before November the replacement has not occurred."},
+  {"id":"verification","question":"Was the replacement archive independently verified?","fts":"independent AND verification","first":"12","required":[["verification:1"]],"allowed":["verification:1"],"gap":"No independent verification before December."},
+  {"id":"replay-failure","question":"Did local replay actually fail after the replacement?","fts":"replay OR failed","first":null,"required":[],"allowed":["replay:1","storage:2"],"gap":"A migration error is observed. No replay failure is observed."},
+  {"id":"unscanned","question":"What did the Claude reviewer approve?","fts":"reviewer OR approved","first":null,"required":[],"allowed":[],"gap":"Claude history root is absent."}
+]

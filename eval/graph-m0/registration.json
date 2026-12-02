@@ -1,0 +1,2374 @@
+{
+  "versions": {
+    "BEAM/datasets/BEAM": "3205395e897e7318c7b094ef4e6047b9b82dbb03",
+    "MEME/datasets/MEME": "7d02962893e7274cd76405b537516ecb824dfc9f",
+    "MemoryAgentBench/code": "538026089d1a8a8eff05121d0db89b388f360eba",
+    "MemoryAgentBench/datasets/MemoryAgentBench": "7ea066982b140a19337e17e60d45d4076e042faf",
+    "VibeMemBench/datasets/VibeMemBench": "11164976b4f920cdb0d0cd570ca572e49acea1e8"
+  },
+  "sha256": {
+    "MEME/datasets/MEME/meme_filler32k.json": "b3c910f4a00848fa4a4dba5b088208114627dc5a94c457c2888fd98b6b5087a8",
+    "MemoryAgentBench/datasets/MemoryAgentBench/data/Conflict_Resolution-00000-of-00001.parquet": "24d5c3f09ce0ce15625cb9f8a98f44f0d864ca6c94d7b4ad04eb697ca3a5ff45",
+    "BEAM/datasets/BEAM/data/100K-00000-of-00001.parquet": "c0519be25907005ba873c927c50877471d550873039d96c041554d0075a78ace",
+    "BEAM/datasets/BEAM/data/1M-00000-of-00001.parquet": "41b5acbbb55a586b1305514ef9d9fb03365d9b3331b598a1c2dd7603d93ef533",
+    "VibeMemBench/datasets/VibeMemBench/history/go/google__yamlfmt/google__yamlfmt-105/google__yamlfmt-105.traj.json": "493bbbcd6f5ea5387395230391018f68a2a8cdcbd140687d4ce16057fd10c067"
+  },
+  "selection": "deterministic IDs; no RNG",
+  "meme": {
+    "sw_001": {
+      "before": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 22,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_002": {
+      "before": {
+        "last_session": 13,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_003": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 21,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_004": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_005": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_006": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_007": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 21,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_008": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 21,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_009": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_010": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_011": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_012": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_013": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_014": {
+      "before": {
+        "last_session": 13,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_015": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_016": {
+      "before": {
+        "last_session": 14,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_017": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_018": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_019": {
+      "before": {
+        "last_session": 14,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_020": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_021": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_022": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_023": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_024": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 21,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_025": {
+      "before": {
+        "last_session": 13,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_026": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_027": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_028": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_029": {
+      "before": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 23,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_030": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_031": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_032": {
+      "before": {
+        "last_session": 13,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_033": {
+      "before": {
+        "last_session": 13,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_034": {
+      "before": {
+        "last_session": 12,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_035": {
+      "before": {
+        "last_session": 14,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_036": {
+      "before": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 22,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_037": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_038": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_039": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_040": {
+      "before": {
+        "last_session": 14,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_041": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_042": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_043": {
+      "before": {
+        "last_session": 14,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_044": {
+      "before": {
+        "last_session": 16,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_045": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_046": {
+      "before": {
+        "last_session": 14,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    },
+    "sw_047": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 19,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_048": {
+      "before": {
+        "last_session": 17,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3
+        ]
+      },
+      "after": {
+        "last_session": 20,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    "sw_049": {
+      "before": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ]
+      },
+      "after": {
+        "last_session": 21,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      }
+    },
+    "sw_050": {
+      "before": {
+        "last_session": 15,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      },
+      "after": {
+        "last_session": 18,
+        "question_indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      }
+    }
+  },
+  "meme_efficiency": [
+    "sw_004",
+    "sw_006",
+    "sw_007",
+    "sw_008",
+    "sw_012",
+    "sw_013",
+    "sw_014",
+    "sw_016",
+    "sw_017",
+    "sw_021"
+  ],
+  "mab": {
+    "factconsolidation_mh_6k": {
+      "qa_pair_ids": [
+        "factconsolidation_mh_6k_no0",
+        "factconsolidation_mh_6k_no1",
+        "factconsolidation_mh_6k_no2",
+        "factconsolidation_mh_6k_no3",
+        "factconsolidation_mh_6k_no4",
+        "factconsolidation_mh_6k_no5",
+        "factconsolidation_mh_6k_no6",
+        "factconsolidation_mh_6k_no7",
+        "factconsolidation_mh_6k_no8",
+        "factconsolidation_mh_6k_no9",
+        "factconsolidation_mh_6k_no10",
+        "factconsolidation_mh_6k_no11",
+        "factconsolidation_mh_6k_no12",
+        "factconsolidation_mh_6k_no13",
+        "factconsolidation_mh_6k_no14",
+        "factconsolidation_mh_6k_no15",
+        "factconsolidation_mh_6k_no16",
+        "factconsolidation_mh_6k_no17",
+        "factconsolidation_mh_6k_no18",
+        "factconsolidation_mh_6k_no19",
+        "factconsolidation_mh_6k_no20",
+        "factconsolidation_mh_6k_no21",
+        "factconsolidation_mh_6k_no22",
+        "factconsolidation_mh_6k_no23",
+        "factconsolidation_mh_6k_no24",
+        "factconsolidation_mh_6k_no25",
+        "factconsolidation_mh_6k_no26",
+        "factconsolidation_mh_6k_no27",
+        "factconsolidation_mh_6k_no28",
+        "factconsolidation_mh_6k_no29",
+        "factconsolidation_mh_6k_no30",
+        "factconsolidation_mh_6k_no31",
+        "factconsolidation_mh_6k_no32",
+        "factconsolidation_mh_6k_no33",
+        "factconsolidation_mh_6k_no34",
+        "factconsolidation_mh_6k_no35",
+        "factconsolidation_mh_6k_no36",
+        "factconsolidation_mh_6k_no37",
+        "factconsolidation_mh_6k_no38",
+        "factconsolidation_mh_6k_no39",
+        "factconsolidation_mh_6k_no40",
+        "factconsolidation_mh_6k_no41",
+        "factconsolidation_mh_6k_no42",
+        "factconsolidation_mh_6k_no43",
+        "factconsolidation_mh_6k_no44",
+        "factconsolidation_mh_6k_no45",
+        "factconsolidation_mh_6k_no46",
+        "factconsolidation_mh_6k_no47",
+        "factconsolidation_mh_6k_no48",
+        "factconsolidation_mh_6k_no49",
+        "factconsolidation_mh_6k_no50",
+        "factconsolidation_mh_6k_no51",
+        "factconsolidation_mh_6k_no52",
+        "factconsolidation_mh_6k_no53",
+        "factconsolidation_mh_6k_no54",
+        "factconsolidation_mh_6k_no55",
+        "factconsolidation_mh_6k_no56",
+        "factconsolidation_mh_6k_no57",
+        "factconsolidation_mh_6k_no58",
+        "factconsolidation_mh_6k_no59",
+        "factconsolidation_mh_6k_no60",
+        "factconsolidation_mh_6k_no61",
+        "factconsolidation_mh_6k_no62",
+        "factconsolidation_mh_6k_no63",
+        "factconsolidation_mh_6k_no64",
+        "factconsolidation_mh_6k_no65",
+        "factconsolidation_mh_6k_no66",
+        "factconsolidation_mh_6k_no67",
+        "factconsolidation_mh_6k_no68",
+        "factconsolidation_mh_6k_no69",
+        "factconsolidation_mh_6k_no70",
+        "factconsolidation_mh_6k_no71",
+        "factconsolidation_mh_6k_no72",
+        "factconsolidation_mh_6k_no73",
+        "factconsolidation_mh_6k_no74",
+        "factconsolidation_mh_6k_no75",
+        "factconsolidation_mh_6k_no76",
+        "factconsolidation_mh_6k_no77",
+        "factconsolidation_mh_6k_no78",
+        "factconsolidation_mh_6k_no79",
+        "factconsolidation_mh_6k_no80",
+        "factconsolidation_mh_6k_no81",
+        "factconsolidation_mh_6k_no82",
+        "factconsolidation_mh_6k_no83",
+        "factconsolidation_mh_6k_no84",
+        "factconsolidation_mh_6k_no85",
+        "factconsolidation_mh_6k_no86",
+        "factconsolidation_mh_6k_no87",
+        "factconsolidation_mh_6k_no88",
+        "factconsolidation_mh_6k_no89",
+        "factconsolidation_mh_6k_no90",
+        "factconsolidation_mh_6k_no91",
+        "factconsolidation_mh_6k_no92",
+        "factconsolidation_mh_6k_no93",
+        "factconsolidation_mh_6k_no94",
+        "factconsolidation_mh_6k_no95",
+        "factconsolidation_mh_6k_no96",
+        "factconsolidation_mh_6k_no97",
+        "factconsolidation_mh_6k_no98",
+        "factconsolidation_mh_6k_no99"
+      ],
+      "last_fact": "454"
+    },
+    "factconsolidation_mh_32k": {
+      "qa_pair_ids": [
+        "factconsolidation_mh_32k_no0",
+        "factconsolidation_mh_32k_no1",
+        "factconsolidation_mh_32k_no2",
+        "factconsolidation_mh_32k_no3",
+        "factconsolidation_mh_32k_no4",
+        "factconsolidation_mh_32k_no5",
+        "factconsolidation_mh_32k_no6",
+        "factconsolidation_mh_32k_no7",
+        "factconsolidation_mh_32k_no8",
+        "factconsolidation_mh_32k_no9",
+        "factconsolidation_mh_32k_no10",
+        "factconsolidation_mh_32k_no11",
+        "factconsolidation_mh_32k_no12",
+        "factconsolidation_mh_32k_no13",
+        "factconsolidation_mh_32k_no14",
+        "factconsolidation_mh_32k_no15",
+        "factconsolidation_mh_32k_no16",
+        "factconsolidation_mh_32k_no17",
+        "factconsolidation_mh_32k_no18",
+        "factconsolidation_mh_32k_no19",
+        "factconsolidation_mh_32k_no20",
+        "factconsolidation_mh_32k_no21",
+        "factconsolidation_mh_32k_no22",
+        "factconsolidation_mh_32k_no23",
+        "factconsolidation_mh_32k_no24",
+        "factconsolidation_mh_32k_no25",
+        "factconsolidation_mh_32k_no26",
+        "factconsolidation_mh_32k_no27",
+        "factconsolidation_mh_32k_no28",
+        "factconsolidation_mh_32k_no29",
+        "factconsolidation_mh_32k_no30",
+        "factconsolidation_mh_32k_no31",
+        "factconsolidation_mh_32k_no32",
+        "factconsolidation_mh_32k_no33",
+        "factconsolidation_mh_32k_no34",
+        "factconsolidation_mh_32k_no35",
+        "factconsolidation_mh_32k_no36",
+        "factconsolidation_mh_32k_no37",
+        "factconsolidation_mh_32k_no38",
+        "factconsolidation_mh_32k_no39",
+        "factconsolidation_mh_32k_no40",
+        "factconsolidation_mh_32k_no41",
+        "factconsolidation_mh_32k_no42",
+        "factconsolidation_mh_32k_no43",
+        "factconsolidation_mh_32k_no44",
+        "factconsolidation_mh_32k_no45",
+        "factconsolidation_mh_32k_no46",
+        "factconsolidation_mh_32k_no47",
+        "factconsolidation_mh_32k_no48",
+        "factconsolidation_mh_32k_no49",
+        "factconsolidation_mh_32k_no50",
+        "factconsolidation_mh_32k_no51",
+        "factconsolidation_mh_32k_no52",
+        "factconsolidation_mh_32k_no53",
+        "factconsolidation_mh_32k_no54",
+        "factconsolidation_mh_32k_no55",
+        "factconsolidation_mh_32k_no56",
+        "factconsolidation_mh_32k_no57",
+        "factconsolidation_mh_32k_no58",
+        "factconsolidation_mh_32k_no59",
+        "factconsolidation_mh_32k_no60",
+        "factconsolidation_mh_32k_no61",
+        "factconsolidation_mh_32k_no62",
+        "factconsolidation_mh_32k_no63",
+        "factconsolidation_mh_32k_no64",
+        "factconsolidation_mh_32k_no65",
+        "factconsolidation_mh_32k_no66",
+        "factconsolidation_mh_32k_no67",
+        "factconsolidation_mh_32k_no68",
+        "factconsolidation_mh_32k_no69",
+        "factconsolidation_mh_32k_no70",
+        "factconsolidation_mh_32k_no71",
+        "factconsolidation_mh_32k_no72",
+        "factconsolidation_mh_32k_no73",
+        "factconsolidation_mh_32k_no74",
+        "factconsolidation_mh_32k_no75",
+        "factconsolidation_mh_32k_no76",
+        "factconsolidation_mh_32k_no77",
+        "factconsolidation_mh_32k_no78",
+        "factconsolidation_mh_32k_no79",
+        "factconsolidation_mh_32k_no80",
+        "factconsolidation_mh_32k_no81",
+        "factconsolidation_mh_32k_no82",
+        "factconsolidation_mh_32k_no83",
+        "factconsolidation_mh_32k_no84",
+        "factconsolidation_mh_32k_no85",
+        "factconsolidation_mh_32k_no86",
+        "factconsolidation_mh_32k_no87",
+        "factconsolidation_mh_32k_no88",
+        "factconsolidation_mh_32k_no89",
+        "factconsolidation_mh_32k_no90",
+        "factconsolidation_mh_32k_no91",
+        "factconsolidation_mh_32k_no92",
+        "factconsolidation_mh_32k_no93",
+        "factconsolidation_mh_32k_no94",
+        "factconsolidation_mh_32k_no95",
+        "factconsolidation_mh_32k_no96",
+        "factconsolidation_mh_32k_no97",
+        "factconsolidation_mh_32k_no98",
+        "factconsolidation_mh_32k_no99"
+      ],
+      "last_fact": "2309"
+    },
+    "factconsolidation_mh_64k": {
+      "qa_pair_ids": [
+        "factconsolidation_mh_64k_no0",
+        "factconsolidation_mh_64k_no1",
+        "factconsolidation_mh_64k_no2",
+        "factconsolidation_mh_64k_no3",
+        "factconsolidation_mh_64k_no4",
+        "factconsolidation_mh_64k_no5",
+        "factconsolidation_mh_64k_no6",
+        "factconsolidation_mh_64k_no7",
+        "factconsolidation_mh_64k_no8",
+        "factconsolidation_mh_64k_no9",
+        "factconsolidation_mh_64k_no10",
+        "factconsolidation_mh_64k_no11",
+        "factconsolidation_mh_64k_no12",
+        "factconsolidation_mh_64k_no13",
+        "factconsolidation_mh_64k_no14",
+        "factconsolidation_mh_64k_no15",
+        "factconsolidation_mh_64k_no16",
+        "factconsolidation_mh_64k_no17",
+        "factconsolidation_mh_64k_no18",
+        "factconsolidation_mh_64k_no19",
+        "factconsolidation_mh_64k_no20",
+        "factconsolidation_mh_64k_no21",
+        "factconsolidation_mh_64k_no22",
+        "factconsolidation_mh_64k_no23",
+        "factconsolidation_mh_64k_no24",
+        "factconsolidation_mh_64k_no25",
+        "factconsolidation_mh_64k_no26",
+        "factconsolidation_mh_64k_no27",
+        "factconsolidation_mh_64k_no28",
+        "factconsolidation_mh_64k_no29",
+        "factconsolidation_mh_64k_no30",
+        "factconsolidation_mh_64k_no31",
+        "factconsolidation_mh_64k_no32",
+        "factconsolidation_mh_64k_no33",
+        "factconsolidation_mh_64k_no34",
+        "factconsolidation_mh_64k_no35",
+        "factconsolidation_mh_64k_no36",
+        "factconsolidation_mh_64k_no37",
+        "factconsolidation_mh_64k_no38",
+        "factconsolidation_mh_64k_no39",
+        "factconsolidation_mh_64k_no40",
+        "factconsolidation_mh_64k_no41",
+        "factconsolidation_mh_64k_no42",
+        "factconsolidation_mh_64k_no43",
+        "factconsolidation_mh_64k_no44",
+        "factconsolidation_mh_64k_no45",
+        "factconsolidation_mh_64k_no46",
+        "factconsolidation_mh_64k_no47",
+        "factconsolidation_mh_64k_no48",
+        "factconsolidation_mh_64k_no49",
+        "factconsolidation_mh_64k_no50",
+        "factconsolidation_mh_64k_no51",
+        "factconsolidation_mh_64k_no52",
+        "factconsolidation_mh_64k_no53",
+        "factconsolidation_mh_64k_no54",
+        "factconsolidation_mh_64k_no55",
+        "factconsolidation_mh_64k_no56",
+        "factconsolidation_mh_64k_no57",
+        "factconsolidation_mh_64k_no58",
+        "factconsolidation_mh_64k_no59",
+        "factconsolidation_mh_64k_no60",
+        "factconsolidation_mh_64k_no61",
+        "factconsolidation_mh_64k_no62",
+        "factconsolidation_mh_64k_no63",
+        "factconsolidation_mh_64k_no64",
+        "factconsolidation_mh_64k_no65",
+        "factconsolidation_mh_64k_no66",
+        "factconsolidation_mh_64k_no67",
+        "factconsolidation_mh_64k_no68",
+        "factconsolidation_mh_64k_no69",
+        "factconsolidation_mh_64k_no70",
+        "factconsolidation_mh_64k_no71",
+        "factconsolidation_mh_64k_no72",
+        "factconsolidation_mh_64k_no73",
+        "factconsolidation_mh_64k_no74",
+        "factconsolidation_mh_64k_no75",
+        "factconsolidation_mh_64k_no76",
+        "factconsolidation_mh_64k_no77",
+        "factconsolidation_mh_64k_no78",
+        "factconsolidation_mh_64k_no79",
+        "factconsolidation_mh_64k_no80",
+        "factconsolidation_mh_64k_no81",
+        "factconsolidation_mh_64k_no82",
+        "factconsolidation_mh_64k_no83",
+        "factconsolidation_mh_64k_no84",
+        "factconsolidation_mh_64k_no85",
+        "factconsolidation_mh_64k_no86",
+        "factconsolidation_mh_64k_no87",
+        "factconsolidation_mh_64k_no88",
+        "factconsolidation_mh_64k_no89",
+        "factconsolidation_mh_64k_no90",
+        "factconsolidation_mh_64k_no91",
+        "factconsolidation_mh_64k_no92",
+        "factconsolidation_mh_64k_no93",
+        "factconsolidation_mh_64k_no94",
+        "factconsolidation_mh_64k_no95",
+        "factconsolidation_mh_64k_no96",
+        "factconsolidation_mh_64k_no97",
+        "factconsolidation_mh_64k_no98",
+        "factconsolidation_mh_64k_no99"
+      ],
+      "last_fact": "4579"
+    },
+    "factconsolidation_mh_262k": {
+      "qa_pair_ids": [
+        "factconsolidation_mh_262k_no0",
+        "factconsolidation_mh_262k_no1",
+        "factconsolidation_mh_262k_no2",
+        "factconsolidation_mh_262k_no3",
+        "factconsolidation_mh_262k_no4",
+        "factconsolidation_mh_262k_no5",
+        "factconsolidation_mh_262k_no6",
+        "factconsolidation_mh_262k_no7",
+        "factconsolidation_mh_262k_no8",
+        "factconsolidation_mh_262k_no9",
+        "factconsolidation_mh_262k_no10",
+        "factconsolidation_mh_262k_no11",
+        "factconsolidation_mh_262k_no12",
+        "factconsolidation_mh_262k_no13",
+        "factconsolidation_mh_262k_no14",
+        "factconsolidation_mh_262k_no15",
+        "factconsolidation_mh_262k_no16",
+        "factconsolidation_mh_262k_no17",
+        "factconsolidation_mh_262k_no18",
+        "factconsolidation_mh_262k_no19",
+        "factconsolidation_mh_262k_no20",
+        "factconsolidation_mh_262k_no21",
+        "factconsolidation_mh_262k_no22",
+        "factconsolidation_mh_262k_no23",
+        "factconsolidation_mh_262k_no24",
+        "factconsolidation_mh_262k_no25",
+        "factconsolidation_mh_262k_no26",
+        "factconsolidation_mh_262k_no27",
+        "factconsolidation_mh_262k_no28",
+        "factconsolidation_mh_262k_no29",
+        "factconsolidation_mh_262k_no30",
+        "factconsolidation_mh_262k_no31",
+        "factconsolidation_mh_262k_no32",
+        "factconsolidation_mh_262k_no33",
+        "factconsolidation_mh_262k_no34",
+        "factconsolidation_mh_262k_no35",
+        "factconsolidation_mh_262k_no36",
+        "factconsolidation_mh_262k_no37",
+        "factconsolidation_mh_262k_no38",
+        "factconsolidation_mh_262k_no39",
+        "factconsolidation_mh_262k_no40",
+        "factconsolidation_mh_262k_no41",
+        "factconsolidation_mh_262k_no42",
+        "factconsolidation_mh_262k_no43",
+        "factconsolidation_mh_262k_no44",
+        "factconsolidation_mh_262k_no45",
+        "factconsolidation_mh_262k_no46",
+        "factconsolidation_mh_262k_no47",
+        "factconsolidation_mh_262k_no48",
+        "factconsolidation_mh_262k_no49",
+        "factconsolidation_mh_262k_no50",
+        "factconsolidation_mh_262k_no51",
+        "factconsolidation_mh_262k_no52",
+        "factconsolidation_mh_262k_no53",
+        "factconsolidation_mh_262k_no54",
+        "factconsolidation_mh_262k_no55",
+        "factconsolidation_mh_262k_no56",
+        "factconsolidation_mh_262k_no57",
+        "factconsolidation_mh_262k_no58",
+        "factconsolidation_mh_262k_no59",
+        "factconsolidation_mh_262k_no60",
+        "factconsolidation_mh_262k_no61",
+        "factconsolidation_mh_262k_no62",
+        "factconsolidation_mh_262k_no63",
+        "factconsolidation_mh_262k_no64",
+        "factconsolidation_mh_262k_no65",
+        "factconsolidation_mh_262k_no66",
+        "factconsolidation_mh_262k_no67",
+        "factconsolidation_mh_262k_no68",
+        "factconsolidation_mh_262k_no69",
+        "factconsolidation_mh_262k_no70",
+        "factconsolidation_mh_262k_no71",
+        "factconsolidation_mh_262k_no72",
+        "factconsolidation_mh_262k_no73",
+        "factconsolidation_mh_262k_no74",
+        "factconsolidation_mh_262k_no75",
+        "factconsolidation_mh_262k_no76",
+        "factconsolidation_mh_262k_no77",
+        "factconsolidation_mh_262k_no78",
+        "factconsolidation_mh_262k_no79",
+        "factconsolidation_mh_262k_no80",
+        "factconsolidation_mh_262k_no81",
+        "factconsolidation_mh_262k_no82",
+        "factconsolidation_mh_262k_no83",
+        "factconsolidation_mh_262k_no84",
+        "factconsolidation_mh_262k_no85",
+        "factconsolidation_mh_262k_no86",
+        "factconsolidation_mh_262k_no87",
+        "factconsolidation_mh_262k_no88",
+        "factconsolidation_mh_262k_no89",
+        "factconsolidation_mh_262k_no90",
+        "factconsolidation_mh_262k_no91",
+        "factconsolidation_mh_262k_no92",
+        "factconsolidation_mh_262k_no93",
+        "factconsolidation_mh_262k_no94",
+        "factconsolidation_mh_262k_no95",
+        "factconsolidation_mh_262k_no96",
+        "factconsolidation_mh_262k_no97",
+        "factconsolidation_mh_262k_no98",
+        "factconsolidation_mh_262k_no99"
+      ],
+      "last_fact": "18331"
+    },
+    "factconsolidation_sh_6k": {
+      "qa_pair_ids": [
+        "factconsolidation_sh_6k_no0",
+        "factconsolidation_sh_6k_no1",
+        "factconsolidation_sh_6k_no2",
+        "factconsolidation_sh_6k_no3",
+        "factconsolidation_sh_6k_no4",
+        "factconsolidation_sh_6k_no5",
+        "factconsolidation_sh_6k_no6",
+        "factconsolidation_sh_6k_no7",
+        "factconsolidation_sh_6k_no8",
+        "factconsolidation_sh_6k_no9",
+        "factconsolidation_sh_6k_no10",
+        "factconsolidation_sh_6k_no11",
+        "factconsolidation_sh_6k_no12",
+        "factconsolidation_sh_6k_no13",
+        "factconsolidation_sh_6k_no14",
+        "factconsolidation_sh_6k_no15",
+        "factconsolidation_sh_6k_no16",
+        "factconsolidation_sh_6k_no17",
+        "factconsolidation_sh_6k_no18",
+        "factconsolidation_sh_6k_no19",
+        "factconsolidation_sh_6k_no20",
+        "factconsolidation_sh_6k_no21",
+        "factconsolidation_sh_6k_no22",
+        "factconsolidation_sh_6k_no23",
+        "factconsolidation_sh_6k_no24",
+        "factconsolidation_sh_6k_no25",
+        "factconsolidation_sh_6k_no26",
+        "factconsolidation_sh_6k_no27",
+        "factconsolidation_sh_6k_no28",
+        "factconsolidation_sh_6k_no29",
+        "factconsolidation_sh_6k_no30",
+        "factconsolidation_sh_6k_no31",
+        "factconsolidation_sh_6k_no32",
+        "factconsolidation_sh_6k_no33",
+        "factconsolidation_sh_6k_no34",
+        "factconsolidation_sh_6k_no35",
+        "factconsolidation_sh_6k_no36",
+        "factconsolidation_sh_6k_no37",
+        "factconsolidation_sh_6k_no38",
+        "factconsolidation_sh_6k_no39",
+        "factconsolidation_sh_6k_no40",
+        "factconsolidation_sh_6k_no41",
+        "factconsolidation_sh_6k_no42",
+        "factconsolidation_sh_6k_no43",
+        "factconsolidation_sh_6k_no44",
+        "factconsolidation_sh_6k_no45",
+        "factconsolidation_sh_6k_no46",
+        "factconsolidation_sh_6k_no47",
+        "factconsolidation_sh_6k_no48",
+        "factconsolidation_sh_6k_no49",
+        "factconsolidation_sh_6k_no50",
+        "factconsolidation_sh_6k_no51",
+        "factconsolidation_sh_6k_no52",
+        "factconsolidation_sh_6k_no53",
+        "factconsolidation_sh_6k_no54",
+        "factconsolidation_sh_6k_no55",
+        "factconsolidation_sh_6k_no56",
+        "factconsolidation_sh_6k_no57",
+        "factconsolidation_sh_6k_no58",
+        "factconsolidation_sh_6k_no59",
+        "factconsolidation_sh_6k_no60",
+        "factconsolidation_sh_6k_no61",
+        "factconsolidation_sh_6k_no62",
+        "factconsolidation_sh_6k_no63",
+        "factconsolidation_sh_6k_no64",
+        "factconsolidation_sh_6k_no65",
+        "factconsolidation_sh_6k_no66",
+        "factconsolidation_sh_6k_no67",
+        "factconsolidation_sh_6k_no68",
+        "factconsolidation_sh_6k_no69",
+        "factconsolidation_sh_6k_no70",
+        "factconsolidation_sh_6k_no71",
+        "factconsolidation_sh_6k_no72",
+        "factconsolidation_sh_6k_no73",
+        "factconsolidation_sh_6k_no74",
+        "factconsolidation_sh_6k_no75",
+        "factconsolidation_sh_6k_no76",
+        "factconsolidation_sh_6k_no77",
+        "factconsolidation_sh_6k_no78",
+        "factconsolidation_sh_6k_no79",
+        "factconsolidation_sh_6k_no80",
+        "factconsolidation_sh_6k_no81",
+        "factconsolidation_sh_6k_no82",
+        "factconsolidation_sh_6k_no83",
+        "factconsolidation_sh_6k_no84",
+        "factconsolidation_sh_6k_no85",
+        "factconsolidation_sh_6k_no86",
+        "factconsolidation_sh_6k_no87",
+        "factconsolidation_sh_6k_no88",
+        "factconsolidation_sh_6k_no89",
+        "factconsolidation_sh_6k_no90",
+        "factconsolidation_sh_6k_no91",
+        "factconsolidation_sh_6k_no92",
+        "factconsolidation_sh_6k_no93",
+        "factconsolidation_sh_6k_no94",
+        "factconsolidation_sh_6k_no95",
+        "factconsolidation_sh_6k_no96",
+        "factconsolidation_sh_6k_no97",
+        "factconsolidation_sh_6k_no98",
+        "factconsolidation_sh_6k_no99"
+      ],
+      "last_fact": "454"
+    },
+    "factconsolidation_sh_32k": {
+      "qa_pair_ids": [
+        "factconsolidation_sh_32k_no0",
+        "factconsolidation_sh_32k_no1",
+        "factconsolidation_sh_32k_no2",
+        "factconsolidation_sh_32k_no3",
+        "factconsolidation_sh_32k_no4",
+        "factconsolidation_sh_32k_no5",
+        "factconsolidation_sh_32k_no6",
+        "factconsolidation_sh_32k_no7",
+        "factconsolidation_sh_32k_no8",
+        "factconsolidation_sh_32k_no9",
+        "factconsolidation_sh_32k_no10",
+        "factconsolidation_sh_32k_no11",
+        "factconsolidation_sh_32k_no12",
+        "factconsolidation_sh_32k_no13",
+        "factconsolidation_sh_32k_no14",
+        "factconsolidation_sh_32k_no15",
+        "factconsolidation_sh_32k_no16",
+        "factconsolidation_sh_32k_no17",
+        "factconsolidation_sh_32k_no18",
+        "factconsolidation_sh_32k_no19",
+        "factconsolidation_sh_32k_no20",
+        "factconsolidation_sh_32k_no21",
+        "factconsolidation_sh_32k_no22",
+        "factconsolidation_sh_32k_no23",
+        "factconsolidation_sh_32k_no24",
+        "factconsolidation_sh_32k_no25",
+        "factconsolidation_sh_32k_no26",
+        "factconsolidation_sh_32k_no27",
+        "factconsolidation_sh_32k_no28",
+        "factconsolidation_sh_32k_no29",
+        "factconsolidation_sh_32k_no30",
+        "factconsolidation_sh_32k_no31",
+        "factconsolidation_sh_32k_no32",
+        "factconsolidation_sh_32k_no33",
+        "factconsolidation_sh_32k_no34",
+        "factconsolidation_sh_32k_no35",
+        "factconsolidation_sh_32k_no36",
+        "factconsolidation_sh_32k_no37",
+        "factconsolidation_sh_32k_no38",
+        "factconsolidation_sh_32k_no39",
+        "factconsolidation_sh_32k_no40",
+        "factconsolidation_sh_32k_no41",
+        "factconsolidation_sh_32k_no42",
+        "factconsolidation_sh_32k_no43",
+        "factconsolidation_sh_32k_no44",
+        "factconsolidation_sh_32k_no45",
+        "factconsolidation_sh_32k_no46",
+        "factconsolidation_sh_32k_no47",
+        "factconsolidation_sh_32k_no48",
+        "factconsolidation_sh_32k_no49",
+        "factconsolidation_sh_32k_no50",
+        "factconsolidation_sh_32k_no51",
+        "factconsolidation_sh_32k_no52",
+        "factconsolidation_sh_32k_no53",
+        "factconsolidation_sh_32k_no54",
+        "factconsolidation_sh_32k_no55",
+        "factconsolidation_sh_32k_no56",
+        "factconsolidation_sh_32k_no57",
+        "factconsolidation_sh_32k_no58",
+        "factconsolidation_sh_32k_no59",
+        "factconsolidation_sh_32k_no60",
+        "factconsolidation_sh_32k_no61",
+        "factconsolidation_sh_32k_no62",
+        "factconsolidation_sh_32k_no63",
+        "factconsolidation_sh_32k_no64",
+        "factconsolidation_sh_32k_no65",
+        "factconsolidation_sh_32k_no66",
+        "factconsolidation_sh_32k_no67",
+        "factconsolidation_sh_32k_no68",
+        "factconsolidation_sh_32k_no69",
+        "factconsolidation_sh_32k_no70",
+        "factconsolidation_sh_32k_no71",
+        "factconsolidation_sh_32k_no72",
+        "factconsolidation_sh_32k_no73",
+        "factconsolidation_sh_32k_no74",
+        "factconsolidation_sh_32k_no75",
+        "factconsolidation_sh_32k_no76",
+        "factconsolidation_sh_32k_no77",
+        "factconsolidation_sh_32k_no78",
+        "factconsolidation_sh_32k_no79",
+        "factconsolidation_sh_32k_no80",
+        "factconsolidation_sh_32k_no81",
+        "factconsolidation_sh_32k_no82",
+        "factconsolidation_sh_32k_no83",
+        "factconsolidation_sh_32k_no84",
+        "factconsolidation_sh_32k_no85",
+        "factconsolidation_sh_32k_no86",
+        "factconsolidation_sh_32k_no87",
+        "factconsolidation_sh_32k_no88",
+        "factconsolidation_sh_32k_no89",
+        "factconsolidation_sh_32k_no90",
+        "factconsolidation_sh_32k_no91",
+        "factconsolidation_sh_32k_no92",
+        "factconsolidation_sh_32k_no93",
+        "factconsolidation_sh_32k_no94",
+        "factconsolidation_sh_32k_no95",
+        "factconsolidation_sh_32k_no96",
+        "factconsolidation_sh_32k_no97",
+        "factconsolidation_sh_32k_no98",
+        "factconsolidation_sh_32k_no99"
+      ],
+      "last_fact": "2309"
+    },
+    "factconsolidation_sh_64k": {
+      "qa_pair_ids": [
+        "factconsolidation_sh_64k_no0",
+        "factconsolidation_sh_64k_no1",
+        "factconsolidation_sh_64k_no2",
+        "factconsolidation_sh_64k_no3",
+        "factconsolidation_sh_64k_no4",
+        "factconsolidation_sh_64k_no5",
+        "factconsolidation_sh_64k_no6",
+        "factconsolidation_sh_64k_no7",
+        "factconsolidation_sh_64k_no8",
+        "factconsolidation_sh_64k_no9",
+        "factconsolidation_sh_64k_no10",
+        "factconsolidation_sh_64k_no11",
+        "factconsolidation_sh_64k_no12",
+        "factconsolidation_sh_64k_no13",
+        "factconsolidation_sh_64k_no14",
+        "factconsolidation_sh_64k_no15",
+        "factconsolidation_sh_64k_no16",
+        "factconsolidation_sh_64k_no17",
+        "factconsolidation_sh_64k_no18",
+        "factconsolidation_sh_64k_no19",
+        "factconsolidation_sh_64k_no20",
+        "factconsolidation_sh_64k_no21",
+        "factconsolidation_sh_64k_no22",
+        "factconsolidation_sh_64k_no23",
+        "factconsolidation_sh_64k_no24",
+        "factconsolidation_sh_64k_no25",
+        "factconsolidation_sh_64k_no26",
+        "factconsolidation_sh_64k_no27",
+        "factconsolidation_sh_64k_no28",
+        "factconsolidation_sh_64k_no29",
+        "factconsolidation_sh_64k_no30",
+        "factconsolidation_sh_64k_no31",
+        "factconsolidation_sh_64k_no32",
+        "factconsolidation_sh_64k_no33",
+        "factconsolidation_sh_64k_no34",
+        "factconsolidation_sh_64k_no35",
+        "factconsolidation_sh_64k_no36",
+        "factconsolidation_sh_64k_no37",
+        "factconsolidation_sh_64k_no38",
+        "factconsolidation_sh_64k_no39",
+        "factconsolidation_sh_64k_no40",
+        "factconsolidation_sh_64k_no41",
+        "factconsolidation_sh_64k_no42",
+        "factconsolidation_sh_64k_no43",
+        "factconsolidation_sh_64k_no44",
+        "factconsolidation_sh_64k_no45",
+        "factconsolidation_sh_64k_no46",
+        "factconsolidation_sh_64k_no47",
+        "factconsolidation_sh_64k_no48",
+        "factconsolidation_sh_64k_no49",
+        "factconsolidation_sh_64k_no50",
+        "factconsolidation_sh_64k_no51",
+        "factconsolidation_sh_64k_no52",
+        "factconsolidation_sh_64k_no53",
+        "factconsolidation_sh_64k_no54",
+        "factconsolidation_sh_64k_no55",
+        "factconsolidation_sh_64k_no56",
+        "factconsolidation_sh_64k_no57",
+        "factconsolidation_sh_64k_no58",
+        "factconsolidation_sh_64k_no59",
+        "factconsolidation_sh_64k_no60",
+        "factconsolidation_sh_64k_no61",
+        "factconsolidation_sh_64k_no62",
+        "factconsolidation_sh_64k_no63",
+        "factconsolidation_sh_64k_no64",
+        "factconsolidation_sh_64k_no65",
+        "factconsolidation_sh_64k_no66",
+        "factconsolidation_sh_64k_no67",
+        "factconsolidation_sh_64k_no68",
+        "factconsolidation_sh_64k_no69",
+        "factconsolidation_sh_64k_no70",
+        "factconsolidation_sh_64k_no71",
+        "factconsolidation_sh_64k_no72",
+        "factconsolidation_sh_64k_no73",
+        "factconsolidation_sh_64k_no74",
+        "factconsolidation_sh_64k_no75",
+        "factconsolidation_sh_64k_no76",
+        "factconsolidation_sh_64k_no77",
+        "factconsolidation_sh_64k_no78",
+        "factconsolidation_sh_64k_no79",
+        "factconsolidation_sh_64k_no80",
+        "factconsolidation_sh_64k_no81",
+        "factconsolidation_sh_64k_no82",
+        "factconsolidation_sh_64k_no83",
+        "factconsolidation_sh_64k_no84",
+        "factconsolidation_sh_64k_no85",
+        "factconsolidation_sh_64k_no86",
+        "factconsolidation_sh_64k_no87",
+        "factconsolidation_sh_64k_no88",
+        "factconsolidation_sh_64k_no89",
+        "factconsolidation_sh_64k_no90",
+        "factconsolidation_sh_64k_no91",
+        "factconsolidation_sh_64k_no92",
+        "factconsolidation_sh_64k_no93",
+        "factconsolidation_sh_64k_no94",
+        "factconsolidation_sh_64k_no95",
+        "factconsolidation_sh_64k_no96",
+        "factconsolidation_sh_64k_no97",
+        "factconsolidation_sh_64k_no98",
+        "factconsolidation_sh_64k_no99"
+      ],
+      "last_fact": "4579"
+    },
+    "factconsolidation_sh_262k": {
+      "qa_pair_ids": [
+        "factconsolidation_sh_262k_no0",
+        "factconsolidation_sh_262k_no1",
+        "factconsolidation_sh_262k_no2",
+        "factconsolidation_sh_262k_no3",
+        "factconsolidation_sh_262k_no4",
+        "factconsolidation_sh_262k_no5",
+        "factconsolidation_sh_262k_no6",
+        "factconsolidation_sh_262k_no7",
+        "factconsolidation_sh_262k_no8",
+        "factconsolidation_sh_262k_no9",
+        "factconsolidation_sh_262k_no10",
+        "factconsolidation_sh_262k_no11",
+        "factconsolidation_sh_262k_no12",
+        "factconsolidation_sh_262k_no13",
+        "factconsolidation_sh_262k_no14",
+        "factconsolidation_sh_262k_no15",
+        "factconsolidation_sh_262k_no16",
+        "factconsolidation_sh_262k_no17",
+        "factconsolidation_sh_262k_no18",
+        "factconsolidation_sh_262k_no19",
+        "factconsolidation_sh_262k_no20",
+        "factconsolidation_sh_262k_no21",
+        "factconsolidation_sh_262k_no22",
+        "factconsolidation_sh_262k_no23",
+        "factconsolidation_sh_262k_no24",
+        "factconsolidation_sh_262k_no25",
+        "factconsolidation_sh_262k_no26",
+        "factconsolidation_sh_262k_no27",
+        "factconsolidation_sh_262k_no28",
+        "factconsolidation_sh_262k_no29",
+        "factconsolidation_sh_262k_no30",
+        "factconsolidation_sh_262k_no31",
+        "factconsolidation_sh_262k_no32",
+        "factconsolidation_sh_262k_no33",
+        "factconsolidation_sh_262k_no34",
+        "factconsolidation_sh_262k_no35",
+        "factconsolidation_sh_262k_no36",
+        "factconsolidation_sh_262k_no37",
+        "factconsolidation_sh_262k_no38",
+        "factconsolidation_sh_262k_no39",
+        "factconsolidation_sh_262k_no40",
+        "factconsolidation_sh_262k_no41",
+        "factconsolidation_sh_262k_no42",
+        "factconsolidation_sh_262k_no43",
+        "factconsolidation_sh_262k_no44",
+        "factconsolidation_sh_262k_no45",
+        "factconsolidation_sh_262k_no46",
+        "factconsolidation_sh_262k_no47",
+        "factconsolidation_sh_262k_no48",
+        "factconsolidation_sh_262k_no49",
+        "factconsolidation_sh_262k_no50",
+        "factconsolidation_sh_262k_no51",
+        "factconsolidation_sh_262k_no52",
+        "factconsolidation_sh_262k_no53",
+        "factconsolidation_sh_262k_no54",
+        "factconsolidation_sh_262k_no55",
+        "factconsolidation_sh_262k_no56",
+        "factconsolidation_sh_262k_no57",
+        "factconsolidation_sh_262k_no58",
+        "factconsolidation_sh_262k_no59",
+        "factconsolidation_sh_262k_no60",
+        "factconsolidation_sh_262k_no61",
+        "factconsolidation_sh_262k_no62",
+        "factconsolidation_sh_262k_no63",
+        "factconsolidation_sh_262k_no64",
+        "factconsolidation_sh_262k_no65",
+        "factconsolidation_sh_262k_no66",
+        "factconsolidation_sh_262k_no67",
+        "factconsolidation_sh_262k_no68",
+        "factconsolidation_sh_262k_no69",
+        "factconsolidation_sh_262k_no70",
+        "factconsolidation_sh_262k_no71",
+        "factconsolidation_sh_262k_no72",
+        "factconsolidation_sh_262k_no73",
+        "factconsolidation_sh_262k_no74",
+        "factconsolidation_sh_262k_no75",
+        "factconsolidation_sh_262k_no76",
+        "factconsolidation_sh_262k_no77",
+        "factconsolidation_sh_262k_no78",
+        "factconsolidation_sh_262k_no79",
+        "factconsolidation_sh_262k_no80",
+        "factconsolidation_sh_262k_no81",
+        "factconsolidation_sh_262k_no82",
+        "factconsolidation_sh_262k_no83",
+        "factconsolidation_sh_262k_no84",
+        "factconsolidation_sh_262k_no85",
+        "factconsolidation_sh_262k_no86",
+        "factconsolidation_sh_262k_no87",
+        "factconsolidation_sh_262k_no88",
+        "factconsolidation_sh_262k_no89",
+        "factconsolidation_sh_262k_no90",
+        "factconsolidation_sh_262k_no91",
+        "factconsolidation_sh_262k_no92",
+        "factconsolidation_sh_262k_no93",
+        "factconsolidation_sh_262k_no94",
+        "factconsolidation_sh_262k_no95",
+        "factconsolidation_sh_262k_no96",
+        "factconsolidation_sh_262k_no97",
+        "factconsolidation_sh_262k_no98",
+        "factconsolidation_sh_262k_no99"
+      ],
+      "last_fact": "18331"
+    }
+  },
+  "beam": {
+    "100K": {
+      "1": {
+        "messages": 188,
+        "question_indices": {
+          "abstention": [
+            0,
+            1
+          ],
+          "contradiction_resolution": [
+            0,
+            1
+          ],
+          "event_ordering": [
+            0,
+            1
+          ],
+          "information_extraction": [
+            0,
+            1
+          ],
+          "instruction_following": [
+            0,
+            1
+          ],
+          "knowledge_update": [
+            0,
+            1
+          ],
+          "multi_session_reasoning": [
+            0,
+            1
+          ],
+          "preference_following": [
+            0,
+            1
+          ],
+          "summarization": [
+            0,
+            1
+          ],
+          "temporal_reasoning": [
+            0,
+            1
+          ]
+        }
+      },
+      "2": {
+        "messages": 200,
+        "question_indices": {
+          "abstention": [
+            0,
+            1
+          ],
+          "contradiction_resolution": [
+            0,
+            1
+          ],
+          "event_ordering": [
+            0,
+            1
+          ],
+          "information_extraction": [
+            0,
+            1
+          ],
+          "instruction_following": [
+            0,
+            1
+          ],
+          "knowledge_update": [
+            0,
+            1
+          ],
+          "multi_session_reasoning": [
+            0,
+            1
+          ],
+          "preference_following": [
+            0,
+            1
+          ],
+          "summarization": [
+            0,
+            1
+          ],
+          "temporal_reasoning": [
+            0,
+            1
+          ]
+        }
+      },
+      "3": {
+        "messages": 194,
+        "question_indices": {
+          "abstention": [
+            0,
+            1
+          ],
+          "contradiction_resolution": [
+            0,
+            1
+          ],
+          "event_ordering": [
+            0,
+            1
+          ],
+          "information_extraction": [
+            0,
+            1
+          ],
+          "instruction_following": [
+            0,
+            1
+          ],
+          "knowledge_update": [
+            0,
+            1
+          ],
+          "multi_session_reasoning": [
+            0,
+            1
+          ],
+          "preference_following": [
+            0,
+            1
+          ],
+          "summarization": [
+            0,
+            1
+          ],
+          "temporal_reasoning": [
+            0,
+            1
+          ]
+        }
+      },
+      "4": {
+        "messages": 212,
+        "question_indices": {
+          "abstention": [
+            0,
+            1
+          ],
+          "contradiction_resolution": [
+            0,
+            1
+          ],
+          "event_ordering": [
+            0,
+            1
+          ],
+          "information_extraction": [
+            0,
+            1
+          ],
+          "instruction_following": [
+            0,
+            1
+          ],
+          "knowledge_update": [
+            0,
+            1
+          ],
+          "multi_session_reasoning": [
+            0,
+            1
+          ],
+          "preference_following": [
+            0,
+            1
+          ],
+          "summarization": [
+            0,
+            1
+          ],
+          "temporal_reasoning": [
+            0,
+            1
+          ]
+        }
+      },
+      "5": {
+        "messages": 238,
+        "question_indices": {
+          "abstention": [
+            0,
+            1
+          ],
+          "contradiction_resolution": [
+            0,
+            1
+          ],
+          "event_ordering": [
+            0,
+            1
+          ],
+          "information_extraction": [
+            0,
+            1
+          ],
+          "instruction_following": [
+            0,
+            1
+          ],
+          "knowledge_update": [
+            0,
+            1
+          ],
+          "multi_session_reasoning": [
+            0,
+            1
+          ],
+          "preference_following": [
+            0,
+            1
+          ],
+          "summarization": [
+            0,
+            1
+          ],
+          "temporal_reasoning": [
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "1M": {
+      "1": {
+        "messages": 1710
+      }
+    }
+  },
+  "development_only": {
+    "id": "google__yamlfmt-105",
+    "path": "VibeMemBench/datasets/VibeMemBench/history/go/google__yamlfmt/google__yamlfmt-105/google__yamlfmt-105.traj.json",
+    "indices": [
+      1
+    ],
+    "role": "user",
+    "content_sha256": "806c4668071b5551a0887dd2a7d8fa173f341010f197270b1682a36975ef3767",
+    "obelisk_history": [
+      {
+        "commit": "fe8d9dad8281167d01269df24079fae428ac0d6d",
+        "path": "changes/0008-workspace-path-identity.md",
+        "sha256": "d7e06fd6a1459a192d46f095eb83dd4b8a37608f5fe58944066257388f778e2d"
+      },
+      {
+        "commit": "a42bbcb82002b94c91949ce5820c56e7833dd23a",
+        "path": "changes/0008-workspace-path-identity.md",
+        "sha256": "cf1e4b58c1fd157d547140a8cae19d97295e7052d4ecf5d473d871b3fd9d3229"
+      },
+      {
+        "commit": "e22d9d81b4186bce40e07708cfece9ef7c652124",
+        "path": "changes/0008-workspace-path-identity.md",
+        "sha256": "eec3671104ba9e8a6a8fa7a6fbf4ecc8c368ef8c379d04872f50785fc038819b"
+      }
+    ]
+  },
+  "memdev_status": "blocked: official task and image manifest unavailable",
+  "scorer": {
+    "entry": "utils.eval_other_utils.post_process",
+    "qa_pair_id": "factconsolidation_mh_6k_no0",
+    "gold": [
+      "Belgium"
+    ],
+    "controls": {
+      "Belgium": {
+        "exact_match": true,
+        "f1": 1.0,
+        "substring_exact_match": true,
+        "rougeL_f1": 1.0,
+        "rougeL_recall": 1.0,
+        "rougeLsum_f1": 1.0,
+        "rougeLsum_recall": 1.0
+      },
+      "Canada": {
+        "exact_match": false,
+        "f1": 0,
+        "substring_exact_match": false,
+        "rougeL_f1": 0.0,
+        "rougeL_recall": 0.0,
+        "rougeLsum_f1": 0.0,
+        "rougeLsum_recall": 0.0
+      }
+    },
+    "model_calls": 0
+  }
+}
