@@ -44,4 +44,4 @@ Graph View 开发在 Linux 的 /mnt/c/dev/penguin/penguin-harness-obelisk-graph-
 
 Graph View 按[实施计划](GRAPH_VIEW_PLAN.zh.md)和 [M0 验收记录](changes/0011-graph-view-baseline.md)接续；「执行」回传提交，「计划」独立复验。
 
-Graph View M0 已于 e2cff58、[M1 证据管道](changes/0012-graph-evidence-pipeline.md)已于 b03c230 通过独立验收。[M2 可核验的主张与关系抽取](changes/0013-graph-extractor.md) 已于 8415763 通过独立验收并收尾。当前项为 [M3 结晶与局部更新](changes/0014-graph-crystals.md)。
+Graph View M0 已于 e2cff58、[M1 证据管道](changes/0012-graph-evidence-pipeline.md)已于 b03c230 通过独立验收。[M2 可核验的主张与关系抽取](changes/0013-graph-extractor.md) 已于 8415763 通过独立验收并收尾。[M3 结晶与局部更新](changes/0014-graph-crystals.md) 已于 610e0de 通过独立验收。下一里程碑为 M4 安装与查询。
