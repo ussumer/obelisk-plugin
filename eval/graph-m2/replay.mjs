@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { graphMain } from '../../skills/history-research/scripts/graph/cli.js';
-import { recipe } from '../../skills/history-research/scripts/graph/extractor.js';
+import { legacyRecipe as recipe } from '../../skills/history-research/scripts/graph/extractor.js';
 
 const [directory] = process.argv.slice(2);
 const audit = JSON.parse(readFileSync(new URL('./development-results.json', import.meta.url)));

@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { graphMain } from '../../../skills/history-research/scripts/graph/cli.js';
-import { prompt, recipe } from '../../../skills/history-research/scripts/graph/extractor.js';
+import { legacyPrompt as prompt, legacyRecipe as recipe } from '../../../skills/history-research/scripts/graph/extractor.js';
 
 const read = name => readFileSync(new URL(name, import.meta.url));
 const reg = JSON.parse(read('registration.json')), result = JSON.parse(read('result.json'));

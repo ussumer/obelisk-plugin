@@ -8,7 +8,11 @@ import type { Unit } from './extractor.js';
 
 // Locations use JSON field paths and UTF-16 offsets in the decoded string.
 // Include only content-bearing fields, never cwd, arbitrary metadata or full envelopes.
-export function* evidenceUnits(history: DatabaseSync, graph: DatabaseSync): Generator<Omit<Unit, 'e'>> {
+export function* evidenceUnits(
+  history: DatabaseSync,
+  graph: DatabaseSync,
+  documentScopes = false,
+): Generator<Omit<Unit, 'e'>> {
   const workspace = String(graph.prepare('SELECT workspace FROM graph_state').get()!.workspace);
   const bound = has(history, 'archive_space');
   const owns = (v: unknown) =>
@@ -80,37 +84,58 @@ export function* evidenceUnits(history: DatabaseSync, graph: DatabaseSync): Gene
         for (const [k, v] of Object.entries(value)) yield* fields(v, [...path, k]);
       }
     }
-    for (const path of paths) {
-      const value = path.reduce((v, k) => v?.[k], doc);
-      for (const [field, locator] of fields(value, path)) {
-        for (const m of field.matchAll(
-          /[^\r\n。！？.!?]+(?:[。！？.!?]+(?=\s|$)|[。！？]+|(?=[\r\n]|$))|[^\r\n]+/gu,
-        )) {
-          const text = m[0].trim();
-          if (!text) continue;
-          // Mixed Claude envelopes can include a user's own text beside tool_result blocks.
-          const block =
-            source === 'claude' && locator[0] === 'message' && typeof locator[2] === 'number'
-              ? doc.message?.content?.[locator[2]]
-              : undefined;
-          const speaker =
-            block?.type === 'tool_result'
-              ? 'tool'
-              : block?.type === 'text' && row.speaker === 'tool'
-                ? 'unknown'
-                : String(row.speaker);
-          yield {
-            ref,
-            ...(/[\r\n]/.test(field) ? { reported: true } : {}),
-            source,
-            session: String(row.session),
-            speaker,
-            time: row.event_time as string | null,
-            path: locator,
-            start: m.index + m[0].indexOf(text),
-            text,
-          };
-        }
+    const content = paths.flatMap((path) => [
+      ...fields(
+        path.reduce((v, k) => v?.[k], doc),
+        path,
+      ),
+    ]);
+    for (const [field, locator] of content) {
+      const matches = field.matchAll(
+        /[^\r\n。！？.!?]+(?:[。！？.!?]+(?=\s|$)|[。！？]+|(?=[\r\n]|$))|[^\r\n]+/gu,
+      );
+      const note =
+        documentScopes &&
+        content.length === 1 &&
+        Buffer.byteLength(field) <= 2048 &&
+        row.ref_type === 'record' &&
+        /[\r\n]|depends on|requires|依赖|需要/i.test(field)
+          ? Array.from(matches).filter((m) => m[0].trim())
+          : undefined;
+      for (const m of note ?? matches) {
+        const text = m[0].trim();
+        if (!text) continue;
+        // Mixed Claude envelopes can include a user's own text beside tool_result blocks.
+        const block =
+          source === 'claude' && locator[0] === 'message' && typeof locator[2] === 'number'
+            ? doc.message?.content?.[locator[2]]
+            : undefined;
+        const speaker =
+          block?.type === 'tool_result'
+            ? 'tool'
+            : block?.type === 'text' && row.speaker === 'tool'
+              ? 'unknown'
+              : String(row.speaker);
+        yield {
+          ref,
+          ...(note && ['user', 'assistant', 'unknown'].includes(speaker)
+            ? {
+                document: {
+                  kind: 'message-field' as const,
+                  units: note.length,
+                  ...(m === note[0] ? { text: field } : {}),
+                },
+              }
+            : {}),
+          ...(/[\r\n]/.test(field) ? { reported: true } : {}),
+          source,
+          session: String(row.session),
+          speaker,
+          time: row.event_time as string | null,
+          path: locator,
+          start: m.index + m[0].indexOf(text),
+          text,
+        };
       }
     }
   }

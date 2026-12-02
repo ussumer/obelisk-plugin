@@ -1,8 +1,10 @@
-import { hash, type Endpoint, type Packet, type Unit } from './extractor.js';
+import { operationalDependencies } from './prerequisites.js';
+import { hash, recipe, type Endpoint, type Packet, type Unit } from './extractor.js';
 
 type Draft = Record<string, unknown>;
 export interface Claim extends Endpoint {
   authority: string;
+  additionalSupport?: Unit[];
   stance: string;
   unit: Unit;
 }
@@ -11,6 +13,7 @@ export interface Mention {
   unit: Unit;
 }
 export interface Edge {
+  additionalSupport?: Unit[];
   id: string;
   family: string;
   type: string;
@@ -69,6 +72,7 @@ const predicates: Record<string, string> = {
 const location = (u: Unit) => hash(JSON.stringify([u.ref, u.path, u.start]));
 function relation(type: string, a: Endpoint, b: Endpoint, u: Unit, endpoints: Iterable<Endpoint>) {
   if (u.reported) return false;
+  if ([a, b].some((x) => x.stance === 'prerequisite_state')) return false;
   const spot = location(u);
   const evo = ['replaces', 'confirms', 'enriches', 'challenges'].includes(type);
   if (a.id === b.id || a.anchor.toLowerCase() === b.anchor.toLowerCase()) return false;
@@ -241,8 +245,11 @@ export function validate(raw: string, p: Packet): Projection {
     known.set(id, entity);
     out.mentions.push({ entity, unit: u });
   }
+  const operations = entries('dependencies').filter((r) => 'dependent' in r || 'prerequisite' in r);
+  operationalDependencies(operations, p, out);
   for (const group of ['relations', 'dependencies'])
     for (const row of entries(group)) {
+      if (group === 'dependencies' && operations.includes(row)) continue;
       const f = string(row, 'from'),
         t = string(row, 'to'),
         type = string(row, 'type'),
@@ -262,6 +269,12 @@ export function validate(raw: string, p: Packet): Projection {
         (group === 'relations' && dependency && a.kind === 'claim')
       )
         throw new Error('Invalid edge endpoint types or group');
+      // An ordinary sentence about a target cannot serve as its readiness state.
+      // Historic adapter contracts remain replayable under their own recipe.
+      if (p.build === recipe && group === 'dependencies' && type === 'depends_on') {
+        out.gaps.push(type + ': operational state endpoints required by ' + u.e);
+        continue;
+      }
       if (!relation(type, a, b, u, known.values())) {
         out.gaps.push(type + ': relationship or direction unsupported by ' + u.e);
         continue;

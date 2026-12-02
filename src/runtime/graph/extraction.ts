@@ -1,7 +1,10 @@
+import { operationalAssertion } from './prerequisites.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { has } from './binding.js';
 import { evidenceUnits } from './packet.js';
 import {
+  combinedRecipe,
+  legacyRecipe,
   hash,
   inputBytes,
   model,
@@ -23,7 +26,7 @@ function sameModel(actual: string) {
   );
 }
 
-export const validatorVersion = 2;
+export const validatorVersion = 5;
 
 const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',
@@ -55,8 +58,18 @@ function publish(db: DatabaseSync, parts: Projection[]) {
   const cite = (id: string, u: Unit) => support.run(id, u.ref, JSON.stringify(u.path), u.start, u.text);
   for (const part of parts) {
     for (const c of part.claims) {
-      claim.run(c.id, c.topic, c.anchor, c.unit.text, c.condition ?? null, c.authority, c.stance, c.time);
+      claim.run(
+        c.id,
+        c.topic,
+        c.anchor,
+        c.statement ?? c.unit.text,
+        c.condition ?? null,
+        c.authority,
+        c.stance,
+        c.time,
+      );
       cite(c.id, c.unit);
+      for (const u of c.additionalSupport ?? []) cite(c.id, u);
     }
     for (const { entity: n, unit: u } of part.mentions) {
       entity.run(n.id, n.anchor);
@@ -65,6 +78,7 @@ function publish(db: DatabaseSync, parts: Projection[]) {
     for (const e of part.edges) {
       edge.run(e.id, e.family, e.type, e.from, e.to, e.unit.text);
       cite(e.id, e.unit);
+      for (const u of e.additionalSupport ?? []) cite(e.id, u);
     }
   }
 }
@@ -107,12 +121,16 @@ export async function extract(
   );
   let calls = 0,
     hits = 0;
+  const combined = adapter.recipe === combinedRecipe;
+  let build = adapter.recipe;
+  let hasOperationalEvidence = false;
+  const candidate = (u: Omit<Unit, 'e'>) => !!u.document && /depends on|requires|依赖|需要/i.test(u.text);
   function packet(): Packet {
     const p: Packet = {
       workspace: hash(String(initial.workspace)),
       generation: String(initial.archive_generation),
       H: Number(initial.processed_seq),
-      build: adapter.recipe,
+      build,
       evidence: [],
       known: [],
     };
@@ -126,6 +144,11 @@ export async function extract(
   }
   async function flush() {
     if (!p.evidence.length) return;
+    const supplement = combined && build === fathomRecipe;
+    if (supplement && !p.evidence.some(candidate)) {
+      p = packet();
+      return;
+    }
     const body = p.evidence.map((u) => u.text).join('\n');
     const relevance = (e: Endpoint) =>
       Number(body.includes(e.anchor)) * 2 + Number(!!e.topic && body.includes(e.topic));
@@ -144,6 +167,7 @@ export async function extract(
     let answer: Answer | undefined, part: Projection;
     if (cached) {
       answer = JSON.parse(String(cached.answer)) as Answer;
+      if (combined && !sameModel(answer.model)) throw new Error('Unexpected cached model ' + answer.model);
       part = validate(answer.raw, p);
       hits++;
     } else {
@@ -156,7 +180,7 @@ export async function extract(
           throw new Error(
             'Incomplete extraction: ' + answer.finish + ' (reported model ' + answer.model + ')',
           );
-        if (adapter.recipe === fathomRecipe && !sameModel(answer.model))
+        if ((combined || adapter.recipe === fathomRecipe) && !sameModel(answer.model))
           throw new Error('Unexpected reported model ' + answer.model);
         part = validate(answer.raw, p);
       } catch (error) {
@@ -184,7 +208,34 @@ export async function extract(
       graph.prepare('INSERT INTO extraction_cache VALUES(?,?)').run(key, JSON.stringify(answer));
       checkpoint();
     }
-    parts.push(part);
+    if (combined && !supplement) {
+      const endpoints = new Map([...known, ...part.claims.map((c) => [c.id, c] as const)]);
+      const edges = part.edges.filter((edge) => {
+        if (edge.type !== 'depends_on' || edge.family !== 'memory_link') return true;
+        const assertion = operationalAssertion(edge.unit.text);
+        if (!assertion) return true;
+        const target = endpoints.get(edge.to);
+        const required = assertion.object.replace(/^(?:the|a|an) /i, '');
+        // An adopted choice with its stated scope can itself establish a
+        // prerequisite (for example a selected storage format in another session).
+        // Merely finding a sentence mentioning the name establishes no such state.
+        if (target?.statement?.replace(/[.!。！]$/, '') === required) return true;
+        if (target?.stance === 'adopted' && target.topic && required === target.anchor + ' ' + target.topic)
+          return true;
+        part.gaps.push('depends_on: prerequisite proposition unsupported by ' + edge.unit.e);
+        return false;
+      });
+      parts.push({ ...part, edges });
+    } else if (supplement) {
+      const claims = part.claims.filter((c) => c.stance === 'prerequisite_state');
+      const ids = new Set(claims.map((c) => c.id));
+      parts.push({
+        ...part,
+        claims,
+        mentions: [],
+        edges: part.edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
+      });
+    } else parts.push(part);
     gaps.push(...part.gaps.map((message) => key + ': ' + message));
     for (const c of [...part.claims, ...part.mentions.map((m) => m.entity)]) {
       const { id, kind, anchor, topic, time, ref, locator, statement, condition, authority, stance } = c;
@@ -192,26 +243,38 @@ export async function extract(
     }
     p = packet();
   }
-  let month: string | undefined;
-  for (const unit of evidenceUnits(history, graph)) {
-    const next = unit.time?.slice(0, 7) ?? 'undated';
-    if (next !== month) {
-      await flush();
-      month = next;
-    }
-    const offer = () => p.evidence.push({ ...unit, e: 'e' + (p.evidence.length + 1) });
-    offer();
-    if (inputBytes(p) > (known.size && p.evidence.length > 1 ? 5600 : 7800)) {
-      p.evidence.pop();
-      await flush();
+  for (const stage of combined ? [legacyRecipe, fathomRecipe] : [adapter.recipe]) {
+    if (combined && stage === fathomRecipe && !hasOperationalEvidence) break;
+    build = stage;
+    known.clear();
+    p = packet();
+    let month: string | undefined;
+    for (const evidence of evidenceUnits(history, graph, combined || build !== legacyRecipe)) {
+      let unit = evidence;
+      if (combined && build === legacyRecipe && evidence.document) {
+        hasOperationalEvidence ||= candidate(evidence);
+        const { document, ...ordinary } = evidence;
+        unit = ordinary;
+      }
+      const next = unit.time?.slice(0, 7) ?? 'undated';
+      if (next !== month) {
+        await flush();
+        month = next;
+      }
+      const offer = () => p.evidence.push({ ...unit, e: 'e' + (p.evidence.length + 1) });
       offer();
-      if (inputBytes(p) > 7800) {
+      if (inputBytes(p) > (known.size && p.evidence.length > 1 ? 5600 : 7800)) {
         p.evidence.pop();
-        gaps.push('Oversized sentence: ' + unit.ref + ' ' + JSON.stringify(unit.path) + '@' + unit.start);
+        await flush();
+        offer();
+        if (inputBytes(p) > 7800) {
+          p.evidence.pop();
+          gaps.push('Oversized sentence: ' + unit.ref + ' ' + JSON.stringify(unit.path) + '@' + unit.start);
+        }
       }
     }
+    await flush();
   }
-  await flush();
   checkFile();
   clearExtraction(graph, false);
   publish(graph, parts);
