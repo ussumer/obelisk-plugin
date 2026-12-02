@@ -1,6 +1,6 @@
 # 0016 · M5 外部 benchmark 配对试跑
 
-代码基线 d1f85b5。本轮回答“图在外部 benchmark 上是否有可测收益”。采用 M0 已登记的 MemoryAgentBench Conflict Resolution 多跳 6k 来源 factconsolidation_mh_6k，完整导入 454 条编号事实，一条事实一个完整单位。固定取 no1 至 no8 共八题，排除 M0 评分器冒烟用过的 no0。数据与版本从 eval/graph-m0/registration.json 核对。该小样本单列，不代表整个 M5 门禁。
+代码基线 d1f85b5。本轮回答“图在外部 benchmark 上是否有可测收益”。采用 M0 已登记的 MemoryAgentBench Conflict Resolution 多跳 6k 来源 factconsolidation_mh_6k，完整导入编号 0 至 454 的 455 条事实，一条事实一个完整单位。固定取 no1 至 no8 共八题，排除 M0 评分器冒烟用过的 no0。数据与版本从 eval/graph-m0/registration.json 核对。该小样本单列，不代表整个 M5 门禁。
 
 - 同一份冻结历史，A 使用已安装的 Stage 1 原语，B 使用同一套原语并可调用已安装图查询、回退原文。用真实生产抽取器建图。保留原始编号、顺序、话语归属和引用；问题、答案及评分信息均不进入建图。
 - 用同一 dsflash reader、温度、输出上限、问题、证据预算和检索轮数。开跑前锁定检索策略。若使用固定策略则报告策略与局限，若由模型选择工具则报告真实轨迹。阶段 5,000-token Control 口径沿用计划，披露检索超预算及最后上下文裁切。单轮试跑，失败和拒答照录。禁止用这八题调提示或改产品后重抽成绩。
