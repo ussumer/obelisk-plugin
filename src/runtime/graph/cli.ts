@@ -3,13 +3,13 @@ import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { openHistory } from '../store/database.js';
 import { workspaceDatabase } from '../store/project.js';
-import { binding, has } from './binding.js';
+import { binding, has, historyPrefix } from './binding.js';
 import { consume } from './evidence.js';
 
 const buildId = 'stage1-logical-evidence-v1';
 const schema = `
   CREATE TABLE graph_state(singleton INTEGER PRIMARY KEY CHECK(singleton=1),workspace TEXT NOT NULL,
-    archive_generation TEXT NOT NULL, schema_version INTEGER NOT NULL,build_id TEXT NOT NULL,processed_seq INTEGER NOT NULL,phase TEXT);
+    archive_generation TEXT NOT NULL, schema_version INTEGER NOT NULL,build_id TEXT NOT NULL,processed_seq INTEGER NOT NULL,phase TEXT,processed_prefix TEXT NOT NULL);
   CREATE TABLE evidence(workspace TEXT NOT NULL,stable_ref TEXT PRIMARY KEY,source TEXT NOT NULL,
     session TEXT NOT NULL,segment TEXT NOT NULL,speaker TEXT NOT NULL,event_time TEXT,ref_type TEXT NOT NULL);
   CREATE INDEX evidence_time ON evidence(workspace,event_time);
@@ -90,7 +90,11 @@ export function graphMain(command: string, args: string[]) {
         graph.exec(schema);
       }
       const state = graph.prepare('SELECT * FROM graph_state WHERE singleton=1').get();
-      if (state && state.schema_version !== 1) throw new Error('Unsupported graph schema');
+      if (state?.schema_version === 1 && command === 'build') {
+        graph.exec('ALTER TABLE graph_state ADD COLUMN processed_prefix TEXT');
+      } else if (state && state.schema_version !== 2) {
+        throw new Error('Unsupported graph schema: rebuild a v1 graph with graph build');
+      }
       const matches =
         state &&
         state.workspace === raw.workspace &&
@@ -101,6 +105,9 @@ export function graphMain(command: string, args: string[]) {
       if (!matches && command !== 'build')
         throw new Error('Graph binding, build or watermark mismatch: run graph build');
       const start = command === 'build' ? 0 : Number(state!.processed_seq);
+      const prefix = historyPrefix(history, start);
+      if (command !== 'build' && prefix.digest !== state!.processed_prefix)
+        throw new Error('History prefix mismatch at seq ' + start + ': run graph build');
       const saved = () =>
         graph.prepare('SELECT source,root,status,diagnostic FROM scan_coverage ORDER BY source').all();
       const coverage = raw.coverage.sort((a, b) => a.source.localeCompare(b.source));
@@ -115,10 +122,10 @@ export function graphMain(command: string, args: string[]) {
         if (!matches || start !== raw.head || command === 'build')
           graph
             .prepare(
-              `INSERT OR REPLACE INTO graph_state(singleton,workspace,archive_generation,schema_version,build_id,processed_seq,phase)
-            VALUES(1,?,?,1,?,?,?)`,
+              `INSERT OR REPLACE INTO graph_state(singleton,workspace,archive_generation,schema_version,build_id,processed_seq,phase,processed_prefix)
+            VALUES(1,?,?,2,?,?,?,?)`,
             )
-            .run(raw.workspace, raw.generation, buildId, raw.head, raw.phase);
+            .run(raw.workspace, raw.generation, buildId, raw.head, raw.phase, prefix.extendTo(raw.head));
       }
       const processed = writing ? raw.head : start;
       const stored = saved();

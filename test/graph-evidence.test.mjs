@@ -428,3 +428,98 @@ test('a prompt sync attests to one file while a completed empty-root traversal h
     dsh: 'scanned-empty',
   });
 });
+
+test('restored workspace branches must match the entire published change prefix', (t) => {
+  const root = setup(t),
+    work = join(root, 'work'),
+    logs = join(root, 'logs');
+  mkdirSync(work);
+  mkdirSync(logs);
+  const env = { ...process.env, OBELISK_DATA_HOME: join(root, 'data') };
+  for (const source of ['CLAUDE', 'PENGUIN', 'CODEX', 'DSH'])
+    env['OBELISK_' + source + '_ROOT'] = join(root, source);
+  env.OBELISK_PENGUIN_ROOT = logs;
+  const archive = join(
+    env.OBELISK_DATA_HOME,
+    'projects',
+    createHash('sha256').update(work).digest('hex'),
+    'history.sqlite',
+  );
+  const graph = join(root, 'graph.sqlite'),
+    args = ['--history', archive, '--graph', graph];
+  const trace = join(logs, 'history.jsonl'),
+    query = join(root, 'sync.mjs'),
+    backup = join(root, 'base.sqlite');
+  const message = (text) => line({ type: 'model_msg', payload: { type: 'message', role: 'user', text } });
+  const base =
+    line({ type: 'session_meta', payload: { session_id: 's', workspace: work } }) + message('start');
+  writeFileSync(query, 'export default ({sql})=>sql("SELECT max(seq) AS h FROM ingest_changes")[0].h');
+  const sync = () =>
+    JSON.parse(execFileSync(process.execPath, [runner, query], { cwd: work, env, stdio: 'pipe' }));
+  const checkpoint = () =>
+    database(archive, (db) => {
+      assert.equal(db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy, 0);
+      assert.equal(db.prepare('PRAGMA journal_mode=DELETE').get().journal_mode, 'delete');
+    });
+  writeFileSync(trace, base);
+  assert.equal(sync(), 2);
+  checkpoint();
+  copyFileSync(archive, backup);
+  for (const commonTail of [false, true]) {
+    checkpoint();
+    copyFileSync(backup, archive);
+    writeFileSync(trace, base + message('branch A') + (commonTail ? message('same tail') : ''));
+    const H = sync();
+    assert.equal(info('build', ...args).processed_seq, H);
+    const previous = evidence(graph);
+    const eventAt = (seq) =>
+      database(archive, (db) => db.prepare('SELECT * FROM ingest_changes WHERE seq=?').get(seq), true);
+    const boundary = eventAt(H),
+      a = eventAt(3).stable_ref;
+    // An old graph without a prefix must be rebuilt from current evidence.
+    database(graph, (db) =>
+      db.exec(
+        'ALTER TABLE graph_state DROP COLUMN processed_prefix; UPDATE graph_state SET schema_version=1',
+      ),
+    );
+    for (const cmd of ['status', 'refresh']) assert.throws(() => info(cmd, ...args), /graph build/);
+    assert.equal(info('build', ...args).processed_seq, H);
+    // A byte copy at the same boundary is valid.
+    checkpoint();
+    const copy = join(root, 'copy.sqlite');
+    copyFileSync(archive, copy);
+    assert.equal(info('refresh', '--history', copy, '--graph', graph).status, 'current');
+    copyFileSync(backup, archive);
+    writeFileSync(trace, base + message('branch B') + (commonTail ? message('same tail') : ''));
+    assert.equal(sync(), H);
+    const b = eventAt(3).stable_ref;
+    assert.notEqual(a, b);
+    if (commonTail) assert.deepEqual(eventAt(H), boundary);
+    assert.throws(() => run('resolve', archive, a), /Unknown evidence/);
+    for (const head of [H, H + 1]) {
+      if (head > H) {
+        appendFileSync(trace, message('extra'));
+        assert.equal(sync(), head);
+      }
+      for (const command of ['status', 'refresh'])
+        assert.throws(() => info(command, ...args), /prefix.*build/);
+      assert.deepEqual(evidence(graph), previous);
+      assert.equal(
+        database(graph, (db) => db.prepare('SELECT processed_seq FROM graph_state').get().processed_seq),
+        H,
+      );
+    }
+    assert.equal(info('build', ...args).processed_seq, H + 1);
+    const rebuilt = evidence(graph).map((row) => row.stable_ref);
+    assert.ok(!rebuilt.includes(a) && rebuilt.includes(b));
+    assert.deepEqual(run('resolve', archive, b), Buffer.from(message('branch B')));
+    checkpoint();
+    copyFileSync(archive, copy);
+    copyFileSync(copy, archive);
+    appendFileSync(trace, message('normal append'));
+    assert.equal(sync(), H + 2);
+    assert.equal(info('refresh', ...args).processed_seq, H + 2);
+    // The next independent scenario uses its own graph.
+    rmSync(graph);
+  }
+});

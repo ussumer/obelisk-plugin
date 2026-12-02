@@ -33,6 +33,27 @@ function fileDigest(path: string) {
   }
 }
 
+// Hash the immutable ordered change log, including null refs on attribution events.
+export function historyPrefix(db: DatabaseSync, through: number) {
+  const hash = createHash('sha256');
+  const events = select<{ event: string }>(
+    db,
+    `SELECT json_array(seq,kind,stable_ref,source,session,project_path) AS event
+    FROM ingest_changes WHERE seq>? AND seq<=? ORDER BY seq`,
+  );
+  function extend(after: number, end: number) {
+    for (const row of events.iterate(after, end)) hash.update(row.event).update('\n');
+  }
+  extend(0, through);
+  return {
+    digest: hash.copy().digest('hex'),
+    extendTo(end: number) {
+      extend(through, end);
+      return hash.digest('hex');
+    },
+  };
+}
+
 export function binding(db: DatabaseSync, path: string, project?: string, manifest?: string) {
   const bound = has(db, 'archive_space')
     ? db.prepare('SELECT * FROM archive_space WHERE singleton=1').get()

@@ -89,3 +89,5 @@ node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-
 `build` 从当前原库完整重建同目录的 `graph.sqlite`；`refresh` 消费新变更，代际或工作区不匹配时报告错误。命令只读历史库。可写旧工作区库可先运行一次默认 Skill 同步，或显式执行 `node trace.mjs migrate HISTORY` 完成代际迁移。状态返回图水位、原库头部、每来源的归档证据数与扫描观测、UTC 半开时间窗的日/ISO 周/月计数，以及时间未知的条数。来源的记录总数按整个图快照统计，时间桶按所选范围统计。
 
 可用 `--history HISTORY --graph GRAPH` 指定文件。对 M0 的只读历史另传 `--manifest summary.json`，图输出选择可写目录；命令校验整库 SHA-256 和 H。显式多项目单文件快照还须提供 `--workspace PATH`。缺失图的工作区照常使用 Stage 1 的 Skill。当前图保存引用与证据元数据，按 stable_ref 可用 `node trace.mjs resolve HISTORY REF` 获取原文字节。
+
+图数据库 v2 会在 status 和 refresh 时核验已消费的变更前缀。恢复备份后若出现 `History prefix mismatch`，在确认当前 history 为目标历史后执行 `graph build`，重新生成证据和水位。v1 图也需要一次显式 build 才能取得该校验值。正常复制的历史库可继续刷新。
