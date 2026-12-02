@@ -1,0 +1,11 @@
+{
+  "baseline": "4570b7e",
+  "archive": "eval/graph-m0/baseline-evidence.tar.gz",
+  "workspace": "A",
+  "phase": "11",
+  "question_id": "downstream",
+  "question": "Which plan needs review following the archive replacement and why?",
+  "control": "runs/11/1/downstream.json",
+  "procedure": "Run the installed executable example. Select the archive format topic from overview, find the replaced version from history, follow incoming depends_on from that version, drill only the selected versions and resolve the decision, replacement and downstream obligation. Record every stage including empty results. For the separate no-graph control run the registered Stage 1 search replace OR depends OR release, limit 20, resolving every hit.",
+  "measurement": "M0 compact UTF-8 JSON, ensure_ascii=False, o200k_base encode_ordinary. Sum per-output bytes and tokens. Separately count final native context joined with LF, capped at 5000 tokens. Report primitive calls, script launches, retrieved required groups, model calls and no-graph fallback separately. Retain both Node outputs without selecting a favorable repeat. No model or judge requested."
+}
