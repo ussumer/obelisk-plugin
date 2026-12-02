@@ -1,0 +1,21 @@
+{
+  "baseline": "2abd65e",
+  "benchmark": "MemoryAgentBench/Conflict_Resolution/factconsolidation_mh_6k",
+  "context_sha256": "e46cb14b53eedd71bf92762974a597d46b001157b6b769c03865dee9641818a1",
+  "facts": "All 455 numbered lines 0..454, unchanged, one native source record each. The heading is metadata. Source order determines recency; artificial timestamps encode order, not real event dates.",
+  "ids": ["no1","no2","no3","no4","no5","no6","no7","no8"],
+  "arms": "A=installed Stage 1. B=installed graph plus identical Stage 1, with explicit fallback. Fixed retrieval program in retrieve.mjs, no agent/tool-selection model. Finish all retrieval before reader calls. Each pair A then B, increasing question index; independent reader requests.",
+  "limits": "Both: at most two retrieval rounds, one initial FTS (40 hits), one expansion FTS (40 hits), 96 primitive calls ceiling per arm/question, 5000 o200k_base evidence tokens. Count each returned primitive payload separately even if retrieval exceeds the final budget. No retrieval reattempt after failure. Trim at whole numbered records only, sort selected records into original order for both readers.",
+  "graph_build": "Real installed default combined extractor, complete source only, no QA/gold or private history. One build and extraction invocation with max-calls 128. Stop on the first abort, including invalid provider output. No editing, rerolling or substituting mock output. Record whether any graph was published; if not, B still invokes --graph and runs its actual fallback.",
+  "reader": {
+    "endpoint": "https://api.fathompeak.cn/v1/chat/completions",
+    "model": "deepseek-v4.1-flash",
+    "temperature": 0,
+    "thinking": {"type":"disabled"},
+    "max_tokens":128,
+    "system":"Answer the question using only the numbered facts supplied. A higher fact number supersedes a lower one when they conflict. Combine facts as needed. Return only the short answer, without explanation. If the facts are insufficient, return UNKNOWN.",
+    "user_format":"Numbered facts in source order:\n{lines}\n\nQuestion: {question}",
+    "attempts": "One request per arm and question, including identical prompts. HTTP, parsing, incomplete outputs and other execution failures receive an empty prediction and zero primary score. No retries; preserve refusals verbatim."
+  },
+  "scoring": "Use pinned official utils.eval_other_utils.post_process with sub_dataset=factconsolidation_mh_6k. Primary metric exact_match, retain all metrics. Gold is accessed for scoring only. Report paired counts, both discordant directions, and exact-match denominators including failures."
+}
