@@ -47,3 +47,5 @@ Graph View 按[实施计划](GRAPH_VIEW_PLAN.zh.md)和 [M0 验收记录](changes
 Graph View M0 已于 e2cff58、[M1 证据管道](changes/0012-graph-evidence-pipeline.md)已于 b03c230 通过独立验收。[M2 可核验的主张与关系抽取](changes/0013-graph-extractor.md) 已于 8415763 通过独立验收并收尾。[M3 结晶与局部更新](changes/0014-graph-crystals.md) 已于 610e0de 通过独立验收。[M4 安装与查询](changes/0015-graph-skill-queries.md) 已于 95a28ee 通过独立验收。下一里程碑为 M5 发版评测。
 
 [M5 首轮八题试跑](changes/0016-graph-benchmark-pilot.md) 已通过计划侧独立复算。两臂均为 2/8，B 全部回退；可用图的得分增益仍待验证。
+
+[0017 Stage 2 抽取边界](changes/0017-graph-extraction-boundary.md) 执行侧已交付 71d68f3，并完成两版 Node 的构建、测试与安装验证。原 M5 八题结果保留，新版在该 benchmark 上的收益待测。

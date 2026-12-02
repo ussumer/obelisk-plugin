@@ -34,3 +34,9 @@ graph extract 通过宿主的 BASE_URL、MODEL、KEY 或 KEY_FILE 显式选定�
 - SQLite 的 EXPLAIN QUERY PLAN 返回 SEARCH ingest_prefix USING INTEGER PRIMARY KEY。SQLite progress_handler 逐条计数，在 H=1000/5000/20000 的摘要点查均为 9 条虚拟机指令；遍历同样长度的 ingest_changes 则分别为 11011/55010/220010。新库含 20001 个事件的建库耗时 11.52 秒。并行负载下点查中位数 0.044/0.038/0.031 毫秒，时间仅作环境记录。旧只读归档沿旧算法复算。
 - 三个月 87 条主张的归档追加一条新会话内容。增量读取 2 个归档记录（元数据及内容），发出 1 包、1 条证据单元，主张与 support 各新增 1 行，触及既有主张为 0。相同夹具冷建读取 92 个记录、14 次固定适配器请求，五张发布数据表逐行相同。增量仍读取已存端点元数据做候选检索，非记录类型的可见性变化和配方更换可回退到全量处理。固定适配器的相等性不能保证线上模型在不同分包下逐项生成相同提案。
 - 两版真实本地 HTTP 阻塞时，第二个图写者均可提交；同 H 重复为 0 请求。有新原文并成功刷新至 H=5 时，旧回复均退出 1，发布状态表均为空。测试命令及结果见 test/graph-extractor.test.mjs 和 test/graph-prefix.test.mjs。
+
+### 执行侧交付复核
+
+实现提交依次为 7e4c2b5、84639a5、71d68f3。在 71d68f3 的两份 git archive 中分别执行 npm test，Node 24.14.0、26.13.1 均运行 65 项，各通过 64 项、失败 0 项；ext4 上跳过要求大小写别名卷的单项。在 Linux 的 /mnt/c 副本对两版分别执行 node --test test/workspace-path-identity.test.mjs，各 2/2 通过，补齐该项。各自将 npm pack 产物用 eval/graph-m0/install.mjs 安装进 Penguin 0.2.20 的全新 agent，再以 M4_INSTALLED_RUNNER 运行 test/graph-queries.test.mjs，两版均 4/4。两个安装的通用示例在旧冻结相位上无参数列主题，传入不存在的主题与 Checking 回退查询后均下钻到 1 条原文。
+
+仅离线把 0016 第 57 个原始响应交给新结构校验器，7 条主张和 14 个 mention 获接纳，错放在 dependencies 的 contradicts 提案单独形成 gap，0 边。此项为事后诊断。0016 原试跑分数和证据保留，外部 benchmark 上的新版图收益尚未实测。四次真实开发调用合计 29,495 tokens，含一次输出耗尽。仅验证本机 WSL 的 ext4、DrvFS，以及本地兼容 HTTP 和所选 dsflash 服务。
