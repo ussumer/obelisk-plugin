@@ -29,7 +29,7 @@ export function checkRaw(db: DatabaseSync, path: string, options: QueryGraph) {
   )
     throw Error('Frozen history digest or journal mismatch');
   const raw = binding(db, path, phase.workspace, undefined, phase);
-  if (raw.head !== phase.H || historyPrefix(db, raw.head).digest !== phase.prefix)
+  if (raw.head !== phase.H || historyPrefix(db, raw.head, phase.prefix).digest !== phase.prefix)
     throw Error('Frozen history prefix or cutoff mismatch');
   // Raw SQL and resolve expose the whole authorized database. A graph filter
   // cannot turn a physically shared raw archive into an isolated phase.
@@ -65,7 +65,7 @@ export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: stri
     !Number.isSafeInteger(H) ||
     H < 0 ||
     H > raw.head ||
-    historyPrefix(history, H).digest !== s.processed_prefix
+    historyPrefix(history, H, s.processed_prefix).digest !== s.processed_prefix
   )
     throw Error('prefix_mismatch');
   const tables: Record<string, string> = {
@@ -94,12 +94,12 @@ export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: stri
     throw Error('schema_incompatible');
   }
   const x = db.prepare('SELECT * FROM extraction_state').get();
-  if (!x || x.validator !== validatorVersion) throw Error('extraction_unavailable');
+  if (!x || (x.validator !== validatorVersion && !(phase && x.validator === 5))) throw Error('extraction_unavailable');
   if (
     !Number.isSafeInteger(x.H) ||
     Number(x.H) > H ||
     Number(x.H) < 0 ||
-    (x.H === H ? s.processed_prefix : historyPrefix(history, Number(x.H)).digest) !== x.prefix
+    (x.H === H ? s.processed_prefix : historyPrefix(history, Number(x.H), x.prefix).digest) !== x.prefix
   )
     throw Error('extraction_prefix_mismatch');
   const frozen = has(db, 'frozen_phase') && db.prepare('SELECT * FROM frozen_phase').get();

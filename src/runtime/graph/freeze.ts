@@ -53,7 +53,7 @@ export async function freeze(
         if (name === 'history') {
           if (copy.prepare('SELECT coalesce(max(seq),0) AS H FROM ingest_changes').get()?.H !== metadata.H)
             throw Error('Frozen archive head differs from pinned head');
-          if (historyPrefix(copy, metadata.H).digest !== metadata.prefix)
+          if (historyPrefix(copy, metadata.H, metadata.prefix).digest !== metadata.prefix)
             throw Error('Frozen archive prefix mismatch');
         } else {
           const state = copy.prepare('SELECT * FROM graph_state').get();

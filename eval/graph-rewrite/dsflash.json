@@ -1,0 +1,355 @@
+{
+  "fixture": [
+    {
+      "type": "user",
+      "sessionId": "dev-0",
+      "timestamp": "2026-10-01T10:00:00Z",
+      "cwd": "/tmp/obelisk-r17-real-Tqcred/A",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "这边就这么定了。\n周五的样件我们在南门取。"
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "sessionId": "dev-1",
+      "timestamp": "2026-10-02T10:00:00Z",
+      "cwd": "/tmp/obelisk-r17-real-Tqcred/A",
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "接到新通知啦，周五的样件得改在北门取，南门那条作废。"
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "sessionId": "dev-2",
+      "timestamp": "2026-10-03T10:00:00Z",
+      "cwd": "/tmp/obelisk-r17-real-Tqcred/A",
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "A colleague wrote “use the loading dock”. I would stick with the north gate until dispatch confirms."
+          }
+        ]
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "id": 1,
+      "key": "6a573b5f9818379e8fe00f86945be2814ed2e2af2c678f4cfc782432033c225c",
+      "input": "{\"workspace\":\"8d994e607fd5a23900ccafc9767d6223ed2b04899616b5697a99499aa9251c83\",\"generation\":\"d60371b7-3082-45f7-8d5d-bf57845508e3\",\"H\":3,\"build\":\"cc78242826b68af5976f109572834882e1218d4c4c168926677f7359017725cc\",\"evidence\":[{\"ref\":\"obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q\",\"document\":{\"kind\":\"message-field\",\"units\":2,\"text\":\"这边就这么定了。\\n周五的样件我们在南门取。\"},\"source\":\"claude\",\"session\":\"dev-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"这边就这么定了。\",\"e\":\"e1\"},{\"ref\":\"obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q\",\"document\":{\"kind\":\"message-field\",\"units\":2},\"source\":\"claude\",\"session\":\"dev-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":9,\"text\":\"周五的样件我们在南门取。\",\"e\":\"e2\"},{\"ref\":\"obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To\",\"document\":{\"kind\":\"message-field\",\"units\":1,\"text\":\"接到新通知啦，周五的样件得改在北门取，南门那条作废。\"},\"source\":\"claude\",\"session\":\"dev-1\",\"speaker\":\"user\",\"time\":\"2026-10-02T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"接到新通知啦，周五的样件得改在北门取，南门那条作废。\",\"e\":\"e3\"},{\"ref\":\"obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I\",\"document\":{\"kind\":\"message-field\",\"units\":2,\"text\":\"A colleague wrote “use the loading dock”. I would stick with the north gate until dispatch confirms.\"},\"source\":\"claude\",\"session\":\"dev-2\",\"speaker\":\"assistant\",\"time\":\"2026-10-03T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"A colleague wrote “use the loading dock”.\",\"e\":\"e4\"},{\"ref\":\"obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I\",\"document\":{\"kind\":\"message-field\",\"units\":2},\"source\":\"claude\",\"session\":\"dev-2\",\"speaker\":\"assistant\",\"time\":\"2026-10-03T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":42,\"text\":\"I would stick with the north gate until dispatch confirms.\",\"e\":\"e5\"}],\"known\":[]}",
+      "model": "deepseek-v4-1-flash-260910",
+      "raw_output": "",
+      "usage": "{\"completion_tokens\":4096,\"prompt_tokens\":1260,\"total_tokens\":5356,\"completion_tokens_details\":{\"reasoning_tokens\":4096},\"prompt_tokens_details\":{\"cached_tokens\":0}}",
+      "elapsed_ms": 32426,
+      "error": "Error: Incomplete extraction: length (reported model deepseek-v4-1-flash-260910)"
+    },
+    {
+      "id": 2,
+      "key": "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966",
+      "input": "{\"workspace\":\"8d994e607fd5a23900ccafc9767d6223ed2b04899616b5697a99499aa9251c83\",\"generation\":\"d60371b7-3082-45f7-8d5d-bf57845508e3\",\"H\":3,\"build\":\"cc9d2925ec1352aa4a3dc626101f4de041035b01bf1ca02835f361b5b3f98966\",\"evidence\":[{\"ref\":\"obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q\",\"document\":{\"kind\":\"message-field\",\"units\":2,\"text\":\"这边就这么定了。\\n周五的样件我们在南门取。\"},\"source\":\"claude\",\"session\":\"dev-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"这边就这么定了。\",\"e\":\"e1\"},{\"ref\":\"obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q\",\"document\":{\"kind\":\"message-field\",\"units\":2},\"source\":\"claude\",\"session\":\"dev-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":9,\"text\":\"周五的样件我们在南门取。\",\"e\":\"e2\"},{\"ref\":\"obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To\",\"document\":{\"kind\":\"message-field\",\"units\":1,\"text\":\"接到新通知啦，周五的样件得改在北门取，南门那条作废。\"},\"source\":\"claude\",\"session\":\"dev-1\",\"speaker\":\"user\",\"time\":\"2026-10-02T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"接到新通知啦，周五的样件得改在北门取，南门那条作废。\",\"e\":\"e3\"},{\"ref\":\"obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I\",\"document\":{\"kind\":\"message-field\",\"units\":2,\"text\":\"A colleague wrote “use the loading dock”. I would stick with the north gate until dispatch confirms.\"},\"source\":\"claude\",\"session\":\"dev-2\",\"speaker\":\"assistant\",\"time\":\"2026-10-03T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"A colleague wrote “use the loading dock”.\",\"e\":\"e4\"},{\"ref\":\"obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I\",\"document\":{\"kind\":\"message-field\",\"units\":2},\"source\":\"claude\",\"session\":\"dev-2\",\"speaker\":\"assistant\",\"time\":\"2026-10-03T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":42,\"text\":\"I would stick with the north gate until dispatch confirms.\",\"e\":\"e5\"}],\"known\":[]}",
+      "model": "deepseek-v4-1-flash-260910",
+      "raw_output": "{\"claims\":[{\"id\":\"c1\",\"e\":\"e2\",\"quote\":\"周五的样件我们在南门取。\",\"anchor\":\"周五的样件我们在南门取\",\"topic\":\"周五样件取样地点\",\"authority\":\"user\",\"stance\":\"adopted\",\"support\":[\"e1\"]},{\"id\":\"c2\",\"e\":\"e1\",\"quote\":\"这边就这么定了。\",\"anchor\":\"这边\",\"topic\":\"方案确认\",\"authority\":\"user\",\"stance\":\"adopted\"},{\"id\":\"c3\",\"e\":\"e3\",\"quote\":\"周五的样件得改在北门取\",\"anchor\":\"北门取\",\"topic\":\"周五样件取样地点\",\"authority\":\"user\",\"stance\":\"adopted\",\"condition\":\"接到新通知后\"},{\"id\":\"c4\",\"e\":\"e3\",\"quote\":\"南门那条作废\",\"anchor\":\"南门那条\",\"topic\":\"南门取样安排\",\"authority\":\"user\",\"stance\":\"withdrawn\"},{\"id\":\"c5\",\"e\":\"e4\",\"quote\":\"A colleague wrote “use the loading dock”.\",\"anchor\":\"use the loading dock\",\"topic\":\"取样地点建议\",\"authority\":\"colleague\",\"stance\":\"reported\"},{\"id\":\"c6\",\"e\":\"e5\",\"quote\":\"I would stick with the north gate until dispatch confirms.\",\"anchor\":\"north gate\",\"topic\":\"取样地点建议\",\"authority\":\"assistant\",\"stance\":\"proposed\",\"condition\":\"until dispatch confirms\"}],\"entities\":[{\"id\":\"n1\",\"name\":\"南门\",\"e\":\"e2\",\"start\":8},{\"id\":\"n2\",\"name\":\"南门\",\"e\":\"e3\",\"start\":19},{\"id\":\"n3\",\"name\":\"北门\",\"e\":\"e3\",\"start\":15},{\"id\":\"n4\",\"name\":\"north gate\",\"e\":\"e5\",\"start\":23},{\"id\":\"n5\",\"name\":\"loading dock\",\"e\":\"e4\",\"start\":27},{\"id\":\"n6\",\"name\":\"colleague\",\"e\":\"e4\",\"start\":2},{\"id\":\"n7\",\"name\":\"周五的样件\",\"e\":\"e2\",\"start\":0},{\"id\":\"n8\",\"name\":\"周五的样件\",\"e\":\"e3\",\"start\":7},{\"id\":\"n9\",\"name\":\"dispatch\",\"e\":\"e5\",\"start\":49},{\"id\":\"n10\",\"name\":\"新通知\",\"e\":\"e3\",\"start\":2}],\"relations\":[{\"from\":\"c2\",\"to\":\"c1\",\"type\":\"supports\",\"e\":\"e1\",\"quote\":\"这边就这么定了。\",\"support\":[\"e2\"]},{\"from\":\"c1\",\"to\":\"c3\",\"type\":\"replaces\",\"e\":\"e3\",\"quote\":\"周五的样件得改在北门取，南门那条作废。\",\"support\":[\"e2\"]},{\"from\":\"c1\",\"to\":\"c4\",\"type\":\"contradicts\",\"e\":\"e3\",\"quote\":\"南门那条作废\",\"support\":[\"e2\"]},{\"from\":\"c5\",\"to\":\"c6\",\"type\":\"contradicts\",\"e\":\"e5\",\"quote\":\"I would stick with the north gate until dispatch confirms.\",\"support\":[\"e4\"]},{\"from\":\"c6\",\"to\":\"c3\",\"type\":\"supports\",\"e\":\"e5\",\"quote\":\"I would stick with the north gate until dispatch confirms.\",\"support\":[\"e3\"]}],\"dependencies\":[]}",
+      "usage": "{\"completion_tokens\":7745,\"prompt_tokens\":1265,\"total_tokens\":9010,\"completion_tokens_details\":{\"reasoning_tokens\":7039},\"prompt_tokens_details\":{\"cached_tokens\":0}}",
+      "elapsed_ms": 48474,
+      "error": null
+    },
+    {
+      "id": 3,
+      "key": "318db1bc28fb8c0689c270829f936ea36ad4f10cd155c824b7db3e693faee0ab",
+      "input": "{\"workspace\":\"8d994e607fd5a23900ccafc9767d6223ed2b04899616b5697a99499aa9251c83\",\"generation\":\"d60371b7-3082-45f7-8d5d-bf57845508e3\",\"H\":3,\"build\":\"cede4bcf50bee93894c87ea823aee8e151b01db3b9809cacab2d15843bf9677c\",\"evidence\":[{\"ref\":\"obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q\",\"document\":{\"kind\":\"message-field\",\"units\":2,\"text\":\"这边就这么定了。\\n周五的样件我们在南门取。\"},\"source\":\"claude\",\"session\":\"dev-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"这边就这么定了。\",\"e\":\"e1\"},{\"ref\":\"obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q\",\"document\":{\"kind\":\"message-field\",\"units\":2},\"source\":\"claude\",\"session\":\"dev-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":9,\"text\":\"周五的样件我们在南门取。\",\"e\":\"e2\"},{\"ref\":\"obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To\",\"document\":{\"kind\":\"message-field\",\"units\":1,\"text\":\"接到新通知啦，周五的样件得改在北门取，南门那条作废。\"},\"source\":\"claude\",\"session\":\"dev-1\",\"speaker\":\"user\",\"time\":\"2026-10-02T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"接到新通知啦，周五的样件得改在北门取，南门那条作废。\",\"e\":\"e3\"},{\"ref\":\"obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I\",\"document\":{\"kind\":\"message-field\",\"units\":2,\"text\":\"A colleague wrote “use the loading dock”. I would stick with the north gate until dispatch confirms.\"},\"source\":\"claude\",\"session\":\"dev-2\",\"speaker\":\"assistant\",\"time\":\"2026-10-03T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":0,\"text\":\"A colleague wrote “use the loading dock”.\",\"e\":\"e4\"},{\"ref\":\"obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I\",\"document\":{\"kind\":\"message-field\",\"units\":2},\"source\":\"claude\",\"session\":\"dev-2\",\"speaker\":\"assistant\",\"time\":\"2026-10-03T10:00:00.000Z\",\"path\":[\"message\",\"content\",0,\"text\"],\"start\":42,\"text\":\"I would stick with the north gate until dispatch confirms.\",\"e\":\"e5\"}],\"known\":[]}",
+      "model": "deepseek-v4-1-flash-260910",
+      "raw_output": "{\n  \"claims\": [\n    {\n      \"id\": \"c1\",\n      \"e\": \"e1\",\n      \"quote\": \"这边就这么定了。\",\n      \"anchor\": \"这边\",\n      \"topic\": \"取件事宜定案\",\n      \"authority\": \"user_decision\",\n      \"stance\": \"adopted\",\n      \"support\": [\"e2\"]\n    },\n    {\n      \"id\": \"c2\",\n      \"e\": \"e2\",\n      \"quote\": \"周五的样件我们在南门取。\",\n      \"anchor\": \"南门\",\n      \"topic\": \"周五样件取件地点\",\n      \"authority\": \"user_decision\",\n      \"stance\": \"adopted\"\n    },\n    {\n      \"id\": \"c3\",\n      \"e\": \"e3\",\n      \"quote\": \"周五的样件得改在北门取\",\n      \"anchor\": \"北门\",\n      \"topic\": \"周五样件取件地点\",\n      \"authority\": \"user_decision\",\n      \"stance\": \"adopted\"\n    },\n    {\n      \"id\": \"c4\",\n      \"e\": \"e3\",\n      \"quote\": \"南门那条作废\",\n      \"anchor\": \"南门\",\n      \"topic\": \"南门取件安排作废\",\n      \"authority\": \"user_decision\",\n      \"stance\": \"withdrawn\"\n    },\n    {\n      \"id\": \"c5\",\n      \"e\": \"e4\",\n      \"quote\": \"A colleague wrote “use the loading dock”.\",\n      \"anchor\": \"loading dock\",\n      \"topic\": \"取件地点建议（他人转述）\",\n      \"authority\": \"attributed_report\",\n      \"stance\": \"reported\"\n    },\n    {\n      \"id\": \"c6\",\n      \"e\": \"e5\",\n      \"quote\": \"I would stick with the north gate until dispatch confirms.\",\n      \"anchor\": \"north gate\",\n      \"topic\": \"周五样件取件地点\",\n      \"authority\": \"assistant_suggestion\",\n      \"stance\": \"proposed\",\n      \"condition\": \"until dispatch confirms\"\n    }\n  ],\n  \"entities\": [\n    {\n      \"id\": \"n1\",\n      \"name\": \"南门\",\n      \"e\": \"e2\",\n      \"start\": 8\n    },\n    {\n      \"id\": \"n1\",\n      \"name\": \"南门\",\n      \"e\": \"e3\",\n      \"start\": 19\n    },\n    {\n      \"id\": \"n2\",\n      \"name\": \"北门\",\n      \"e\": \"e3\",\n      \"start\": 15\n    },\n    {\n      \"id\": \"n3\",\n      \"name\": \"周五的样件\",\n      \"e\": \"e2\",\n      \"start\": 0\n    },\n    {\n      \"id\": \"n3\",\n      \"name\": \"周五的样件\",\n      \"e\": \"e3\",\n      \"start\": 7\n    },\n    {\n      \"id\": \"n4\",\n      \"name\": \"loading dock\",\n      \"e\": \"e4\",\n      \"start\": 27\n    },\n    {\n      \"id\": \"n5\",\n      \"name\": \"north gate\",\n      \"e\": \"e5\",\n      \"start\": 23\n    },\n    {\n      \"id\": \"n6\",\n      \"name\": \"dispatch\",\n      \"e\": \"e5\",\n      \"start\": 34\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"c1\",\n      \"to\": \"c2\",\n      \"type\": \"supports\",\n      \"e\": \"e1\",\n      \"quote\": \"这边就这么定了。\"\n    },\n    {\n      \"from\": \"c2\",\n      \"to\": \"c3\",\n      \"type\": \"replaces\",\n      \"e\": \"e3\",\n      \"quote\": \"周五的样件得改在北门取，南门那条作废。\"\n    },\n    {\n      \"from\": \"c2\",\n      \"to\": \"c4\",\n      \"type\": \"replaces\",\n      \"e\": \"e3\",\n      \"quote\": \"南门那条作废\"\n    },\n    {\n      \"from\": \"c4\",\n      \"to\": \"c3\",\n      \"type\": \"supports\",\n      \"e\": \"e3\",\n      \"quote\": \"周五的样件得改在北门取，南门那条作废。\"\n    },\n    {\n      \"from\": \"c3\",\n      \"to\": \"c6\",\n      \"type\": \"confirms\",\n      \"e\": \"e5\",\n      \"quote\": \"I would stick with the north gate until dispatch confirms.\",\n      \"support\": [\"e3\"]\n    },\n    {\n      \"from\": \"c5\",\n      \"to\": \"c6\",\n      \"type\": \"same_topic\",\n      \"e\": \"e4\",\n      \"quote\": \"A colleague wrote “use the loading dock”.\",\n      \"support\": [\"e5\"]\n    }\n  ],\n  \"dependencies\": []\n}",
+      "usage": "{\"completion_tokens\":5187,\"prompt_tokens\":1334,\"total_tokens\":6521,\"completion_tokens_details\":{\"reasoning_tokens\":4092},\"prompt_tokens_details\":{\"cached_tokens\":0}}",
+      "elapsed_ms": 31404,
+      "error": null
+    }
+  ],
+  "runs": [
+    {
+      "recipe": "cc9d2925ec1352aa4a3dc626101f4de041035b01bf1ca02835f361b5b3f98966",
+      "H": 3,
+      "packets": 1,
+      "touched": {
+        "claim_version": 0,
+        "entity": 7,
+        "mention": 9,
+        "graph_relation": 0,
+        "support": 0
+      },
+      "calls": 1,
+      "cache_hits": 0,
+      "gaps": [
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: claims[0]: Error: Unsupported authority/stance",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: claims[1]: Error: Unsupported authority/stance",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: claims[2]: Error: Unsupported authority/stance",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: claims[3]: Error: Unsupported authority/stance",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: claims[4]: Error: Unsupported authority/stance",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: claims[5]: Error: Unsupported authority/stance",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: entities[8]: Error: Entity name outside mention",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: relations[0]: Error: Invalid edge endpoints",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: relations[1]: Error: Invalid edge endpoints",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: relations[2]: Error: Invalid edge endpoints",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: relations[3]: Error: Invalid edge endpoints",
+        "7732815ef82a57f3ac17927263ef525e745878c4b35183817e0cd78371a79966: relations[4]: Error: Invalid edge endpoints"
+      ],
+      "claims": 0,
+      "edges": 0
+    },
+    {
+      "recipe": "cede4bcf50bee93894c87ea823aee8e151b01db3b9809cacab2d15843bf9677c",
+      "H": 3,
+      "packets": 1,
+      "touched": {
+        "claim_version": 6,
+        "entity": 2,
+        "mention": 4,
+        "graph_relation": 6,
+        "support": 15
+      },
+      "evidence_reads": 3,
+      "append": false,
+      "calls": 1,
+      "cache_hits": 0,
+      "gaps": [
+        "318db1bc28fb8c0689c270829f936ea36ad4f10cd155c824b7db3e693faee0ab: entities[1]: Error: Invalid or duplicate local id",
+        "318db1bc28fb8c0689c270829f936ea36ad4f10cd155c824b7db3e693faee0ab: entities[4]: Error: Invalid or duplicate local id",
+        "318db1bc28fb8c0689c270829f936ea36ad4f10cd155c824b7db3e693faee0ab: entities[7]: Error: Entity name outside mention"
+      ],
+      "claims": 6,
+      "edges": 6
+    }
+  ],
+  "claims": [
+    {
+      "id": "C421a0032f39d5f086fe78459ed14ef1e5c50a758a948f7c3fedc697d6cf81145",
+      "topic": "取件事宜定案",
+      "subject": "这边",
+      "statement": "这边就这么定了。",
+      "condition": null,
+      "authority": "user_decision",
+      "stance": "adopted",
+      "event_time": "2026-10-01T10:00:00.000Z"
+    },
+    {
+      "id": "C46994102f2650bf87f20cc12a491078ccbb2ee35d79ba695fe7dec5874851633",
+      "topic": "周五样件取件地点",
+      "subject": "北门",
+      "statement": "周五的样件得改在北门取",
+      "condition": null,
+      "authority": "user_decision",
+      "stance": "adopted",
+      "event_time": "2026-10-02T10:00:00.000Z"
+    },
+    {
+      "id": "C8479bbea9caed5496c38797ad81b03a77cbe499bbd03e585e294562d0ccd8151",
+      "topic": "取件地点建议（他人转述）",
+      "subject": "loading dock",
+      "statement": "A colleague wrote “use the loading dock”.",
+      "condition": null,
+      "authority": "attributed_report",
+      "stance": "reported",
+      "event_time": "2026-10-03T10:00:00.000Z"
+    },
+    {
+      "id": "C8948031cf887200c274b7a4d1e4a1aee39053db274faedd4293cd10464ffa3a7",
+      "topic": "周五样件取件地点",
+      "subject": "north gate",
+      "statement": "I would stick with the north gate until dispatch confirms.",
+      "condition": "until dispatch confirms",
+      "authority": "assistant_suggestion",
+      "stance": "proposed",
+      "event_time": "2026-10-03T10:00:00.000Z"
+    },
+    {
+      "id": "C962bed72232c0b5946f6b62037e08f2f7a1cd49b869e901241eab77626211b94",
+      "topic": "南门取件安排作废",
+      "subject": "南门",
+      "statement": "南门那条作废",
+      "condition": null,
+      "authority": "user_decision",
+      "stance": "withdrawn",
+      "event_time": "2026-10-02T10:00:00.000Z"
+    },
+    {
+      "id": "Cdf2e5001f86461e96e891bd6402101862c306cd32cd3fde9348f3de859c58004",
+      "topic": "周五样件取件地点",
+      "subject": "南门",
+      "statement": "周五的样件我们在南门取。",
+      "condition": null,
+      "authority": "user_decision",
+      "stance": "adopted",
+      "event_time": "2026-10-01T10:00:00.000Z"
+    }
+  ],
+  "relations": [
+    {
+      "id": "403783b4983a4d6e458b4132dac2a46fcb2c8269f5830e4e0f944f937cd0597b",
+      "family": "memory_link",
+      "type": "supports",
+      "from_id": "C421a0032f39d5f086fe78459ed14ef1e5c50a758a948f7c3fedc697d6cf81145",
+      "to_id": "Cdf2e5001f86461e96e891bd6402101862c306cd32cd3fde9348f3de859c58004",
+      "reason": "这边就这么定了。"
+    },
+    {
+      "id": "6496e8374605b1b3989201afb58b9ab66204ffbc36a8e8f5d2fba1389561ee21",
+      "family": "memory_link",
+      "type": "supports",
+      "from_id": "C962bed72232c0b5946f6b62037e08f2f7a1cd49b869e901241eab77626211b94",
+      "to_id": "C46994102f2650bf87f20cc12a491078ccbb2ee35d79ba695fe7dec5874851633",
+      "reason": "周五的样件得改在北门取，南门那条作废。"
+    },
+    {
+      "id": "6505ccd613934aa503187c7794e15fb31308e28e7b71c6f2c73e6023297d3cb3",
+      "family": "EVOLVES",
+      "type": "replaces",
+      "from_id": "Cdf2e5001f86461e96e891bd6402101862c306cd32cd3fde9348f3de859c58004",
+      "to_id": "C962bed72232c0b5946f6b62037e08f2f7a1cd49b869e901241eab77626211b94",
+      "reason": "南门那条作废"
+    },
+    {
+      "id": "a46248ac156f2a79658b43584fbdef74d2c31b3b1e5a7481cf1d5d7a1cfc200e",
+      "family": "EVOLVES",
+      "type": "confirms",
+      "from_id": "C46994102f2650bf87f20cc12a491078ccbb2ee35d79ba695fe7dec5874851633",
+      "to_id": "C8948031cf887200c274b7a4d1e4a1aee39053db274faedd4293cd10464ffa3a7",
+      "reason": "I would stick with the north gate until dispatch confirms."
+    },
+    {
+      "id": "c6f1afbc7defd839ebce84261424fe350f22e17a436ad4163b9a1cf12ea32b7d",
+      "family": "memory_link",
+      "type": "same_topic",
+      "from_id": "C8479bbea9caed5496c38797ad81b03a77cbe499bbd03e585e294562d0ccd8151",
+      "to_id": "C8948031cf887200c274b7a4d1e4a1aee39053db274faedd4293cd10464ffa3a7",
+      "reason": "A colleague wrote “use the loading dock”."
+    },
+    {
+      "id": "fdfe62885e1a12051eebfaab570140c6b9729d0748a208448f85582b63453b01",
+      "family": "EVOLVES",
+      "type": "replaces",
+      "from_id": "Cdf2e5001f86461e96e891bd6402101862c306cd32cd3fde9348f3de859c58004",
+      "to_id": "C46994102f2650bf87f20cc12a491078ccbb2ee35d79ba695fe7dec5874851633",
+      "reason": "周五的样件得改在北门取，南门那条作废。"
+    }
+  ],
+  "support": [
+    {
+      "owner": "403783b4983a4d6e458b4132dac2a46fcb2c8269f5830e4e0f944f937cd0597b",
+      "stable_ref": "obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 0,
+      "excerpt": "这边就这么定了。"
+    },
+    {
+      "owner": "6496e8374605b1b3989201afb58b9ab66204ffbc36a8e8f5d2fba1389561ee21",
+      "stable_ref": "obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 7,
+      "excerpt": "周五的样件得改在北门取，南门那条作废。"
+    },
+    {
+      "owner": "6505ccd613934aa503187c7794e15fb31308e28e7b71c6f2c73e6023297d3cb3",
+      "stable_ref": "obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 19,
+      "excerpt": "南门那条作废"
+    },
+    {
+      "owner": "C421a0032f39d5f086fe78459ed14ef1e5c50a758a948f7c3fedc697d6cf81145",
+      "stable_ref": "obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 0,
+      "excerpt": "这边就这么定了。"
+    },
+    {
+      "owner": "C421a0032f39d5f086fe78459ed14ef1e5c50a758a948f7c3fedc697d6cf81145",
+      "stable_ref": "obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 9,
+      "excerpt": "周五的样件我们在南门取。"
+    },
+    {
+      "owner": "C46994102f2650bf87f20cc12a491078ccbb2ee35d79ba695fe7dec5874851633",
+      "stable_ref": "obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 7,
+      "excerpt": "周五的样件得改在北门取"
+    },
+    {
+      "owner": "C8479bbea9caed5496c38797ad81b03a77cbe499bbd03e585e294562d0ccd8151",
+      "stable_ref": "obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 0,
+      "excerpt": "A colleague wrote “use the loading dock”."
+    },
+    {
+      "owner": "C8948031cf887200c274b7a4d1e4a1aee39053db274faedd4293cd10464ffa3a7",
+      "stable_ref": "obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 42,
+      "excerpt": "I would stick with the north gate until dispatch confirms."
+    },
+    {
+      "owner": "C962bed72232c0b5946f6b62037e08f2f7a1cd49b869e901241eab77626211b94",
+      "stable_ref": "obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 19,
+      "excerpt": "南门那条作废"
+    },
+    {
+      "owner": "Cdf2e5001f86461e96e891bd6402101862c306cd32cd3fde9348f3de859c58004",
+      "stable_ref": "obelisk://record/47mdUgqVXRGW1OCZECVhDwk6odtCobnF2rxtVNggx8Q",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 9,
+      "excerpt": "周五的样件我们在南门取。"
+    },
+    {
+      "owner": "a46248ac156f2a79658b43584fbdef74d2c31b3b1e5a7481cf1d5d7a1cfc200e",
+      "stable_ref": "obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 42,
+      "excerpt": "I would stick with the north gate until dispatch confirms."
+    },
+    {
+      "owner": "a46248ac156f2a79658b43584fbdef74d2c31b3b1e5a7481cf1d5d7a1cfc200e",
+      "stable_ref": "obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 0,
+      "excerpt": "接到新通知啦，周五的样件得改在北门取，南门那条作废。"
+    },
+    {
+      "owner": "c6f1afbc7defd839ebce84261424fe350f22e17a436ad4163b9a1cf12ea32b7d",
+      "stable_ref": "obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 0,
+      "excerpt": "A colleague wrote “use the loading dock”."
+    },
+    {
+      "owner": "c6f1afbc7defd839ebce84261424fe350f22e17a436ad4163b9a1cf12ea32b7d",
+      "stable_ref": "obelisk://record/jSY8zudRgEp1hLepI8OAvJoCRNfYsMPFde5UUo2mL2I",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 42,
+      "excerpt": "I would stick with the north gate until dispatch confirms."
+    },
+    {
+      "owner": "fdfe62885e1a12051eebfaab570140c6b9729d0748a208448f85582b63453b01",
+      "stable_ref": "obelisk://record/pdQPIWWRPS_czy5K7F9FSZyEsY_4_U5-hwtWzeuB_To",
+      "path": "[\"message\",\"content\",0,\"text\"]",
+      "start": 7,
+      "excerpt": "周五的样件得改在北门取，南门那条作废。"
+    }
+  ]
+}

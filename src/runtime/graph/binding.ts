@@ -1,3 +1,4 @@
+import { prefixSeed } from '../store/prefix.js';
 import { createHash } from 'node:crypto';
 import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -34,7 +35,24 @@ export function fileDigest(path: string) {
 }
 
 // Hash the immutable ordered change log, including null refs on attribution events.
-export function historyPrefix(db: DatabaseSync, through: number) {
+export function historyPrefix(db: DatabaseSync, through: number, expected?: unknown): {digest:string; extendTo:(end:number)=>string} {
+  if ((expected == null || String(expected).startsWith('chain1:')) && has(db,'ingest_prefix')) {
+    const lookup = db.prepare('SELECT digest FROM ingest_prefix WHERE seq=?');
+    const at = (end: number) => {
+      if (!end) return prefixSeed;
+      const value = lookup.get(end)?.digest;
+      if (typeof value !== 'string') throw Error('Missing history prefix at ' + end + ': migrate the archive');
+      return value;
+    };
+    return {digest:at(through), extendTo:at};
+  }
+  if (has(db,'ingest_prefix') && typeof expected === 'string') {
+    const previous = through === 0 ? createHash('sha256').digest('hex') :
+      db.prepare('SELECT legacy FROM ingest_prefix WHERE seq=?').get(through)?.legacy;
+    if (typeof previous === 'string') return {
+      digest:previous, extendTo:(end: number): string => historyPrefix(db,end).digest,
+    };
+  }
   const hash = createHash('sha256');
   const events = select<{ event: string }>(
     db,

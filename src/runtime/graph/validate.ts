@@ -1,5 +1,4 @@
-import { operationalDependencies } from './prerequisites.js';
-import { hash, recipe, type Endpoint, type Packet, type Unit } from './extractor.js';
+import { hash, type Endpoint, type Packet, type Unit } from './extractor.js';
 
 type Draft = Record<string, unknown>;
 export interface Claim extends Endpoint {
@@ -13,6 +12,7 @@ export interface Mention {
   unit: Unit;
 }
 export interface Edge {
+  mentions?: Endpoint[];
   additionalSupport?: Unit[];
   id: string;
   family: string;
@@ -33,266 +33,103 @@ function string(row: Draft, key: string) {
   return v;
 }
 function quoted(u: Unit, row: Draft) {
-  if (row.quote !== u.text) throw new Error('Support quote differs from evidence ' + u.e);
+  const quote = string(row,'quote');
+  const first = u.text.indexOf(quote);
+  const offset = row.start === undefined ? first : row.start;
+  if (first < 0 || (row.start === undefined && u.text.indexOf(quote, first + 1) >= 0) ||
+      typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 ||
+      u.text.slice(offset,offset+quote.length) !== quote) throw Error('Ambiguous or invalid evidence span');
+  return {...u, start:u.start + offset, text:quote};
 }
-function authority(u: Unit, a: string, s: string) {
-  if (a === 'attributed_report' && s === 'reported') return true;
-  if (u.reported) return false; // A line in a pasted block is not an isolated direct utterance.
-  if (a === 'tool_fact') return u.speaker === 'tool' && s === 'observed';
-  if (/[?？]|^(?:if\b|如果|假如)|\b(?:would|might|perhaps)\b/i.test(u.text)) return false;
-  if (a === 'assistant_suggestion')
-    return (
-      u.speaker === 'assistant' &&
-      s === 'proposed' &&
-      /^(?:I (?:suggest|propose|recommend)|We could|我(?:建议|提议))/i.test(u.text)
-    );
-  if (a === 'user_decision' && u.speaker === 'user' && s === 'opposed')
-    return /^(?:I reject |我反对|我不同意)/i.test(u.text);
-  if (a === 'user_decision' && u.speaker === 'user' && s === 'withdrawn')
-    return /^(?:I withdraw |I retract |我撤回)/i.test(u.text);
-  return (
-    a === 'user_decision' &&
-    u.speaker === 'user' &&
-    s === 'adopted' &&
-    /^(?:(?:Keep|Replace|Adopt|Use|I (?:choose|decide|approve))\b|(?:保留|改用|我决定|采用))/.test(u.text)
-  );
-}
-const escape = (s: string) => s.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&');
-const predicates: Record<string, string> = {
-  depends_on: 'depends on|requires|依赖于|依赖|需要',
-  blocks: 'blocks|阻止|阻碍',
-  supports: 'supports|支持',
-  contradicts: 'contradicts|反驳',
-  example_of: 'is an example of|是以下示例',
-  same_topic: 'covers the same topic as|与之同题',
-  confirms: 'confirms|证实',
-  enriches: 'extends|补充',
-  challenges: 'challenges|质疑',
-};
+const evolution = new Set(['replaces', 'enriches', 'confirms', 'challenges']);
+const dependencies = new Set(['depends_on', 'blocks']);
+const links = new Set(['supports', 'contradicts', 'example_of', 'same_topic']);
 const location = (u: Unit) => hash(JSON.stringify([u.ref, u.path, u.start]));
-function relation(type: string, a: Endpoint, b: Endpoint, u: Unit, endpoints: Iterable<Endpoint>) {
-  if (u.reported) return false;
-  if ([a, b].some((x) => x.stance === 'prerequisite_state')) return false;
-  const spot = location(u);
-  const evo = ['replaces', 'confirms', 'enriches', 'challenges'].includes(type);
-  if (a.id === b.id || a.anchor.toLowerCase() === b.anchor.toLowerCase()) return false;
-  if (evo && a.condition && b.condition && a.condition !== b.condition) return false;
-  if (
-    evo &&
-    (a.kind !== 'claim' ||
-      !a.topic ||
-      a.topic !== b.topic ||
-      !a.time ||
-      !b.time ||
-      a.time >= b.time ||
-      b.locator !== spot)
-  )
-    return false;
-  for (const endpoint of [a, b]) {
-    if (endpoint.kind === 'entity' && endpoint.locator !== spot) return false;
-    if (endpoint.time && u.time && endpoint.time > u.time) return false;
-    if (
-      endpoint.kind === 'claim' &&
-      endpoint.locator !== spot &&
-      (!endpoint.topic || !u.text.includes(endpoint.topic))
-    )
-      return false;
-  }
-  if (
-    type === 'replaces' &&
-    (a.authority === 'assistant_suggestion' || b.authority === 'assistant_suggestion')
-  )
-    return false;
-  const old = escape(a.anchor),
-    next = escape(b.anchor);
-  const text = u.text;
-  if (
-    /[?？]|\b(?:not|never|if|possibly|might|could|suggest|allegedly|unless|except|maybe|may|would|whether|false|untrue|incorrect|hypothetical|rumor)\b|(?:不依赖|未证实|据称|可能|假如|如果|除非|不再|假设)/i.test(
-      text,
-    )
-  )
-    return false;
-  // Consume the whole evidence sentence. A boundary after an object is not
-  // sufficient: what follows a comma may qualify or retract the assertion.
-  const label = /^[\p{L}\p{N}_-]+(?:[ .\/:@#][\p{L}\p{N}_-]+)*$/u;
-  if (!label.test(a.anchor) || !label.test(b.anchor)) return false;
-  const match = (pattern: string) =>
-    new RegExp('^(?:the |a |an )?' + pattern + '[.!。！]?$', 'iu').test(text);
-  if (type === 'replaces') {
-    const scope = label.test(a.topic) ? '(?:\\s+as\\s+(?:the\\s+)?' + escape(a.topic) + ')?' : '';
-    return (
-      match('replace\\s+' + old + '\\s+with\\s+(?:an? |the )?' + next + scope) ||
-      match('用' + next + '(?:替代|取代)' + old)
-    );
-  }
-  if (
-    type === 'depends_on' &&
-    match(
-      old +
-        '只有在' +
-        next +
-        '(?:、(?:验证|核对|检查|读取)[\\p{L}\\p{N}_]+)*后才(?:能|可)(?:被)?(?:运行|启动|执行|发布|认领|打开|完成|使用|生效|继续|访问|恢复)',
-    )
-  )
-    return true;
-  const pred = predicates[type];
-  if (!pred) return false;
-  const subject = evo ? next : old,
-    object = evo ? a : b;
-  const assertion = subject + '\\s*(?:' + pred + ')\\s*(?:the |an? )?' + escape(object.anchor);
-  if (match(assertion)) return true;
-  // A separately attested object scope can complete a noun phrase, for example
-  // "SQLite archive format". Never consume an arbitrary trailing clause.
-  for (const endpoint of endpoints) {
-    if (
-      endpoint.kind === 'claim' &&
-      endpoint.anchor === object.anchor &&
-      endpoint.locator !== spot &&
-      label.test(endpoint.topic) &&
-      match(assertion + '\\s+' + escape(endpoint.topic))
-    )
-      return true;
-  }
-  return false;
+
+function compatible(speaker: string, authority: string, stance: string) {
+  return (
+    (authority === 'attributed_report' && stance === 'reported') ||
+    (speaker === 'user' && authority === 'user_decision' && ['adopted', 'opposed', 'withdrawn'].includes(stance)) ||
+    (speaker === 'assistant' && authority === 'assistant_suggestion' && stance === 'proposed') ||
+    (speaker === 'tool' && authority === 'tool_fact' && stance === 'observed')
+  );
 }
 
 export function validate(raw: string, p: Packet): Projection {
   const draft = JSON.parse(raw);
-  if (
-    !draft ||
-    typeof draft !== 'object' ||
-    Array.isArray(draft) ||
-    Object.keys(draft).some((k) => !['claims', 'entities', 'relations', 'dependencies'].includes(k))
-  )
-    throw new Error('Invalid extraction object');
-  const out: Projection = { claims: [], mentions: [], edges: [], gaps: [] };
-  const known = new Map(p.known.map((c) => [c.id, c]));
+  const groups = ['claims', 'entities', 'relations', 'dependencies'];
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft) ||
+      Object.keys(draft).some(k => !groups.includes(k)) ||
+      groups.some(k => !Array.isArray(draft[k]) || draft[k].length > 100))
+    throw Error('Invalid extraction object');
+  const out: Projection = {claims: [], mentions: [], edges: [], gaps: []};
+  const known = new Map(p.known.map(c => [c.id, c]));
   const local = new Set<string>();
+  const units = new Map(p.evidence.map(u => [u.e, u]));
   const stable = (...parts: unknown[]) => hash(JSON.stringify([p.workspace, p.build, ...parts]));
-  function entries(key: string): Draft[] {
-    const rows = draft[key];
-    if (
-      !Array.isArray(rows) ||
-      rows.length > 100 ||
-      rows.some((x) => !x || typeof x !== 'object' || Array.isArray(x))
-    )
-      throw new Error('Invalid ' + key);
-    return rows;
-  }
-  function unit(row: Draft) {
-    const u = p.evidence.find((u) => u.e === row.e);
-    if (!u) throw new Error('Unknown evidence in packet: ' + String(row.e));
+  function unit(id: unknown) {
+    const u = typeof id === 'string' && units.get(id);
+    if (!u) throw Error('Unknown evidence in packet');
     return u;
   }
-  function alias(row: Draft, kind: 'c' | 'n') {
+  function supports(row: Draft): Unit[] {
+    if (row.support === undefined) return [];
+    if (!Array.isArray(row.support)) throw Error('Expected evidence id array');
+    return [...new Set(row.support.map(unit))];
+  }
+  function alias(row: Draft, prefix: string) {
     const id = string(row, 'id');
-    if (!new RegExp('^' + kind + '[0-9]+$').test(id) || local.has(id))
-      throw new Error('Invalid or duplicate local id');
-    local.add(id);
+    if (!id.startsWith(prefix) || !/^\d+$/.test(id.slice(1)) || local.has(id)) throw Error('Invalid or duplicate local id');
     return id;
   }
-  for (const row of entries('claims')) {
-    const id = alias(row, 'c'),
-      u = unit(row);
-    quoted(u, row);
-    const anchor = string(row, 'anchor'),
-      candidateTopic = string(row, 'topic'),
-      a = string(row, 'authority'),
-      s = string(row, 'stance');
-    if (!u.text.includes(anchor)) throw new Error('Claim anchor outside support');
-    const topic = u.text.includes(candidateTopic) ? candidateTopic : '';
-    if (!topic) out.gaps.push(id + ': topic label ungrounded; scope unknown');
-    if (!authority(u, a, s)) {
-      out.gaps.push(id + ': unsupported authority/stance');
-      continue;
-    }
-    const condition =
-      row.condition === undefined
-        ? (u.text.match(/\b(?:only if |only when |for this release\b|provided that )[^.!?]*/i)?.[0] ?? null)
-        : string(row, 'condition');
-    if (condition && !u.text.includes(condition)) throw new Error('Condition outside support');
-    const claim: Claim = {
-      id: 'C' + stable('claim', u.ref, u.path, u.start, u.text, anchor, topic, condition, a, s),
-      kind: 'claim',
-      anchor,
-      topic,
-      ref: u.ref,
-      locator: location(u),
-      time: u.time,
-      statement: u.text,
-      condition,
-      authority: a,
-      stance: s,
-      unit: u,
-    };
+  function accept(group: string, cb: (row: Draft) => void) {
+    draft[group].forEach((row: Draft, i: number) => {
+      try {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('Expected proposal object');
+        cb(row);
+      } catch (error) { out.gaps.push(group + '[' + i + ']: ' + String(error)); }
+    });
+  }
+  accept('claims', row => {
+    const id = alias(row, 'c'), u = quoted(unit(row.e), row);
+    const anchor = string(row, 'anchor'), topic = typeof row.topic === 'string' ? row.topic.trim() : '';
+    const authority = string(row, 'authority'), stance = string(row, 'stance');
+    const additionalSupport = supports(row);
+    const condition = row.condition == null ? null : string(row, 'condition');
+    if (!compatible(u.speaker, authority, stance)) throw Error('Unsupported authority/stance');
+    const claim: Claim = {id:'C' + stable('claim', u.ref,u.path,u.start,u.text,anchor,topic,condition,authority,stance),
+      kind:'claim', ref:u.ref, locator:location(u), time:u.time, statement:u.text,
+      anchor,topic,condition,authority,stance,unit:u,additionalSupport};
+    local.add(id);
     known.set(id, claim);
     out.claims.push(claim);
-  }
-  for (const row of entries('entities')) {
-    const id = alias(row, 'n'),
-      name = string(row, 'name'),
-      u = unit(row);
-    if (!u.text.includes(name)) throw new Error('Entity name outside mention');
-    const entity: Endpoint = {
-      id: 'N' + stable('entity', name, location(u)),
-      kind: 'entity',
-      anchor: name,
-      topic: '',
-      ref: u.ref,
-      locator: location(u),
-      time: u.time,
-    };
-    known.set(id, entity);
-    out.mentions.push({ entity, unit: u });
-  }
-  const operations = entries('dependencies').filter((r) => 'dependent' in r || 'prerequisite' in r);
-  operationalDependencies(operations, p, out);
-  for (const group of ['relations', 'dependencies'])
-    for (const row of entries(group)) {
-      if (group === 'dependencies' && operations.includes(row)) continue;
-      const f = string(row, 'from'),
-        t = string(row, 'to'),
-        type = string(row, 'type'),
-        u = unit(row);
-      quoted(u, row);
-      const a = known.get(f),
-        b = known.get(t);
-      if ((!a && !local.has(f)) || (!b && !local.has(t))) throw new Error('Unknown relationship endpoint');
-      if (!a || !b) {
-        out.gaps.push(type + ': rejected endpoint');
-        continue;
-      }
-      const dependency = ['depends_on', 'blocks'].includes(type);
-      if (
-        a.kind !== b.kind ||
-        (group === 'dependencies' && (!dependency || a.kind !== 'claim')) ||
-        (group === 'relations' && dependency && a.kind === 'claim')
-      )
-        throw new Error('Invalid edge endpoint types or group');
-      // An ordinary sentence about a target cannot serve as its readiness state.
-      // Historic adapter contracts remain replayable under their own recipe.
-      if (p.build === recipe && group === 'dependencies' && type === 'depends_on') {
-        out.gaps.push(type + ': operational state endpoints required by ' + u.e);
-        continue;
-      }
-      if (!relation(type, a, b, u, known.values())) {
-        out.gaps.push(type + ': relationship or direction unsupported by ' + u.e);
-        continue;
-      }
-      const family =
-        a.kind === 'entity'
-          ? 'RELATES_TO'
-          : ['replaces', 'enriches', 'confirms', 'challenges'].includes(type)
-            ? 'EVOLVES'
-            : 'memory_link';
-      out.edges.push({
-        id: stable(family, type, a.id, b.id, u.ref, u.path, u.start, u.text),
-        family,
-        type,
-        from: a.id,
-        to: b.id,
-        unit: u,
-      });
-    }
+  });
+  accept('entities', row => {
+    const id = alias(row, 'n'), u = unit(row.e), name = string(row, 'name');
+    const start = row.start ?? u.text.indexOf(name);
+    if (typeof start !== 'number' || !Number.isSafeInteger(start) || start < 0 ||
+        u.text.slice(start, start + name.length) !== name) throw Error('Entity name outside mention');
+    const normalized = name.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+    const mention = {...u, start:u.start + start, text:name};
+    const entity: Endpoint = {id:'N' + hash(JSON.stringify([p.workspace, normalized])), kind:'entity',
+      ref:u.ref, locator:location(mention), time:u.time, anchor:name,topic:''};
+    local.add(id);
+    known.set(id,entity);
+    out.mentions.push({entity,unit:mention});
+  });
+  for (const group of ['relations','dependencies']) accept(group, row => {
+    const a = known.get(string(row,'from')), b = known.get(string(row,'to'));
+    const type = string(row,'type'), u = quoted(unit(row.e),row);
+    const additionalSupport = supports(row);
+    if (!a || !b || a.id === b.id || a.kind !== b.kind) throw Error('Invalid edge endpoints');
+    const valid = group === 'dependencies' ? a.kind === 'claim' && dependencies.has(type) :
+      a.kind === 'entity' ? dependencies.has(type) || type === 'supports' : links.has(type) || evolution.has(type);
+    if (!valid) throw Error('Invalid edge type or group');
+    if (evolution.has(type) && (!a.time || !b.time || a.time >= b.time)) throw Error('Invalid evolution chronology');
+    const family = a.kind === 'entity' ? 'RELATES_TO' : evolution.has(type) ? 'EVOLVES' : 'memory_link';
+    out.edges.push({id:stable(family,type,a.id,b.id,u.ref,u.path,u.start),family,type,from:a.id,to:b.id,unit:u,additionalSupport, mentions:a.kind === 'entity' ? [a,b] : undefined});
+  });
+  if (out.gaps.length && !out.claims.length && !out.mentions.length && !out.edges.length)
+    throw Error('No valid proposals: ' + out.gaps.join('; '));
   return out;
 }

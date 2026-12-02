@@ -12,6 +12,8 @@ export function* evidenceUnits(
   history: DatabaseSync,
   graph: DatabaseSync,
   documentScopes = false,
+  refs?: string[],
+  read?: () => void,
 ): Generator<Omit<Unit, 'e'>> {
   const workspace = String(graph.prepare('SELECT workspace FROM graph_state').get()!.workspace);
   const bound = has(history, 'archive_space');
@@ -27,9 +29,11 @@ export function* evidenceUnits(
     history.prepare(`SELECT w.source,w.session,w.segment,s.project_path
     FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
     JOIN sessions s ON s.source=w.source AND s.id=w.session WHERE f.stable_ref=?`);
-  for (const row of graph
-    .prepare('SELECT * FROM evidence ORDER BY event_time,source,session,segment,stable_ref')
-    .iterate()) {
+  const single = graph.prepare('SELECT * FROM evidence WHERE stable_ref=?');
+  const rows = refs ? refs.flatMap(ref => {const row = single.get(ref); return row ? [row] : [];}) :
+    graph.prepare('SELECT * FROM evidence ORDER BY event_time,source,session,segment,stable_ref').iterate();
+  for (const row of rows) {
+    read?.();
     const ref = String(row.stable_ref),
       source = String(row.source);
     const origin = row.ref_type === 'workflow' ? workflow && workflow.get(ref) : record.get(ref);
@@ -98,8 +102,7 @@ export function* evidenceUnits(
         documentScopes &&
         content.length === 1 &&
         Buffer.byteLength(field) <= 2048 &&
-        row.ref_type === 'record' &&
-        /[\r\n]|depends on|requires|依赖|需要/i.test(field)
+        row.ref_type === 'record'
           ? Array.from(matches).filter((m) => m[0].trim())
           : undefined;
       for (const m of note ?? matches) {
@@ -127,7 +130,6 @@ export function* evidenceUnits(
                 },
               }
             : {}),
-          ...(/[\r\n]/.test(field) ? { reported: true } : {}),
           source,
           session: String(row.session),
           speaker,

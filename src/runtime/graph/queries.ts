@@ -251,7 +251,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     const where =
       direction === 'in' ? 'r.to_id=?' : direction === 'out' ? 'r.from_id=?' : '(r.from_id=? OR r.to_id=?)';
     const time = w.args.length
-      ? ' AND NOT EXISTS(SELECT 1 FROM (SELECT stable_ref FROM support WHERE owner IN (r.id,r.from_id,r.to_id) UNION ALL SELECT stable_ref FROM mention WHERE entity IN (r.from_id,r.to_id)) x JOIN evidence e USING(stable_ref) WHERE e.event_time IS NULL OR NOT (' +
+      ? ' AND NOT EXISTS(SELECT 1 FROM (SELECT stable_ref FROM support WHERE owner IN (r.id,r.from_id,r.to_id)) x JOIN evidence e USING(stable_ref) WHERE e.event_time IS NULL OR NOT (' +
         w.sql +
         '))'
       : '';

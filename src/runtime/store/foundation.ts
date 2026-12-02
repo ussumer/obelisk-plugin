@@ -1,3 +1,4 @@
+import { installPrefix } from './prefix.js';
 import { posix, win32 } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -53,6 +54,7 @@ export function foundation(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS sessions(source TEXT NOT NULL,id TEXT NOT NULL,project_path TEXT,git_branch TEXT,
       started_at TEXT,ended_at TEXT, PRIMARY KEY(source,id));
     CREATE INDEX IF NOT EXISTS sessions_by_space ON sessions(project_path,started_at);`);
+  installPrefix(db);
   const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?) ON CONFLICT(source,id) DO UPDATE SET
     project_path=coalesce(sessions.project_path,excluded.project_path),git_branch=coalesce(excluded.git_branch,sessions.git_branch),
     started_at=coalesce(min(sessions.started_at,excluded.started_at),sessions.started_at,excluded.started_at),

@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validate } from '../skills/history-research/scripts/graph/validate.js';
+
+const units=['上次说的是 A，今晚从西门发车。','刚问过了，今晚从北门走。','调度台要等检票口。'];
+const evidence=units.map((text,i)=>({text,e:'e'+i,ref:'ref'+i,path:['text'],start:2,session:'s'+i,
+  speaker:i===2?'assistant':'user',time:'2026-12-0'+(i+1),source:'claude'}));
+const claim=(i,quote)=>({id:'c'+i,e:'e'+i,quote,anchor:'巴士',topic:'出发站台',authority:'user_decision',stance:'adopted'});
+const packet={build:'r1',workspace:'a',evidence,known:[]};
+const draft={claims:[claim(0,'今晚从西门发车'),claim(1,'今晚从北门走'),claim(2,units[2])],
+  entities:[],relations:[{from:'c0',to:'c1',e:'e1',quote:units[1],support:['e0'],type:'replaces'}],dependencies:[]};
+test('model-owned labels, source slices, role checks and partial acceptance',()=>{
+  const v=validate(JSON.stringify(draft),packet);
+  assert.equal(v.claims.length,2);
+  assert.equal(v.gaps.length,1);
+  assert.match(v.gaps[0],/authority/);
+  assert.equal(v.claims[0].unit.start-2,units[0].indexOf('今晚'));
+  assert.equal(v.edges.length,1);
+  assert.equal(v.edges[0].additionalSupport[0].ref,'ref0');
+  const reverse={...draft.relations[0],from:'c1',to:'c0'};
+  assert.equal(validate(JSON.stringify({...draft,relations:[reverse]}),packet).edges.length,0);
+  assert.throws(()=>validate(JSON.stringify({...draft,claims:[draft.claims[2]],relations:[]}),packet),/No valid proposals/);
+});
+test('entity identity crosses recipes and sessions, while mentions keep the original positions',()=>{
+  const run=(workspace,build,i,label)=>{
+    const p={...packet,workspace,build,evidence:[{...evidence[i],text:label+' / '+label}]};
+    return validate(JSON.stringify({claims:[],relations:[],dependencies:[],
+      entities:[{id:'n1',e:'e'+i,name:label,start:label.length+3}]}),p).mentions[0];
+  };
+  const a=run('a','r1',0,'NORTH GATE'), b=run('a','r2',1,'North Gate');
+  assert.equal(a.entity.id,b.entity.id);
+  assert.notEqual(a.entity.id,run('b','r1',0,'North Gate').entity.id);
+  assert.notEqual(a.unit.ref,b.unit.ref);
+  assert.equal(a.unit.start,15);
+});

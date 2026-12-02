@@ -12,3 +12,11 @@
 ### 第一批 · 宿主配置
 
 graph extract 通过宿主的 BASE_URL、MODEL、KEY 或 KEY_FILE 显式选定服务。配方包含标准化基址、请求模型和实际提示；同一模型名换服务或同一服务换模型会得到不同缓存键，响应中报告的部署名按原样审计。标准 Chat Completions 请求没有专有 thinking 参数，两段提示均使用实际换行。测试使用本地 loopback HTTP 服务，验证真实 HTTP 路径、凭证、请求体和配方区别。两版 Node（24.14.0、26.13.1）执行 node --test test/graph-provider.test.mjs 各通过 1/1。安装脚本的隔离及管理入口另由 graph-extractor.test.mjs 覆盖。本批仅交付服务配置；真实语义抽取、结晶、事务及前缀性能另行验收。
+
+### 第二批 · 提案与原文、实体、写入路径
+
+删除 prerequisites.ts 和宿主语义正则，单次通用请求处理普通及操作关系。语义标签可释义，主引文是可逐字定位的子串，歧义位置须指定 UTF-16 偏移。每条提案独立校验，全部有误则整包失败。保存额外原文、原生说话者与时间，保留旧版冻结 v5 的只读入口；活动图用新配方重抽。实体主键取 workspace 和 NFKC/小写/空白规范化名称的摘要。每条边保存当时两个实体端点的实际 mention，限定时间窗时无关时间的另一次出现不影响这条边。
+
+2026-12-02 使用隔离的三条 Claude 原生记录，经默认 Skill 建库、graph build、graph extract 发到显式选择的 dsflash。首次 4096 输出预算全部被推理消耗，finish=length；第二次 16384 预算有正常 JSON，但模型把 speaker 写入 authority，6 个主张全部遭拒，7 个实体发布；第三次在提示列出完整合法枚举，读 3 条、调用 1 次，发布 6 个主张、6 条边、4 个 mention。三次用量分别为 5356、9010、6521 tokens。原始提案、失败、用量、证据与提交到图的内容见 eval/graph-rewrite/dsflash.json。最后一次区分了改在北门、撤回南门、引用同事的话、助手建议，并提取旧决定到新决定的 replaces；“建议北门”被模型标为 confirms，属于偏强的解释。角色相容和精确引用本身不能证明模型判断正确。少数实体位置错误留缺口。无 benchmark 重抽。
+
+双版 node --test test/graph-semantic-boundary.test.mjs 各通过 2/2。跨日期实体桥接黑盒 WINDOW 为 [1,1,true]。安装管理入口等候 HTTP 时，独立连接 BEGIN IMMEDIATE、CREATE、INSERT、COMMIT 均成功，随后抽取发布成功，同 H 重跑 calls=0。纯追加走增量证据读取；非 record 变化、配方切换及已撤回证据走全量重建。首次升级建立逐水位前缀，旧冻结仍保留旧摘要格式。其余增量指标、竞争回归、全量测试及结晶随后登记。

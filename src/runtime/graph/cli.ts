@@ -186,7 +186,7 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       if (!matches && command !== 'build')
         throw new Error('Graph binding, build or watermark mismatch: run graph build');
       const start = command === 'build' ? 0 : Number(state!.processed_seq);
-      const prefix = historyPrefix(history, start);
+      const prefix = historyPrefix(history, start, command === 'build' ? undefined : state!.processed_prefix);
       if (command !== 'build' && prefix.digest !== state!.processed_prefix)
         throw new Error('History prefix mismatch at seq ' + start + ': run graph build');
       const saved = () =>
@@ -276,7 +276,17 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       if (command === 'extract') {
         if (start !== raw.head || JSON.stringify(coverage) !== JSON.stringify(saved()))
           throw new Error('Refresh graph evidence before extraction');
-        const result = await extract(history, graph, adapter, maxCalls, checkFile);
+        const graphIdentity = statSync(graphFile, {bigint:true});
+        const recheck = () => {
+          checkFile();
+          const file = statSync(graphFile, {bigint:true});
+          if (file.ino !== graphIdentity.ino || file.dev !== graphIdentity.dev) throw Error('Graph replaced during extraction');
+          const fresh = binding(history, historyFile, selected, flags.get('--manifest'), pair);
+          if (fresh.workspace !== raw.workspace || fresh.generation !== raw.generation ||
+              fresh.head !== start || historyPrefix(history, start, state!.processed_prefix).digest !== prefix.digest)
+            throw Error('History snapshot changed during extraction');
+        };
+        const result = await extract(history, graph, adapter, maxCalls, recheck);
         const crystals = has(graph, 'crystal_basis')
           ? reconcileCrystals(history, graph, raw.head)
           : undefined;
@@ -290,7 +300,7 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
           const diverged =
             command === 'build' &&
             (!matches ||
-              historyPrefix(history, Number(state!.processed_seq)).digest !== state!.processed_prefix);
+              historyPrefix(history, Number(state!.processed_seq), state!.processed_prefix).digest !== state!.processed_prefix);
           if (diverged) {
             clearExtraction(graph, true);
             for (const table of [

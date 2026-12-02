@@ -1,13 +1,9 @@
-import { operationalAssertion } from './prerequisites.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { has } from './binding.js';
 import { evidenceUnits } from './packet.js';
 import {
-  combinedRecipe,
-  legacyRecipe,
   hash,
   inputBytes,
-  recipe as fathomRecipe,
   type Answer,
   type Endpoint,
   type Extractor,
@@ -16,10 +12,11 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 5;
+export const validatorVersion = 6;
 
 const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',
+  'CREATE TABLE IF NOT EXISTS extraction_endpoint(id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, mention TEXT)',
   'CREATE TABLE IF NOT EXISTS extraction_cache(key TEXT PRIMARY KEY,answer TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS extraction_attempt(id INTEGER PRIMARY KEY,key TEXT,input TEXT,model TEXT,raw_output TEXT,usage TEXT,elapsed_ms INTEGER,error TEXT)',
   'CREATE TABLE IF NOT EXISTS claim_version(id TEXT PRIMARY KEY,topic TEXT,subject TEXT,statement TEXT,condition TEXT,authority TEXT,stance TEXT,event_time TEXT)',
@@ -39,15 +36,25 @@ export function clearExtraction(db: DatabaseSync, forget: boolean) {
   db.exec(
     'DELETE FROM extraction_state; DELETE FROM claim_version; DELETE FROM entity; DELETE FROM mention; DELETE FROM graph_relation; DELETE FROM support',
   );
+  if (has(db,'extraction_endpoint')) db.exec('DELETE FROM extraction_endpoint');
   if (forget) db.exec('DELETE FROM extraction_cache; DELETE FROM extraction_attempt');
 }
 
-function publish(db: DatabaseSync, parts: Projection[]) {
-  const claim = db.prepare('INSERT OR IGNORE INTO claim_version VALUES(?,?,?,?,?,?,?,?)'),
-    support = db.prepare('INSERT OR IGNORE INTO support VALUES(?,?,?,?,?)'),
-    entity = db.prepare('INSERT OR IGNORE INTO entity VALUES(?,?)'),
-    mention = db.prepare('INSERT OR IGNORE INTO mention VALUES(?,?,?,?,?)'),
-    edge = db.prepare('INSERT OR IGNORE INTO graph_relation VALUES(?,?,?,?,?,?)');
+function publish(db: DatabaseSync, parts: Projection[], append: boolean, mentions: Map<string, Unit>) {
+  const keys: Record<string,string[]> = {
+    claim_version:['id'], entity:['id'], mention:['entity','stable_ref','path','start'],
+    graph_relation:['id'], support:['owner','stable_ref','path','start'],
+  };
+  for (const table of Object.keys(keys))
+    {
+      db.exec('CREATE TEMP TABLE next_' + table + ' AS SELECT * FROM ' + table + ' LIMIT 0');
+      db.exec('CREATE UNIQUE INDEX temp.idx_' + table + ' ON next_' + table + '(' + keys[table].join(',') + ')');
+    }
+  const claim = db.prepare('INSERT OR IGNORE INTO next_claim_version VALUES(?,?,?,?,?,?,?,?)'),
+    support = db.prepare('INSERT OR IGNORE INTO next_support VALUES(?,?,?,?,?)'),
+    entity = db.prepare('INSERT OR IGNORE INTO next_entity VALUES(?,?)'),
+    mention = db.prepare('INSERT OR IGNORE INTO next_mention VALUES(?,?,?,?,?)'),
+    edge = db.prepare('INSERT OR IGNORE INTO next_graph_relation VALUES(?,?,?,?,?,?)');
   const cite = (id: string, u: Unit) => support.run(id, u.ref, JSON.stringify(u.path), u.start, u.text);
   for (const part of parts) {
     for (const c of part.claims) {
@@ -65,15 +72,28 @@ function publish(db: DatabaseSync, parts: Projection[]) {
       for (const u of c.additionalSupport ?? []) cite(c.id, u);
     }
     for (const { entity: n, unit: u } of part.mentions) {
+      mentions.set(n.id + n.locator, u);
       entity.run(n.id, n.anchor);
-      mention.run(n.id, u.ref, JSON.stringify(u.path), u.start + u.text.indexOf(n.anchor), n.anchor);
+      mention.run(n.id, u.ref, JSON.stringify(u.path), u.start, n.anchor);
     }
     for (const e of part.edges) {
       edge.run(e.id, e.family, e.type, e.from, e.to, e.unit.text);
       cite(e.id, e.unit);
       for (const u of e.additionalSupport ?? []) cite(e.id, u);
+      for (const n of e.mentions ?? []) cite(e.id, mentions.get(n.id + n.locator)!);
     }
   }
+  const touched: Record<string, number> = {};
+  for (const [table, columns] of Object.entries(keys)) {
+    const next = 'next_' + table;
+    const match = columns.map(k => 'n.' + k + '=' + table + '.' + k).join(' AND ');
+    const removed = append ? {changes:0} : db.prepare('DELETE FROM ' + table + ' WHERE NOT EXISTS(SELECT 1 FROM ' + next + ' n WHERE ' + match + ')').run();
+    const inserted = append ? db.prepare('INSERT OR IGNORE INTO ' + table + ' SELECT * FROM ' + next).run() :
+      db.prepare('INSERT OR REPLACE INTO ' + table + ' SELECT * FROM ' + next + ' EXCEPT SELECT * FROM ' + table).run();
+    touched[table] = Number(removed.changes) + Number(inserted.changes);
+    db.exec('DROP TABLE ' + next);
+  }
+  return touched;
 }
 
 export async function extract(
@@ -114,10 +134,7 @@ export async function extract(
   );
   let calls = 0,
     hits = 0;
-  const combined = adapter.recipe === combinedRecipe;
-  let build = adapter.recipe;
-  let hasOperationalEvidence = false;
-  const candidate = (u: Omit<Unit, 'e'>) => !!u.document && /depends on|requires|依赖|需要/i.test(u.text);
+  const build = adapter.recipe;
   function packet(): Packet {
     const p: Packet = {
       workspace: hash(String(initial.workspace)),
@@ -130,18 +147,37 @@ export async function extract(
     return p;
   }
   let p = packet();
-  function checkpoint() {
+  const publication = () => graph.prepare('SELECT * FROM extraction_state WHERE singleton=1').get();
+  const previous = JSON.stringify(existing);
+  graph.exec('COMMIT; BEGIN');
+  if (JSON.stringify(state()) !== identity || JSON.stringify(publication()) !== previous)
+    throw Error('Graph changed before extraction');
+  const delta = existing?.validator === validatorVersion && existing.recipe === build &&
+    Number(existing.H) < Number(initial.processed_seq) ?
+    history.prepare('SELECT kind,stable_ref FROM ingest_changes WHERE seq>? AND seq<=? ORDER BY seq').all(existing.H,initial.processed_seq) : undefined;
+  const refs = delta?.every(x => x.kind === 'record' && typeof x.stable_ref === 'string') ?
+    delta.map(x => String(x.stable_ref)) : undefined;
+  const mentions = new Map<string,Unit>();
+  if (refs) {
+    gaps.push(...JSON.parse(String(existing!.gaps)));
+    for (const row of graph.prepare('SELECT endpoint,mention FROM extraction_endpoint ORDER BY rowid').iterate()) {
+      const endpoint: Endpoint = JSON.parse(String(row.endpoint));
+      known.set(endpoint.id,endpoint);
+      if (row.mention) mentions.set(endpoint.id+endpoint.locator, JSON.parse(String(row.mention)));
+    }
+  }
+  let rowsRead = 0;
+  const evidence = [...evidenceUnits(history, graph, true, refs, () => rowsRead++)];
+  graph.exec('COMMIT');
+  history.exec('COMMIT');
+  function beginWrite() {
+    graph.exec('BEGIN IMMEDIATE');
     checkFile();
-    graph.exec('COMMIT; BEGIN IMMEDIATE');
-    if (JSON.stringify(state()) !== identity) throw new Error('Evidence snapshot changed during extraction');
+    if (JSON.stringify(state()) !== identity || JSON.stringify(publication()) !== previous)
+      throw Error('Evidence snapshot or publication changed during extraction');
   }
   async function flush() {
     if (!p.evidence.length) return;
-    const supplement = combined && build === fathomRecipe;
-    if (supplement && !p.evidence.some(candidate)) {
-      p = packet();
-      return;
-    }
     const body = p.evidence.map((u) => u.text).join('\n');
     const relevance = (e: Endpoint) =>
       Number(body.includes(e.anchor)) * 2 + Number(!!e.topic && body.includes(e.topic));
@@ -174,6 +210,7 @@ export async function extract(
           );
         part = validate(answer.raw, p);
       } catch (error) {
+        beginWrite();
         audit.run(
           key,
           JSON.stringify(p),
@@ -183,9 +220,10 @@ export async function extract(
           Date.now() - start,
           String(error),
         );
-        checkpoint();
+        graph.exec('COMMIT');
         throw error;
       }
+      beginWrite();
       audit.run(
         key,
         JSON.stringify(p),
@@ -195,37 +233,11 @@ export async function extract(
         Date.now() - start,
         null,
       );
-      graph.prepare('INSERT INTO extraction_cache VALUES(?,?)').run(key, JSON.stringify(answer));
-      checkpoint();
+      const won = graph.prepare('INSERT OR IGNORE INTO extraction_cache VALUES(?,?)').run(key, JSON.stringify(answer));
+      graph.exec('COMMIT');
+      if (!won.changes) part = validate(JSON.parse(String(cache.get(key)!.answer)).raw, p);
     }
-    if (combined && !supplement) {
-      const endpoints = new Map([...known, ...part.claims.map((c) => [c.id, c] as const)]);
-      const edges = part.edges.filter((edge) => {
-        if (edge.type !== 'depends_on' || edge.family !== 'memory_link') return true;
-        const assertion = operationalAssertion(edge.unit.text);
-        if (!assertion) return true;
-        const target = endpoints.get(edge.to);
-        const required = assertion.object.replace(/^(?:the|a|an) /i, '');
-        // An adopted choice with its stated scope can itself establish a
-        // prerequisite (for example a selected storage format in another session).
-        // Merely finding a sentence mentioning the name establishes no such state.
-        if (target?.statement?.replace(/[.!。！]$/, '') === required) return true;
-        if (target?.stance === 'adopted' && target.topic && required === target.anchor + ' ' + target.topic)
-          return true;
-        part.gaps.push('depends_on: prerequisite proposition unsupported by ' + edge.unit.e);
-        return false;
-      });
-      parts.push({ ...part, edges });
-    } else if (supplement) {
-      const claims = part.claims.filter((c) => c.stance === 'prerequisite_state');
-      const ids = new Set(claims.map((c) => c.id));
-      parts.push({
-        ...part,
-        claims,
-        mentions: [],
-        edges: part.edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
-      });
-    } else parts.push(part);
+    parts.push(part);
     gaps.push(...part.gaps.map((message) => key + ': ' + message));
     for (const c of [...part.claims, ...part.mentions.map((m) => m.entity)]) {
       const { id, kind, anchor, topic, time, ref, locator, statement, condition, authority, stance } = c;
@@ -233,19 +245,9 @@ export async function extract(
     }
     p = packet();
   }
-  for (const stage of combined ? [legacyRecipe, fathomRecipe] : [adapter.recipe]) {
-    if (combined && stage === fathomRecipe && !hasOperationalEvidence) break;
-    build = stage;
-    known.clear();
-    p = packet();
+  {
     let month: string | undefined;
-    for (const evidence of evidenceUnits(history, graph, combined || build !== legacyRecipe)) {
-      let unit = evidence;
-      if (combined && build === legacyRecipe && evidence.document) {
-        hasOperationalEvidence ||= candidate(evidence);
-        const { document, ...ordinary } = evidence;
-        unit = ordinary;
-      }
+    for (const unit of evidence) {
       const next = unit.time?.slice(0, 7) ?? 'undated';
       if (next !== month) {
         await flush();
@@ -265,11 +267,16 @@ export async function extract(
     }
     await flush();
   }
-  checkFile();
-  clearExtraction(graph, false);
-  publish(graph, parts);
+  beginWrite();
+  const touched = publish(graph, parts, !!refs, mentions);
+  if (!refs) graph.exec('DELETE FROM extraction_endpoint');
+  const saveEndpoint = graph.prepare('INSERT OR REPLACE INTO extraction_endpoint VALUES(?,?,?)');
+  for (const part of parts) for (const node of [...part.claims,...part.mentions.map(m=>m.entity)]) {
+    const endpoint = known.get(node.id)!;
+    saveEndpoint.run(node.id,JSON.stringify(endpoint), endpoint.kind === 'entity' ? JSON.stringify(mentions.get(node.id+endpoint.locator)) : null);
+  }
   graph
-    .prepare('INSERT INTO extraction_state(singleton,recipe,H,prefix,gaps,validator) VALUES(1,?,?,?,?,?)')
+    .prepare('INSERT OR REPLACE INTO extraction_state(singleton,recipe,H,prefix,gaps,validator) VALUES(1,?,?,?,?,?)')
     .run(
       adapter.recipe,
       initial.processed_seq,
@@ -281,6 +288,9 @@ export async function extract(
     recipe: adapter.recipe,
     H: initial.processed_seq,
     packets: parts.length,
+    touched,
+    evidence_reads: rowsRead,
+    append: !!refs,
     calls,
     cache_hits: hits,
     gaps,
