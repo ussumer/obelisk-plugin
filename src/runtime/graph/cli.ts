@@ -4,6 +4,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { openHistory } from '../store/database.js';
 import { workspaceDatabase } from '../store/project.js';
 import { binding, has, historyPrefix } from './binding.js';
+import { clearExtraction, extract } from './extraction.js';
+import { fathompeak, type Extractor } from './extractor.js';
 import { consume } from './evidence.js';
 
 const buildId = 'stage1-logical-evidence-v1';
@@ -23,11 +25,20 @@ function instant(value?: string) {
   return new Date(value).toISOString();
 }
 
-export function graphMain(command: string, args: string[]) {
-  if (!['build', 'refresh', 'status'].includes(command))
-    throw new Error('Expected graph build|refresh|status');
+export async function graphMain(command: string, args: string[], adapter: Extractor = fathompeak) {
+  if (!['build', 'refresh', 'status', 'extract'].includes(command))
+    throw new Error('Expected graph build|refresh|status|extract');
   const flags = new Map<string, string>();
-  const valid = ['--history', '--graph', '--workspace', '--manifest', '--after', '--before', '--bucket'];
+  const valid = [
+    '--history',
+    '--graph',
+    '--workspace',
+    '--manifest',
+    '--after',
+    '--before',
+    '--bucket',
+    '--max-calls',
+  ];
   for (let i = 0; i < args.length; i += 2) {
     if (!valid.includes(args[i]) || !args[i + 1] || flags.has(args[i]))
       throw new Error('Invalid graph option: ' + args[i]);
@@ -59,6 +70,9 @@ export function graphMain(command: string, args: string[]) {
   ]);
   const format = formats.get(bucket);
   if (!format) throw new Error('Expected day|week|month');
+  const maxCalls = Number(flags.get('--max-calls'));
+  if (command === 'extract' && (!flags.has('--max-calls') || !Number.isSafeInteger(maxCalls) || maxCalls < 0))
+    throw new Error('graph extract requires --max-calls N');
   const writing = command !== 'status';
   if (!target && command === 'refresh') throw new Error('Missing graph: run graph build');
   const graph =
@@ -111,9 +125,41 @@ export function graphMain(command: string, args: string[]) {
       const saved = () =>
         graph.prepare('SELECT source,root,status,diagnostic FROM scan_coverage ORDER BY source').all();
       const coverage = raw.coverage.sort((a, b) => a.source.localeCompare(b.source));
+      const checkFile = () => {
+        const now = statSync(historyFile, { bigint: true });
+        if (now.ino !== original.ino || now.dev !== original.dev)
+          throw new Error('History replaced during graph operation');
+      };
+      if (command === 'extract') {
+        if (start !== raw.head || JSON.stringify(coverage) !== JSON.stringify(saved()))
+          throw new Error('Refresh graph evidence before extraction');
+        const result = await extract(history, graph, adapter, maxCalls, checkFile);
+        checkFile();
+        graph.exec('COMMIT');
+        console.log(JSON.stringify(result));
+        return;
+      }
       if (writing) {
+        if (has(graph, 'extraction_state')) {
+          const diverged =
+            command === 'build' &&
+            (!matches ||
+              historyPrefix(history, Number(state!.processed_seq)).digest !== state!.processed_prefix);
+          if (diverged) clearExtraction(graph, true);
+        }
         if (command === 'build') graph.exec('DELETE FROM evidence; DELETE FROM scan_coverage');
         consume(history, graph, raw.workspace, start, raw.head, raw.bound);
+        if (
+          has(graph, 'extraction_state') &&
+          graph
+            .prepare(
+              `SELECT 1 FROM
+          (SELECT stable_ref FROM support UNION ALL SELECT stable_ref FROM mention) s
+          WHERE NOT EXISTS(SELECT 1 FROM evidence e WHERE e.stable_ref=s.stable_ref) LIMIT 1`,
+            )
+            .get()
+        )
+          clearExtraction(graph, false);
         const put = graph.prepare(
           'INSERT OR REPLACE INTO scan_coverage(source,root,status,diagnostic) VALUES(?,?,?,?)',
         );
@@ -161,6 +207,9 @@ export function graphMain(command: string, args: string[]) {
         processed_seq: processed,
         head: raw.head,
         coverage_lagging: coverageLagging,
+        extraction: has(graph, 'extraction_state')
+          ? (graph.prepare('SELECT recipe,H FROM extraction_state').get() ?? null)
+          : null,
         phase: writing ? raw.phase : state?.phase,
         coverage: stored.map((row) => ({
           ...row,
@@ -172,9 +221,7 @@ export function graphMain(command: string, args: string[]) {
         buckets,
         unknown_time: counts.reduce((sum, c) => sum + Number(c.unknown_time), 0),
       };
-      const now = statSync(historyFile, { bigint: true });
-      if (now.ino !== original.ino || now.dev !== original.dev)
-        throw new Error('History replaced during graph operation');
+      checkFile();
       graph.exec('COMMIT');
       console.log(JSON.stringify(report));
     } finally {

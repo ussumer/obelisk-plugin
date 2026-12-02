@@ -29,7 +29,7 @@ if (args[0] === '--source' && ['search', 'call', 'import', 'track'].includes(com
   if (!sources.includes(source)) throw new Error('Expected --source ' + sources.join('|'));
 }
 if (command === 'graph') {
-  graphMain(database, args);
+  await graphMain(database, args);
 } else if (!database || arity.get(command) !== args.length) {
   console.error(
     'Usage: node trace.mjs {track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',

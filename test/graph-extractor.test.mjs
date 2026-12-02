@@ -1,0 +1,511 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { graphMain } from '../skills/history-research/scripts/graph/cli.js';
+import { validate } from '../skills/history-research/scripts/graph/validate.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url)),
+  cli = join(root, 'trace.mjs');
+const runner = join(root, 'skills/history-research/scripts/query.mjs');
+const corpus = JSON.parse(readFileSync(join(root, 'eval/graph-m0/history.json')));
+const line = (x) => JSON.stringify(x) + '\r\n';
+const empty = () => ({ claims: [], entities: [], relations: [], dependencies: [] });
+function query(file, sql, ...args) {
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    return db.prepare(sql).all(...args);
+  } finally {
+    db.close();
+  }
+}
+function fixture(t) {
+  const temp = mkdtempSync(join(tmpdir(), 'extract-'));
+  t.after(() => rmSync(temp, { force: true, recursive: true }));
+  const env = { ...process.env, OBELISK_DATA_HOME: join(temp, 'data') };
+  for (const src of ['CODEX', 'PENGUIN', 'DSH', 'CLAUDE']) {
+    env['OBELISK_' + src + '_ROOT'] = join(temp, src);
+    mkdirSync(join(temp, src));
+  }
+  for (const space of ['A', 'B']) mkdirSync(join(temp, space));
+  function append(phase) {
+    for (const [month, space, source, session, date, role, kind, call, text] of corpus.filter(
+      (r) => r[0] === phase,
+    )) {
+      const folder = join(temp, source.toUpperCase(), space);
+      mkdirSync(folder, { recursive: true });
+      const log = join(folder, session + '.jsonl'),
+        work = join(temp, space);
+      const penguin = source === 'penguin';
+      if (!existsSync(log))
+        writeFileSync(
+          log,
+          line({
+            type: 'session_meta',
+            payload: penguin ? { session_id: session, workspace: work } : { id: session, cwd: work },
+          }),
+        );
+      let payload;
+      if (!penguin) payload = { type: role === 'user' ? 'user_message' : 'agent_message', message: text };
+      else if (kind === 'call')
+        payload = { type: 'tool_call', tool_call_id: call, name: 'migrate', arguments: text };
+      else if (kind === 'result')
+        payload = { type: 'tool_call_output', tool_call_id: call, status: 'failed', output: text };
+      else payload = { type: 'message', role, text };
+      appendFileSync(
+        log,
+        line({ type: penguin ? 'model_msg' : 'event_msg', timestamp: date + 'T12:00:00Z', payload }),
+      );
+    }
+  }
+  function sync(space, action = 'refresh') {
+    const cwd = join(temp, space),
+      script = join(cwd, 'q.mjs');
+    writeFileSync(script, 'export default ({sql})=>sql("SELECT max(seq) FROM ingest_changes")');
+    execFileSync(process.execPath, [runner, script], { cwd, env, stdio: 'pipe' });
+    execFileSync(process.execPath, [cli, 'graph', action], { cwd, env, stdio: 'pipe' });
+    const dir = join(env.OBELISK_DATA_HOME, 'projects', createHash('sha256').update(cwd).digest('hex'));
+    return { history: join(dir, 'history.sqlite'), graph: join(dir, 'graph.sqlite') };
+  }
+  return { temp, env, append, sync };
+}
+
+// This adapter only sees the packet. Neither the query gold nor future turns are provided.
+function mock(p) {
+  const d = empty(),
+    byName = new Map(p.known.filter(r => r.kind === 'claim').map((r) => [r.anchor, r.id]));
+  function claim(u, anchor, topic, authority = 'attributed_report', stance = 'reported') {
+    const id = 'c' + (d.claims.length + 1);
+    d.claims.push({ id, e: u.e, quote: u.text, anchor, topic, authority, stance });
+    byName.set(anchor, id);
+    return id;
+  }
+  const get = (prefix) => p.evidence.find((u) => u.text.startsWith(prefix));
+  const keep = get('Keep SQLite as'),
+    suggest = get('I suggest'),
+    failure = get('Migration failed'),
+    replay = get('Local replay');
+  if (keep) claim(keep, 'SQLite', 'archive format', 'user_decision', 'adopted');
+  if (suggest) claim(suggest, 'JSON journal', 'journal', 'assistant_suggestion', 'proposed');
+  if (failure) claim(failure, 'Migration', 'checksum', 'tool_fact', 'observed');
+  if (replay) {
+    const c = claim(replay, 'Local replay', 'archive format');
+    const add = (group, from, to, type, u) => d[group].push({ from, to, type, e: u.e, quote: u.text });
+    add('dependencies', c, byName.get('SQLite'), 'depends_on', replay);
+    d.entities.push(
+      { id: 'n1', e: replay.e, name: 'Local replay' },
+      { id: 'n2', e: replay.e, name: 'SQLite' },
+    );
+    add('relations', 'n1', 'n2', 'depends_on', replay);
+    add('dependencies', byName.get('SQLite'), c, 'depends_on', replay); // Wrong direction.
+    add('dependencies', c, byName.get('Migration'), 'blocks', failure); // Different failure.
+  }
+  const changed = get('Replace SQLite with a segmented');
+  if (changed) {
+    const c = claim(changed, 'segmented journal', 'archive format', 'user_decision', 'adopted');
+    d.relations.push({
+      from: byName.get('SQLite'),
+      to: c,
+      type: 'replaces',
+      e: changed.e,
+      quote: changed.text,
+    });
+  }
+  const verified = get('Independent archive verification');
+  if (verified) claim(verified, 'segmented journal', 'verification');
+  const other = get('Keep SQLite only');
+  if (other) claim(other, 'SQLite', 'external canary', 'user_decision', 'adopted');
+  return d;
+}
+const args = (a, limit = 6) => ['--history', a.history, '--graph', a.graph, '--max-calls', String(limit)];
+function data(file) {
+  return Object.fromEntries(
+    ['claim_version', 'support', 'entity', 'mention', 'graph_relation'].map((t) => [
+      t,
+      query(file, 'SELECT * FROM ' + t + ' ORDER BY 1,2'),
+    ]),
+  );
+}
+function verifySpans(a) {
+  for (const s of [
+    ...query(a.graph, 'SELECT * FROM support'),
+    ...query(a.graph, 'SELECT *,literal AS excerpt FROM mention'),
+  ]) {
+    const doc = JSON.parse(execFileSync(process.execPath, [cli, 'resolve', a.history, s.stable_ref]));
+    const field = JSON.parse(s.path).reduce((v, k) => v[k], doc);
+    assert.equal(field.slice(s.start, s.start + s.excerpt.length), s.excerpt);
+  }
+}
+
+test('M0 proposals publish grounded dependencies and evolution; cached retry equals cold projection', async (t) => {
+  const f = fixture(t),
+    seen = [];
+  let fault = '';
+  const adapter = {
+    recipe: 'fixture-v1',
+    async run(p) {
+      seen.push(p);
+      if (fault === 'timeout') throw Error('timeout');
+      const d = mock(p);
+      if (fault === 'quote') d.claims[0].quote = 'unseen future';
+      return { model: 'fixture', usage: {}, raw: JSON.stringify(d) };
+    },
+  };
+  f.append('10');
+  const a = f.sync('A', 'build'),
+    b = f.sync('B', 'build');
+  await graphMain('extract', args(a), adapter);
+  const october = data(a.graph);
+  assert.equal(
+    october.claim_version.find((c) => c.authority === 'user_decision').condition,
+    'for this release',
+  );
+  assert.deepEqual(october.graph_relation.map((x) => x.family).sort(), ['RELATES_TO', 'memory_link']);
+  assert.deepEqual(october.claim_version.map((c) => c.authority).sort(), [
+    'assistant_suggestion',
+    'attributed_report',
+    'tool_fact',
+    'user_decision',
+  ]);
+  assert.ok(!JSON.stringify(october).includes('Replace SQLite'));
+  await graphMain('extract', args(b), adapter);
+  assert.ok(
+    query(b.graph, 'SELECT statement FROM claim_version').every((c) => c.statement.includes('canary')),
+  );
+  assert.equal(seen.length, 2);
+  await graphMain('extract', args(a, 0), adapter);
+  assert.equal(seen.length, 2);
+  f.append('11');
+  f.sync('A');
+  assert.equal(query(a.graph, 'SELECT H FROM extraction_state')[0].H, 11);
+  assert.deepEqual(data(a.graph), october);
+  fault = 'quote';
+  await assert.rejects(graphMain('extract', args(a), adapter), /quote/);
+  assert.equal(seen.length, 3); // October came from cache; only November failed.
+  assert.equal(query(a.graph, 'SELECT H FROM extraction_state')[0].H, 11);
+  assert.equal(query(a.graph, 'SELECT error FROM extraction_attempt WHERE error IS NOT NULL').length, 1);
+  fault = '';
+  await graphMain('extract', args(a, 1), adapter);
+  const versions = query(
+    a.graph,
+    'SELECT o.statement AS old,n.statement AS new FROM evolution e JOIN claim_version o ON o.id=e.from_id JOIN claim_version n ON n.id=e.to_id',
+  );
+  assert.deepEqual(
+    versions.map((x) => [x.old, x.new]),
+    [
+      [
+        'Keep SQLite as the archive format for this release.',
+        'Replace SQLite with a segmented journal as the archive format.',
+      ],
+    ],
+  );
+  f.append('12');
+  f.sync('A');
+  fault = 'timeout';
+  await assert.rejects(graphMain('extract', args(a, 1), adapter), /timeout/);
+  fault = '';
+  await graphMain('extract', args(a, 1), adapter);
+  const published = data(a.graph),
+    edges = published.graph_relation;
+  assert.equal(edges.length, 3);
+  assert.ok(!published.claim_version.some((c) => /replay failed/i.test(c.statement)));
+  verifySpans(a);
+  const clean = { ...a, graph: join(f.temp, 'cold.sqlite') };
+  execFileSync(process.execPath, [cli, 'graph', 'build', '--history', a.history, '--graph', clean.graph]);
+  await graphMain('extract', args(clean), adapter);
+  assert.deepEqual(data(clean.graph), published);
+  // Failure on packet two of a fresh run persists the first validated response, not a partial publication.
+  const fresh = { ...a, graph: join(f.temp, 'partial.sqlite') };
+  execFileSync(process.execPath, [cli, 'graph', 'build', '--history', a.history, '--graph', fresh.graph]);
+  await assert.rejects(graphMain('extract', args(fresh, 1), adapter), /budget/);
+  assert.equal(query(fresh.graph, 'SELECT * FROM extraction_cache').length, 1);
+  assert.equal(query(fresh.graph, 'SELECT * FROM claim_version').length, 0);
+  await graphMain('extract', args(fresh, 2), adapter);
+  assert.deepEqual(data(fresh.graph), published);
+  assert.ok(
+    !seen.some(
+      (p) =>
+        p.evidence.some((u) => u.text.includes('canary')) &&
+        p.evidence.some((u) => u.text.includes('checksum mismatch')),
+    ),
+  );
+});
+
+test('structural validation rejects foreign references, unmatched spans, dangling endpoints and malformed output', () => {
+  const u = {
+    e: 'e1',
+    ref: 'r1',
+    source: 'codex',
+    session: 'solo',
+    speaker: 'assistant',
+    time: '2026-10-01',
+    path: ['payload', 'message'],
+    start: 0,
+    text: 'I suggest keeping SQLite.',
+  };
+  const p = { workspace: 'A', generation: 'g', H: 2, build: 'v', evidence: [u], known: [] };
+  const c = {
+    id: 'c1',
+    e: 'e1',
+    quote: u.text,
+    anchor: 'SQLite',
+    topic: 'SQLite',
+    authority: 'assistant_suggestion',
+    stance: 'proposed',
+  };
+  const run = (d) => validate(JSON.stringify(d), p);
+  assert.throws(() => validate('{', p));
+  assert.throws(() => run({ ...empty(), entities: {} }), /Invalid entities/);
+  for (const [replacement, re] of [
+    [{ e: 'future' }, /Unknown evidence/],
+    [{ quote: 'Keep SQLite.' }, /quote/],
+    [{ anchor: 'Postgres' }, /anchor/],
+  ])
+    assert.throws(() => run({ ...empty(), claims: [{ ...c, ...replacement }] }), re);
+  const forged = run({ ...empty(), claims: [{ ...c, authority: 'user_decision', stance: 'adopted' }] });
+  assert.equal(forged.claims.length, 0);
+  assert.equal(forged.gaps.length, 1);
+  assert.throws(
+    () =>
+      run({
+        ...empty(),
+        claims: [c],
+        dependencies: [{ from: 'c1', to: 'foreign', type: 'depends_on', e: 'e1', quote: u.text }],
+      }),
+    /endpoint/,
+  );
+  assert.throws(() => run({ ...empty(), entities: [{ id: 'n1', e: 'e1', name: 'not in text' }] }), /mention/);
+  const units = [
+    'Keep SQLite as the archive format.',
+    'Save local replay notes.',
+    'Local replay and SQLite appear in the same report.',
+  ];
+  const pack = {
+    ...p,
+    evidence: units.map((text, i) => ({ ...u, e: 'e' + i, ref: 'r' + i, text, speaker: 'user' })),
+  };
+  const draft = {
+    ...empty(),
+    claims: [
+      {
+        ...c,
+        id: 'c1',
+        e: 'e0',
+        quote: units[0],
+        anchor: 'SQLite',
+        topic: 'archive format',
+        authority: 'user_decision',
+        stance: 'adopted',
+      },
+      {
+        ...c,
+        id: 'c2',
+        e: 'e1',
+        quote: units[1],
+        anchor: 'local replay',
+        topic: 'local replay',
+        authority: 'attributed_report',
+        stance: 'reported',
+      },
+    ],
+    dependencies: [{ from: 'c2', to: 'c1', type: 'depends_on', e: 'e2', quote: units[2] }],
+  };
+  assert.equal(validate(JSON.stringify(draft), pack).edges.length, 0);
+});
+
+test('the real adapter entry only sends its selected packet; model failures leave prior publication intact', async (t) => {
+  const f = fixture(t);
+  f.append('10');
+  const a = f.sync('A', 'build');
+  const stub = join(f.temp, 'offline.mjs'),
+    capture = join(f.temp, 'request.json');
+  writeFileSync(
+    stub,
+    `
+    import {writeFileSync} from 'node:fs';
+    globalThis.fetch=async (url,opts)=>{
+      if(url!=='https://api.fathompeak.cn/v1/chat/completions'||opts.redirect!=='error'||opts.headers.Authorization!=='Bearer fixtureonly')throw Error('wrong endpoint or credentials');
+      const b=JSON.parse(opts.body);writeFileSync(process.env.CAPTURE,JSON.stringify(b));
+      return Response.json({model:'deepseek-v4-1-flash-260910',usage:{prompt_tokens:100},choices:[{finish_reason:'stop',message:{content:JSON.stringify({claims:[],entities:[],relations:[],dependencies:[]})}}]});
+    };`,
+  );
+  const env = { ...f.env, OBELISK_EXTRACT_KEY: 'fixtureonly', CAPTURE: capture };
+  const invoke = () =>
+    execFileSync(process.execPath, ['--import', stub, cli, 'graph', 'extract', ...args(a, 1)], {
+      env,
+      stdio: 'pipe',
+    });
+  assert.equal(JSON.parse(invoke()).calls, 1);
+  const b = JSON.parse(readFileSync(capture));
+  assert.equal(b.max_tokens, 4096);
+  assert.equal(b.model, 'deepseek-v4.1-flash');
+  assert.ok(!JSON.stringify(b).includes('fixtureonly') && !JSON.stringify(b).includes('external canary'));
+  assert.equal(query(a.graph, 'SELECT model FROM extraction_attempt')[0].model, 'deepseek-v4-1-flash-260910');
+  assert.equal(JSON.parse(invoke()).unchanged, true);
+  const script = join(f.temp, 'env.mjs');
+  writeFileSync(
+    script,
+    'export default ()=>Object.keys(process.env).filter(k=>k.startsWith("OBELISK_EXTRACT"))',
+  );
+  assert.deepEqual(
+    JSON.parse(
+      execFileSync(process.execPath, [runner, a.history, script], {
+        env: { ...env, OBELISK_EXTRACT_KEY_FILE: 'fixture' },
+        stdio: 'pipe',
+      }),
+    ),
+    [],
+  );
+  const prepared = {
+    recipe: 'fault',
+    async run() {
+      throw Error('upstream unavailable');
+    },
+  };
+  await assert.rejects(graphMain('extract', args(a), prepared), /unavailable/);
+  assert.equal(query(a.graph, 'SELECT H FROM extraction_state')[0].H, 11);
+  // M1's verified prefix check runs before any model adapter on a fork.
+  const db = new DatabaseSync(a.history);
+  db.prepare("UPDATE ingest_changes SET project_path='fork' WHERE seq=2").run();
+  db.close();
+  let sent = false;
+  await assert.rejects(
+    graphMain('extract', args(a), {
+      recipe: 'probe',
+      async run() {
+        sent = true;
+        throw Error('unexpected');
+      },
+    }),
+    /prefix/,
+  );
+  assert.equal(sent, false);
+});
+
+test('late mirror suppression and workflow revision withdraw unsupported claims before model retry', async (t) => {
+  const f = fixture(t),
+    work = join(f.temp, 'A'),
+    cx = join(f.env.OBELISK_CODEX_ROOT, 'x.jsonl'),
+    claude = f.env.OBELISK_CLAUDE_ROOT,
+    dir = join(claude, 'owner', 'workflows');
+  writeFileSync(
+    cx,
+    line({ type: 'session_meta', payload: { id: 'x', cwd: work } }) +
+      line({
+        type: 'response_item',
+        payload: { type: 'message', role: 'user', content: [{ type: 'text', text: 'Visible mirror.' }] },
+      }),
+  );
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(claude, 'owner.jsonl'),
+    line({
+      type: 'user',
+      sessionId: 'owner',
+      cwd: work,
+      message: { role: 'user', content: 'Owner record.' },
+    }),
+  );
+  const side = join(dir, 'run.json');
+  writeFileSync(side, JSON.stringify({ runId: 'step', status: 'running' }));
+  const adapter = {
+    recipe: 'verbatim',
+    async run(p) {
+      return {
+        model: 'verbatim',
+        usage: {},
+        raw: JSON.stringify({
+          ...empty(),
+          claims: p.evidence.map((u, i) => ({
+            id: 'c' + i,
+            e: u.e,
+            quote: u.text,
+            anchor: u.text,
+            topic: u.text,
+            authority: 'attributed_report',
+            stance: 'reported',
+          })),
+        }),
+      };
+    },
+  };
+  const a = f.sync('A', 'build');
+  await graphMain('extract', args(a), adapter);
+  const early = query(
+    a.graph,
+    'SELECT c.statement,s.stable_ref FROM support s JOIN claim_version c ON c.id=s.owner',
+  );
+  const obsolete = early
+    .filter((r) => ['Visible mirror.', 'running'].includes(r.statement))
+    .map((r) => r.stable_ref);
+  assert.equal(obsolete.length, 2);
+  writeFileSync(side, JSON.stringify({ runId: 'step', status: 'complete' }));
+  appendFileSync(
+    cx,
+    line({ type: 'event_msg', payload: { type: 'user_message', message: 'Visible mirror.' } }),
+  );
+  f.sync('A');
+  assert.deepEqual(query(a.graph, 'SELECT * FROM extraction_state'), []);
+  await assert.rejects(graphMain('extract', args(a, 0), adapter), /budget/);
+  assert.deepEqual(query(a.graph, 'SELECT * FROM support'), []);
+  await graphMain('extract', args(a), adapter);
+  assert.ok(query(a.graph, 'SELECT stable_ref FROM support').every((r) => !obsolete.includes(r.stable_ref)));
+  verifySpans(a);
+  for (const ref of obsolete)
+    assert.ok(execFileSync(process.execPath, [cli, 'resolve', a.history, ref]).length);
+});
+
+test('reopening the frozen October M0 archive after December still provides only October evidence', async (t) => {
+  const f = fixture(t),
+    pack = join(root, 'eval/graph-m0/baseline-evidence.tar.gz');
+  execFileSync('tar', [
+    'xzf',
+    pack,
+    '-C',
+    f.temp,
+    'summary.json',
+    'frozen/10/A/history.sqlite',
+    'frozen/12/A/history.sqlite',
+  ]);
+  for (const month of ['12', '10']) {
+    const a = {
+      history: join(f.temp, 'frozen', month, 'A', 'history.sqlite'),
+      graph: join(f.temp, 'g' + month),
+    };
+    const digest = () => createHash('sha256').update(readFileSync(a.history)).digest('hex');
+    const before = digest(),
+      fixed = ['--manifest', join(f.temp, 'summary.json')];
+    execFileSync(process.execPath, [
+      cli,
+      'graph',
+      'build',
+      '--history',
+      a.history,
+      '--graph',
+      a.graph,
+      ...fixed,
+    ]);
+    await graphMain('extract', [...args(a), ...fixed], {
+      recipe: 'fixture-v1',
+      async run(p) {
+        assert.ok(p.evidence.every((u) => !u.time || u.time.slice(5, 7) <= month));
+        return { model: 'fixture', raw: JSON.stringify(mock(p)), usage: {} };
+      },
+    });
+    assert.equal(query(a.graph, 'SELECT * FROM evolution').length, month === '10' ? 0 : 1);
+    assert.equal(digest(), before);
+  }
+});

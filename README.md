@@ -91,3 +91,9 @@ node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-
 可用 `--history HISTORY --graph GRAPH` 指定文件。对 M0 的只读历史另传 `--manifest summary.json`，图输出选择可写目录；命令校验整库 SHA-256 和 H。显式多项目单文件快照还须提供 `--workspace PATH`。缺失图的工作区照常使用 Stage 1 的 Skill。当前图保存引用与证据元数据，按 stable_ref 可用 `node trace.mjs resolve HISTORY REF` 获取原文字节。
 
 图数据库 v2 会在 status 和 refresh 时核验已消费的变更前缀。恢复备份后若出现 `History prefix mismatch`，在确认当前 history 为目标历史后执行 `graph build`，重新生成证据和水位。v1 图也需要一次显式 build 才能取得该校验值。正常复制的历史库可继续刷新。
+
+### Graph View 抽取
+
+在已完成 `graph build` 或 `graph refresh` 的工作区执行 `node /path/to/plugin/trace.mjs graph extract --max-calls N`。这会将该工作区的证据片段发给 FathomPeak 的 `deepseek-v4.1-flash`。凭证由宿主的 `OBELISK_EXTRACT_KEY_FILE` 文件或 `OBELISK_EXTRACT_KEY` 环境变量提供。N 是本次命令的调用上限；设为 0 可只复用已核验结果。管理命令可沿用 `--history`、`--graph`、`--workspace` 和冻结清单。日常 Skill 查询和 hook 不会触发模型。
+
+`graph status` 的 `processed_seq` 是可见证据水位，`extraction.H` 是已完成抽取的水位。查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 resolve；在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。真实样例的无网络复验步骤见 [0013](changes/0013-graph-extractor.md)。

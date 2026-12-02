@@ -1,0 +1,760 @@
+{
+  "obelisk": {
+    "selected": [
+      {
+        "session": "fe8d9da",
+        "role": "maintainer",
+        "time": "2026-12-01T17:00:34+08:00",
+        "origin": "fe8d9dad8281167d01269df24079fae428ac0d6d:changes/0008-workspace-path-identity.md",
+        "field_start_utf8": 2699,
+        "bytes": 189,
+        "sha256": "5e6096fd0a461ad2698497ccd6d8a0922dc06250fbfda215576c18d074de32d2",
+        "text": "两者均未命中时只读检查既有索引的 archive_space 绑定，按路径哈希与当前目录身份确认可复用的旧索引；有匹配时沿用它原先的路径和数据库。"
+      },
+      {
+        "session": "a42bbcb",
+        "role": "maintainer",
+        "time": "2026-12-01T17:11:22+08:00",
+        "origin": "a42bbcb82002b94c91949ce5820c56e7833dd23a:changes/0008-workspace-path-identity.md",
+        "field_start_utf8": 8700,
+        "bytes": 234,
+        "sha256": "4c825966ed69deb182ae51bff94f9742e567948074defa714d8df86965c11e82",
+        "text": "未知哈希只有在成功读出绑定、验证哈希及目录身份后才能被认领。探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。"
+      },
+      {
+        "session": "e22d9d8",
+        "role": "maintainer",
+        "time": "2026-12-01T17:36:14+08:00",
+        "origin": "e22d9d81b4186bce40e07708cfece9ef7c652124:changes/0008-workspace-path-identity.md",
+        "field_start_utf8": 104,
+        "bytes": 260,
+        "sha256": "1a6f5f45c993001a6874880ecc80d81cd10853292efe5560874e085d8aebb650",
+        "text": "0008 仅修复当前工作区的日志归属。归档仍按 0007 的工作区路径键打开。查阅历史归档可使用原工作区拼写或显式指定数据库路径。下文的跨拼写找库、过渡库及短锁恢复是已撤回方案的历史记录。"
+      }
+    ],
+    "attempts": [
+      {
+        "id": 2,
+        "key": "609f8df06dfe7554a9893cc757c3684c3b9f4d24a8c51754a9740fda33675312",
+        "input": {
+          "workspace": "867890f984ec0e10460013db181b6d23453fd9b468cdec5768cf655b89459045",
+          "generation": "2f0f3030-f7f8-4b78-bd5b-3019f8594ca6",
+          "H": 6,
+          "build": "b77f6b562553f5b480a34a5cbc8d6208754026ce298840196f567c051a0dbc25",
+          "evidence": [
+            {
+              "ref": "obelisk://record/EA1kfw9An5PoIU-5pUkBwQTV7muRM4ckYP7wfyAJ07g",
+              "source": "penguin",
+              "session": "fe8d9da",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:00:34.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "两者均未命中时只读检查既有索引的 archive_space 绑定，按路径哈希与当前目录身份确认可复用的旧索引；有匹配时沿用它原先的路径和数据库。",
+              "e": "e1"
+            },
+            {
+              "ref": "obelisk://record/01W_SwIQ5PpcSANDKyT1cN2rv6ACu21YuapW0RvLWiA",
+              "source": "penguin",
+              "session": "a42bbcb",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:11:22.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "未知哈希只有在成功读出绑定、验证哈希及目录身份后才能被认领。",
+              "e": "e2"
+            },
+            {
+              "ref": "obelisk://record/01W_SwIQ5PpcSANDKyT1cN2rv6ACu21YuapW0RvLWiA",
+              "source": "penguin",
+              "session": "a42bbcb",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:11:22.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 30,
+              "text": "探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。",
+              "e": "e3"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "0008 仅修复当前工作区的日志归属。",
+              "e": "e4"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 19,
+              "text": "归档仍按 0007 的工作区路径键打开。",
+              "e": "e5"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 39,
+              "text": "查阅历史归档可使用原工作区拼写或显式指定数据库路径。",
+              "e": "e6"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 65,
+              "text": "下文的跨拼写找库、过渡库及短锁恢复是已撤回方案的历史记录。",
+              "e": "e7"
+            }
+          ],
+          "known": []
+        },
+        "model": null,
+        "raw_output": null,
+        "usage": null,
+        "elapsed_ms": 28977,
+        "error": "Error: Incomplete extraction or unexpected model",
+        "execution": "provider request",
+        "requested_model": "deepseek-v4.1-flash",
+        "output_limit": 4096,
+        "system_sha256": "4b7ab31430b403b884ab21276932bfa90fdb29048ce298bbac1943ab9e904cc7",
+        "input_bytes": 4225
+      },
+      {
+        "id": 4,
+        "key": "46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec",
+        "input": {
+          "workspace": "867890f984ec0e10460013db181b6d23453fd9b468cdec5768cf655b89459045",
+          "generation": "2f0f3030-f7f8-4b78-bd5b-3019f8594ca6",
+          "H": 6,
+          "build": "d8683edb835d5c0d3afdb9a2909a2163e6dbcc4e198f7d31536f8ad68c3b9a26",
+          "evidence": [
+            {
+              "ref": "obelisk://record/EA1kfw9An5PoIU-5pUkBwQTV7muRM4ckYP7wfyAJ07g",
+              "source": "penguin",
+              "session": "fe8d9da",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:00:34.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "两者均未命中时只读检查既有索引的 archive_space 绑定，按路径哈希与当前目录身份确认可复用的旧索引；有匹配时沿用它原先的路径和数据库。",
+              "e": "e1"
+            },
+            {
+              "ref": "obelisk://record/01W_SwIQ5PpcSANDKyT1cN2rv6ACu21YuapW0RvLWiA",
+              "source": "penguin",
+              "session": "a42bbcb",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:11:22.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "未知哈希只有在成功读出绑定、验证哈希及目录身份后才能被认领。",
+              "e": "e2"
+            },
+            {
+              "ref": "obelisk://record/01W_SwIQ5PpcSANDKyT1cN2rv6ACu21YuapW0RvLWiA",
+              "source": "penguin",
+              "session": "a42bbcb",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:11:22.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 30,
+              "text": "探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。",
+              "e": "e3"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "0008 仅修复当前工作区的日志归属。",
+              "e": "e4"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 19,
+              "text": "归档仍按 0007 的工作区路径键打开。",
+              "e": "e5"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 39,
+              "text": "查阅历史归档可使用原工作区拼写或显式指定数据库路径。",
+              "e": "e6"
+            },
+            {
+              "ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+              "source": "penguin",
+              "session": "e22d9d8",
+              "speaker": "unknown",
+              "time": "2026-12-01T09:36:14.000Z",
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 65,
+              "text": "下文的跨拼写找库、过渡库及短锁恢复是已撤回方案的历史记录。",
+              "e": "e7"
+            }
+          ],
+          "known": []
+        },
+        "model": "deepseek-v4-1-flash-260910",
+        "raw_output": "{\"claims\":[{\"id\":\"c1\",\"e\":\"e1\",\"quote\":\"两者均未命中时只读检查既有索引的 archive_space 绑定，按路径哈希与当前目录身份确认可复用的旧索引；有匹配时沿用它原先的路径和数据库。\",\"anchor\":\"既有索引的 archive_space 绑定\",\"topic\":\"未命中时的旧索引复用\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c2\",\"e\":\"e2\",\"quote\":\"未知哈希只有在成功读出绑定、验证哈希及目录身份后才能被认领。\",\"anchor\":\"未知哈希\",\"topic\":\"未知哈希认领条件\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c3\",\"e\":\"e3\",\"quote\":\"探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。\",\"anchor\":\"探测时无法读取的未知旧库\",\"topic\":\"不可读旧库的归属证据\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c4\",\"e\":\"e4\",\"quote\":\"0008 仅修复当前工作区的日志归属。\",\"anchor\":\"0008\",\"topic\":\"0008 修复范围\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c5\",\"e\":\"e5\",\"quote\":\"归档仍按 0007 的工作区路径键打开。\",\"anchor\":\"归档\",\"topic\":\"归档打开方式\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c6\",\"e\":\"e6\",\"quote\":\"查阅历史归档可使用原工作区拼写或显式指定数据库路径。\",\"anchor\":\"查阅历史归档\",\"topic\":\"历史归档查阅方式\",\"authority\":\"attributed_report\",\"stance\":\"reported\"},{\"id\":\"c7\",\"e\":\"e7\",\"quote\":\"下文的跨拼写找库、过渡库及短锁恢复是已撤回方案的历史记录。\",\"anchor\":\"跨拼写找库、过渡库及短锁恢复\",\"topic\":\"已撤回方案的历史记录\",\"authority\":\"attributed_report\",\"stance\":\"reported\"}],\"entities\":[{\"id\":\"n1\",\"name\":\"archive_space\",\"e\":\"e1\"},{\"id\":\"n2\",\"name\":\"0008\",\"e\":\"e4\"},{\"id\":\"n3\",\"name\":\"0007\",\"e\":\"e5\"},{\"id\":\"n4\",\"name\":\"归档\",\"e\":\"e5\"},{\"id\":\"n5\",\"name\":\"历史归档\",\"e\":\"e6\"}],\"relations\":[{\"from\":\"c4\",\"to\":\"c5\",\"type\":\"same_topic\",\"e\":\"e4\",\"quote\":\"0008 仅修复当前工作区的日志归属。\"},{\"from\":\"c5\",\"to\":\"c6\",\"type\":\"supports\",\"e\":\"e6\",\"quote\":\"查阅历史归档可使用原工作区拼写或显式指定数据库路径。\"},{\"from\":\"c2\",\"to\":\"c3\",\"type\":\"supports\",\"e\":\"e3\",\"quote\":\"探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。\"}],\"dependencies\":[]}",
+        "usage": {
+          "completion_tokens": 669,
+          "prompt_tokens": 1355,
+          "total_tokens": 2024,
+          "completion_tokens_details": {
+            "reasoning_tokens": 0
+          },
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          }
+        },
+        "elapsed_ms": 3664,
+        "error": "Error: Claim anchor/topic outside support",
+        "execution": "provider request",
+        "requested_model": "deepseek-v4.1-flash",
+        "output_limit": 4096,
+        "system_sha256": "4b7ab31430b403b884ab21276932bfa90fdb29048ce298bbac1943ab9e904cc7",
+        "input_bytes": 4225
+      },
+      {
+        "id": 5,
+        "key": "46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec",
+        "model": "deepseek-v4-1-flash-260910",
+        "usage": null,
+        "elapsed_ms": 3,
+        "error": null,
+        "execution": "offline replay",
+        "reuses_attempt": 4
+      }
+    ],
+    "result": [
+      {
+        "singleton": 1,
+        "recipe": "d8683edb835d5c0d3afdb9a2909a2163e6dbcc4e198f7d31536f8ad68c3b9a26",
+        "H": 6,
+        "prefix": "9964c5827434123ba96ccb6567c5d5651630772504481e09fc5645326be95449",
+        "gaps": "[\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: c1: topic label ungrounded; scope unknown\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: c2: topic label ungrounded; scope unknown\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: c3: topic label ungrounded; scope unknown\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: c4: topic label ungrounded; scope unknown\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: c5: topic label ungrounded; scope unknown\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: c6: topic label ungrounded; scope unknown\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: same_topic: relationship or direction unsupported by e4\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: supports: relationship or direction unsupported by e6\",\"46c43f837fab291c436f209018311697d3e3edfd69266f98be352248ac1f9aec: supports: relationship or direction unsupported by e3\"]"
+      }
+    ],
+    "claims": [
+      {
+        "id": "C0e0d7a165117e372cd0dab153b6d30ebe55f87acb6f55f24b0c61788942b7306",
+        "topic": "",
+        "subject": "查阅历史归档",
+        "statement": "查阅历史归档可使用原工作区拼写或显式指定数据库路径。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:36:14.000Z"
+      },
+      {
+        "id": "C18757cb11f49b1f67d602c397c118c1e469c1577bb90c58016f9abc959278e04",
+        "topic": "",
+        "subject": "0008",
+        "statement": "0008 仅修复当前工作区的日志归属。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:36:14.000Z"
+      },
+      {
+        "id": "C438ea7a822dd8ca288d422dd4218c9870c9f81f4e0d2bd268daec107b0aa038b",
+        "topic": "已撤回方案的历史记录",
+        "subject": "跨拼写找库、过渡库及短锁恢复",
+        "statement": "下文的跨拼写找库、过渡库及短锁恢复是已撤回方案的历史记录。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:36:14.000Z"
+      },
+      {
+        "id": "Ca30ef852f58a63a551b7955bf05a539e6d84979f41f012717d1e9260ba4fdc2c",
+        "topic": "",
+        "subject": "既有索引的 archive_space 绑定",
+        "statement": "两者均未命中时只读检查既有索引的 archive_space 绑定，按路径哈希与当前目录身份确认可复用的旧索引；有匹配时沿用它原先的路径和数据库。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:00:34.000Z"
+      },
+      {
+        "id": "Ce635b6f9bf820f8cb24769a93bde5eed3734efa223710776284feed5029aafce",
+        "topic": "",
+        "subject": "未知哈希",
+        "statement": "未知哈希只有在成功读出绑定、验证哈希及目录身份后才能被认领。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:11:22.000Z"
+      },
+      {
+        "id": "Ced27a6bb9a5f4b124273dd7590b44f10fbab02c443b5dae29a30e1cfd9911818",
+        "topic": "",
+        "subject": "探测时无法读取的未知旧库",
+        "statement": "探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:11:22.000Z"
+      },
+      {
+        "id": "Cf9afc6751464fe5b398b15b5fa6a7b755f2c5b76dff2ebb387cb80f31a90b8e4",
+        "topic": "",
+        "subject": "归档",
+        "statement": "归档仍按 0007 的工作区路径键打开。",
+        "condition": null,
+        "authority": "attributed_report",
+        "stance": "reported",
+        "event_time": "2026-12-01T09:36:14.000Z"
+      }
+    ],
+    "edges": [],
+    "history_sha256": "d3de27b5218f9535d422542cabbb4a0e4fbd7bfec73fd3de215a4110b527c602",
+    "entities": [
+      {
+        "id": "N49723636ac873906e1ac651e5322a90236fe6e652ae38d55e40ad9b78a59f414",
+        "name": "0008"
+      },
+      {
+        "id": "N56abc0edaf4f414c75458b07f97706c1aabfda420244354aecc73a077e618bf5",
+        "name": "0007"
+      },
+      {
+        "id": "N61c510b6b4c24739b0af92cbbbbf935974529e749cd8e64fb27a1ea662a8cf3d",
+        "name": "归档"
+      },
+      {
+        "id": "Na230a311a9ef2d5a57a702e0e6cdf432e36d9db0eeff509163498c7ecad4e63f",
+        "name": "archive_space"
+      },
+      {
+        "id": "Nd6a08fe661520bb7645b477aa37ee16e73ae32019fee44cc0ce9f6f113e22991",
+        "name": "历史归档"
+      }
+    ],
+    "mentions": [
+      {
+        "entity": "N49723636ac873906e1ac651e5322a90236fe6e652ae38d55e40ad9b78a59f414",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 0,
+        "literal": "0008"
+      },
+      {
+        "entity": "N56abc0edaf4f414c75458b07f97706c1aabfda420244354aecc73a077e618bf5",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 24,
+        "literal": "0007"
+      },
+      {
+        "entity": "N61c510b6b4c24739b0af92cbbbbf935974529e749cd8e64fb27a1ea662a8cf3d",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 19,
+        "literal": "归档"
+      },
+      {
+        "entity": "Na230a311a9ef2d5a57a702e0e6cdf432e36d9db0eeff509163498c7ecad4e63f",
+        "stable_ref": "obelisk://record/EA1kfw9An5PoIU-5pUkBwQTV7muRM4ckYP7wfyAJ07g",
+        "path": "[\"payload\",\"text\"]",
+        "start": 17,
+        "literal": "archive_space"
+      },
+      {
+        "entity": "Nd6a08fe661520bb7645b477aa37ee16e73ae32019fee44cc0ce9f6f113e22991",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 41,
+        "literal": "历史归档"
+      }
+    ],
+    "support": [
+      {
+        "owner": "C0e0d7a165117e372cd0dab153b6d30ebe55f87acb6f55f24b0c61788942b7306",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 39,
+        "excerpt": "查阅历史归档可使用原工作区拼写或显式指定数据库路径。"
+      },
+      {
+        "owner": "C18757cb11f49b1f67d602c397c118c1e469c1577bb90c58016f9abc959278e04",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 0,
+        "excerpt": "0008 仅修复当前工作区的日志归属。"
+      },
+      {
+        "owner": "C438ea7a822dd8ca288d422dd4218c9870c9f81f4e0d2bd268daec107b0aa038b",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 65,
+        "excerpt": "下文的跨拼写找库、过渡库及短锁恢复是已撤回方案的历史记录。"
+      },
+      {
+        "owner": "Ca30ef852f58a63a551b7955bf05a539e6d84979f41f012717d1e9260ba4fdc2c",
+        "stable_ref": "obelisk://record/EA1kfw9An5PoIU-5pUkBwQTV7muRM4ckYP7wfyAJ07g",
+        "path": "[\"payload\",\"text\"]",
+        "start": 0,
+        "excerpt": "两者均未命中时只读检查既有索引的 archive_space 绑定，按路径哈希与当前目录身份确认可复用的旧索引；有匹配时沿用它原先的路径和数据库。"
+      },
+      {
+        "owner": "Ce635b6f9bf820f8cb24769a93bde5eed3734efa223710776284feed5029aafce",
+        "stable_ref": "obelisk://record/01W_SwIQ5PpcSANDKyT1cN2rv6ACu21YuapW0RvLWiA",
+        "path": "[\"payload\",\"text\"]",
+        "start": 0,
+        "excerpt": "未知哈希只有在成功读出绑定、验证哈希及目录身份后才能被认领。"
+      },
+      {
+        "owner": "Ced27a6bb9a5f4b124273dd7590b44f10fbab02c443b5dae29a30e1cfd9911818",
+        "stable_ref": "obelisk://record/01W_SwIQ5PpcSANDKyT1cN2rv6ACu21YuapW0RvLWiA",
+        "path": "[\"payload\",\"text\"]",
+        "start": 30,
+        "excerpt": "探测时无法读取的未知旧库不能提供归属证据；直接按该库原绑定拼写访问时，错误仍由实际打开流程报告。"
+      },
+      {
+        "owner": "Cf9afc6751464fe5b398b15b5fa6a7b755f2c5b76dff2ebb387cb80f31a90b8e4",
+        "stable_ref": "obelisk://record/rq7x0YN6X-GbOXNzCz6yuDJu9PwqH8GsJ9FNCUJRRzg",
+        "path": "[\"payload\",\"text\"]",
+        "start": 19,
+        "excerpt": "归档仍按 0007 的工作区路径键打开。"
+      }
+    ]
+  },
+  "yamlfmt": {
+    "selected": [
+      {
+        "session": "google__yamlfmt-105",
+        "role": "user",
+        "time": null,
+        "origin": "VibeMemBench/datasets/VibeMemBench/history/go/google__yamlfmt/google__yamlfmt-105/google__yamlfmt-105.traj.json#messages[1].content",
+        "field_start_utf8": 56,
+        "bytes": 642,
+        "sha256": "88e290c0433038c5e52319d95922cc28224f90b827697d8c45b41236f4073c10",
+        "text": "Doublestar excludes doesn't seem to work:\nI have this:\r\n\r\n```\r\ndoublestar: true\r\nexclude:\r\n  - **/templates/**\r\nformatter:\r\n  type: basic\r\n  indent: 2\r\n  include_document_start: true\r\n```\r\n\r\nAnd I am doing this to prevent the yamlfmt from formatting my `templates/` folder that are in my helm charts, since it messes everything up.\r\n\r\nHowever, it keeps complaining that:\r\n`2023/03/24 14:38:02 yaml: line 3: did not find expected alphabetic or numeric character`.\r\n\r\nSo I put line 3 in quotes `\"- **/templates/**\"` and now the error goes away.  However, it doesn't respect my excludes and continues to format things in the `templates/` folder."
+      }
+    ],
+    "attempts": [
+      {
+        "id": 2,
+        "key": "e9936b06a548d03ee011b9a196b9c93b8a129390fccec87888a5adbc4bf8a353",
+        "input": {
+          "workspace": "6338485ec522d0fe9ca4040b10eb71bba4b1e7924c126f18d90e9122ba4e41d1",
+          "generation": "ae0b074f-1413-4495-8ef4-8d975c0d13d4",
+          "H": 2,
+          "build": "b77f6b562553f5b480a34a5cbc8d6208754026ce298840196f567c051a0dbc25",
+          "evidence": [
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 0,
+              "text": "Doublestar excludes doesn't seem to work:",
+              "e": "e1"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 42,
+              "text": "I have this:",
+              "e": "e2"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 58,
+              "text": "```",
+              "e": "e3"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 63,
+              "text": "doublestar: true",
+              "e": "e4"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 81,
+              "text": "exclude:",
+              "e": "e5"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 93,
+              "text": "- **/templates/**",
+              "e": "e6"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 112,
+              "text": "formatter:",
+              "e": "e7"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 126,
+              "text": "type: basic",
+              "e": "e8"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 141,
+              "text": "indent: 2",
+              "e": "e9"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 154,
+              "text": "include_document_start: true",
+              "e": "e10"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 184,
+              "text": "```",
+              "e": "e11"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 191,
+              "text": "And I am doing this to prevent the yamlfmt from formatting my `templates/` folder that are in my helm charts, since it messes everything up.",
+              "e": "e12"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 335,
+              "text": "However, it keeps complaining that:",
+              "e": "e13"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 372,
+              "text": "`2023/03/24 14:38:02 yaml: line 3: did not find expected alphabetic or numeric character`.",
+              "e": "e14"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 466,
+              "text": "So I put line 3 in quotes `\"- **/templates/**\"` and now the error goes away.",
+              "e": "e15"
+            },
+            {
+              "ref": "obelisk://record/arGEBet86IZROvCHjJGq73lpQecV_DvU3FT-SH0G5Hg",
+              "source": "penguin",
+              "session": "google__yamlfmt-105",
+              "speaker": "user",
+              "time": null,
+              "path": [
+                "payload",
+                "text"
+              ],
+              "start": 544,
+              "text": "However, it doesn't respect my excludes and continues to format things in the `templates/` folder.",
+              "e": "e16"
+            }
+          ],
+          "known": []
+        },
+        "model": null,
+        "raw_output": null,
+        "usage": null,
+        "elapsed_ms": 32790,
+        "error": "Error: Incomplete extraction or unexpected model",
+        "execution": "provider request",
+        "requested_model": "deepseek-v4.1-flash",
+        "output_limit": 4096,
+        "system_sha256": "4b7ab31430b403b884ab21276932bfa90fdb29048ce298bbac1943ab9e904cc7",
+        "input_bytes": 5932
+      }
+    ],
+    "result": [],
+    "claims": [],
+    "edges": [],
+    "history_sha256": "b0ead64e73ac4e50fae47ca4d5171fe4d692369d388242d3b8c6d5d9db2dfda2"
+  }
+}
