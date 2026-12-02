@@ -48,4 +48,4 @@ Graph View M0 已于 e2cff58、[M1 证据管道](changes/0012-graph-evidence-pip
 
 [M5 首轮八题试跑](changes/0016-graph-benchmark-pilot.md) 已通过计划侧独立复算。两臂均为 2/8，B 全部回退；可用图的得分增益仍待验证。
 
-[0017 Stage 2 抽取边界](changes/0017-graph-extraction-boundary.md) 执行侧已交付 71d68f3，并完成两版 Node 的构建、测试与安装验证。原 M5 八题结果保留，新版在该 benchmark 上的收益待测。
+[0017 Stage 2 抽取边界](changes/0017-graph-extraction-boundary.md) 的实现 71d68f3 已通过计划侧双版独立安装验收，Node 24.14.0 和 26.13.1 各 65/65、零跳过。原 M5 八题结果保留，新版在该 benchmark 上的收益待测。

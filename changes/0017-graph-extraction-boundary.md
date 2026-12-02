@@ -40,3 +40,21 @@ graph extract 通过宿主的 BASE_URL、MODEL、KEY 或 KEY_FILE 显式选定�
 实现提交依次为 7e4c2b5、84639a5、71d68f3。在 71d68f3 的两份 git archive 中分别执行 npm test，Node 24.14.0、26.13.1 均运行 65 项，各通过 64 项、失败 0 项；ext4 上跳过要求大小写别名卷的单项。在 Linux 的 /mnt/c 副本对两版分别执行 node --test test/workspace-path-identity.test.mjs，各 2/2 通过，补齐该项。各自将 npm pack 产物用 eval/graph-m0/install.mjs 安装进 Penguin 0.2.20 的全新 agent，再以 M4_INSTALLED_RUNNER 运行 test/graph-queries.test.mjs，两版均 4/4。两个安装的通用示例在旧冻结相位上无参数列主题，传入不存在的主题与 Checking 回退查询后均下钻到 1 条原文。
 
 仅离线把 0016 第 57 个原始响应交给新结构校验器，7 条主张和 14 个 mention 获接纳，错放在 dependencies 的 contradicts 提案单独形成 gap，0 边。此项为事后诊断。0016 原试跑分数和证据保留，外部 benchmark 上的新版图收益尚未实测。四次真实开发调用合计 29,495 tokens，含一次输出耗尽。仅验证本机 WSL 的 ext4、DrvFS，以及本地兼容 HTTP 和所选 dsflash 服务。
+
+### 计划侧独立验收
+
+在 Linux 的 /mnt/c 上从 71d68f3 分别导出两份干净源码，Node 24.14.0、26.13.1 各运行 npm test，均 65/65、零跳过。分别将 npm 包安装到全新 Penguin 0.2.20 Agent State，随后用包内代码复验。
+
+- 独立的中文改约及英文建议样例得到 4 条主张。口语决定、部分引文和跨消息修订通过；伪造引文、助手冒充用户决定、关系写入错误数组均单条拒绝。同名“复核台”只有一个实体、两处提及。11 处支持材料从原始记录逐个定位；两日各自窗口均命中相应的一跳，完整窗口可走两跳。
+- 以无 shell 的三地冷藏箱观测验证来源。加入一条复制、一条派生会话后仍为三组。独立的本地 HTTP 服务收到成员、各组和原文并返回带条件的中文综合。等待服务时另一 SQLite 写者可提交，重复综合请求数为零。这个对照使用固定响应。执行侧另存的真实温度计样例保留短程适用范围、甲乙两次的温度和时长；另一个真实样例把助手建议解释为 confirms，语义偏强。
+- 同样的本地 HTTP 等待期间，第二写者可以同步归档并刷新图至 H=5。两版都拒绝旧抽取响应，发布状态为空。独立追加实验在 87 条既有主张上只送出一个新单元，原有主张触及零行。15,001 个变更的本机热摘要查找中位数约 0.03 毫秒，只计摘要查找。每个变更另存一行摘要；没有摘要的旧只读库仍需扫描。
+- 对 0016 归档中 57 份原始模型答复，保留当时的证据包及已知端点，用两版安装产物分别事后复验。55 个关系提案中 54 个通过结构检查，含 46 个 contradicts、6 个 depends_on、2 个 same_topic。第 57 包的错组关系单独拒绝。此项没有重新建图、运行 reader 或给语义正确性计分，既有 2/8 仍是旧评测结果。
+
+从仓库根目录执行以下命令可复算最后一项。全程离线。
+
+```sh
+npm run build
+out=$(mktemp -d)
+tar xzf eval/graph-m5/mab-pilot/evidence.tar.gz -C "$out" audit
+node eval/graph-rewrite/recheck-m5.mjs "$out/audit"
+```
