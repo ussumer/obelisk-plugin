@@ -1,0 +1,219 @@
+{
+  "native": [
+    {
+      "type": "session_meta",
+      "payload": {
+        "session_id": "trial-0",
+        "workspace": "/tmp/r17-crystal-live-En4w/work"
+      },
+      "timestamp": "2026-10-01T11:00:00Z"
+    },
+    {
+      "type": "model_msg",
+      "payload": {
+        "type": "message",
+        "role": "user",
+        "text": "蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。"
+      },
+      "timestamp": "2026-10-01T11:00:00Z"
+    },
+    {
+      "type": "session_meta",
+      "payload": {
+        "session_id": "trial-1",
+        "workspace": "/tmp/r17-crystal-live-En4w/work"
+      },
+      "timestamp": "2026-10-02T11:00:00Z"
+    },
+    {
+      "type": "model_msg",
+      "payload": {
+        "type": "tool_call",
+        "tool_call_id": "trial-1",
+        "name": "read_thermometer",
+        "arguments": {
+          "sample_id": "甲"
+        }
+      },
+      "timestamp": "2026-10-02T11:00:00Z"
+    },
+    {
+      "type": "model_msg",
+      "payload": {
+        "type": "tool_call_output",
+        "tool_call_id": "trial-1",
+        "output": "蓝箱保温试验：在样品甲、两小时的实测中，蓝箱内温度为四度。"
+      },
+      "timestamp": "2026-10-02T11:00:00Z"
+    },
+    {
+      "type": "session_meta",
+      "payload": {
+        "session_id": "trial-2",
+        "workspace": "/tmp/r17-crystal-live-En4w/work"
+      },
+      "timestamp": "2026-10-03T11:00:00Z"
+    },
+    {
+      "type": "model_msg",
+      "payload": {
+        "type": "tool_call",
+        "tool_call_id": "trial-2",
+        "name": "read_thermometer",
+        "arguments": {
+          "sample_id": "乙"
+        }
+      },
+      "timestamp": "2026-10-03T11:00:00Z"
+    },
+    {
+      "type": "model_msg",
+      "payload": {
+        "type": "tool_call_output",
+        "tool_call_id": "trial-2",
+        "output": "蓝箱保温试验：在样品乙、一小时的实测中，蓝箱内温度为五度。"
+      },
+      "timestamp": "2026-10-03T11:00:00Z"
+    }
+  ],
+  "attempts": [
+    {
+      "id": 1,
+      "key": "128b50925a293d222c8cb3962dbf99e189c6bea4f3018e93d521f3151e07ce88",
+      "input": "{\"workspace\":\"f55a4531e1d469c79ad0697fab096b7ad0e33849e0a3cb9028aefe9eac9ae0bc\",\"generation\":\"4bd1b462-1db3-41ae-ac1a-085e2c7de952\",\"H\":8,\"build\":\"458c430d3a08dd23f7ff3bd82df49fa270bf800f8455d656df168e00cb98f6e7\",\"evidence\":[{\"ref\":\"obelisk://record/7GeAYcqseraWKyzQ8vAbkkMdUPZ4jO88KRpbDgGBlwo\",\"document\":{\"kind\":\"message-field\",\"units\":1,\"text\":\"蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。\"},\"source\":\"penguin\",\"session\":\"trial-0\",\"speaker\":\"user\",\"time\":\"2026-10-01T11:00:00.000Z\",\"path\":[\"payload\",\"text\"],\"start\":0,\"text\":\"蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。\",\"e\":\"e1\"},{\"ref\":\"obelisk://record/_UvA__Y4G-nzW1wROCr5udoXoKWcqoyQuC3b3VQ0cJU\",\"source\":\"penguin\",\"session\":\"trial-1\",\"speaker\":\"tool\",\"time\":\"2026-10-02T11:00:00.000Z\",\"path\":[\"payload\",\"output\"],\"start\":0,\"text\":\"蓝箱保温试验：在样品甲、两小时的实测中，蓝箱内温度为四度。\",\"e\":\"e2\"},{\"ref\":\"obelisk://record/D_s0diYwI3ruqytsT_zKU_PE6WgO8Ewg1CLcGBqPs8g\",\"source\":\"penguin\",\"session\":\"trial-2\",\"speaker\":\"tool\",\"time\":\"2026-10-03T11:00:00.000Z\",\"path\":[\"payload\",\"output\"],\"start\":0,\"text\":\"蓝箱保温试验：在样品乙、一小时的实测中，蓝箱内温度为五度。\",\"e\":\"e3\"}],\"known\":[]}",
+      "model": "deepseek-v4-1-flash-260910",
+      "raw_output": "{\n  \"claims\": [\n    {\n      \"id\": \"c1\",\n      \"e\": \"e1\",\n      \"quote\": \"蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。\",\n      \"anchor\": \"蓝箱\",\n      \"topic\": \"蓝箱保温试验\",\n      \"authority\": \"user_decision\",\n      \"stance\": \"adopted\",\n      \"condition\": \"只用于短程送样\"\n    },\n    {\n      \"id\": \"c2\",\n      \"e\": \"e2\",\n      \"quote\": \"蓝箱保温试验：在样品甲、两小时的实测中，蓝箱内温度为四度。\",\n      \"anchor\": \"蓝箱内温度\",\n      \"topic\": \"蓝箱保温试验\",\n      \"authority\": \"tool_fact\",\n      \"stance\": \"observed\",\n      \"condition\": \"样品甲，两小时\"\n    },\n    {\n      \"id\": \"c3\",\n      \"e\": \"e3\",\n      \"quote\": \"蓝箱保温试验：在样品乙、一小时的实测中，蓝箱内温度为五度。\",\n      \"anchor\": \"蓝箱内温度\",\n      \"topic\": \"蓝箱保温试验\",\n      \"authority\": \"tool_fact\",\n      \"stance\": \"observed\",\n      \"condition\": \"样品乙，一小时\"\n    }\n  ],\n  \"entities\": [\n    {\n      \"id\": \"n1\",\n      \"name\": \"蓝箱保温试验\",\n      \"e\": \"e1\",\n      \"start\": 0\n    },\n    {\n      \"id\": \"n2\",\n      \"name\": \"蓝箱\",\n      \"e\": \"e1\",\n      \"start\": 12\n    },\n    {\n      \"id\": \"n3\",\n      \"name\": \"蓝箱保温试验\",\n      \"e\": \"e2\",\n      \"start\": 0\n    },\n    {\n      \"id\": \"n4\",\n      \"name\": \"样品甲\",\n      \"e\": \"e2\",\n      \"start\": 8\n    },\n    {\n      \"id\": \"n5\",\n      \"name\": \"蓝箱\",\n      \"e\": \"e2\",\n      \"start\": 20\n    },\n    {\n      \"id\": \"n6\",\n      \"name\": \"蓝箱保温试验\",\n      \"e\": \"e3\",\n      \"start\": 0\n    },\n    {\n      \"id\": \"n7\",\n      \"name\": \"样品乙\",\n      \"e\": \"e3\",\n      \"start\": 8\n    },\n    {\n      \"id\": \"n8\",\n      \"name\": \"蓝箱\",\n      \"e\": \"e3\",\n      \"start\": 20\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"c1\",\n      \"to\": \"c2\",\n      \"type\": \"same_topic\",\n      \"e\": \"e1\",\n      \"quote\": \"蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。\",\n      \"support\": [\"e2\"]\n    },\n    {\n      \"from\": \"c1\",\n      \"to\": \"c3\",\n      \"type\": \"same_topic\",\n      \"e\": \"e1\",\n      \"quote\": \"蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。\",\n      \"support\": [\"e3\"]\n    },\n    {\n      \"from\": \"c2\",\n      \"to\": \"c3\",\n      \"type\": \"same_topic\",\n      \"e\": \"e2\",\n      \"quote\": \"蓝箱保温试验：在样品甲、两小时的实测中，蓝箱内温度为四度。\",\n      \"support\": [\"e3\"]\n    }\n  ],\n  \"dependencies\": [],\n  \"syntheses\": [\n    {\n      \"members\": [\"c1\", \"c2\", \"c3\"],\n      \"conclusion\": \"The user adopted the blue box for this round only for short-distance sample delivery; separately, tool observations recorded blue box internal temperatures of 4°C for sample A over two hours and 5°C for sample B over one hour.\"\n    }\n  ]\n}",
+      "usage": "{\"completion_tokens\":7434,\"prompt_tokens\":1174,\"total_tokens\":8608,\"completion_tokens_details\":{\"reasoning_tokens\":6541},\"prompt_tokens_details\":{\"cached_tokens\":0}}",
+      "elapsed_ms": 44733,
+      "error": null
+    }
+  ],
+  "initial_list": [],
+  "after_regrouping": [
+    {
+      "id": "8290572350787edd81e899f474adc25734a7603e100a096dc2a8ca051dd7966d",
+      "cluster": "1a3750fbe5a14fa16901e919e19bf6e08ead3aa41981b64017222f83e3a455fd",
+      "topic": "蓝箱保温试验",
+      "subject": "蓝箱",
+      "signature": "4f5ea93833fd3af86649e58541d00073489eeada98e14a479fdb1f70ffd53c19",
+      "previous": null,
+      "status": "unreviewed",
+      "conclusion": "The user adopted the blue box for this round only for short-distance sample delivery; separately, tool observations recorded blue box internal temperatures of 4°C for sample A over two hours and 5°C for sample B over one hour.",
+      "event_time": "2026-10-03T11:00:00.000Z",
+      "published_seq": 8,
+      "groups_count": 3
+    }
+  ],
+  "members": [
+    {
+      "id": "C0fc86a1a6ab6702802aae7b782051bfcdc86186ef1adc2ce09b384097466cb45",
+      "topic": "蓝箱保温试验",
+      "subject": "蓝箱",
+      "statement": "蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。",
+      "condition": "只用于短程送样",
+      "authority": "user_decision",
+      "stance": "adopted",
+      "event_time": "2026-10-01T11:00:00.000Z",
+      "citations": [
+        {
+          "owner": "C0fc86a1a6ab6702802aae7b782051bfcdc86186ef1adc2ce09b384097466cb45",
+          "stable_ref": "obelisk://record/7GeAYcqseraWKyzQ8vAbkkMdUPZ4jO88KRpbDgGBlwo",
+          "path": "[\"payload\",\"text\"]",
+          "start": 0,
+          "excerpt": "蓝箱保温试验：这轮就采用蓝箱，只用于短程送样。",
+          "source": "penguin",
+          "session": "trial-0",
+          "segment": "trial-0.jsonl",
+          "speaker": "user",
+          "ref_type": "record",
+          "event_time": "2026-10-01T11:00:00.000Z"
+        }
+      ],
+      "objection": false,
+      "group": "adf65ebf0d17c399738d0711a28522b80dd39ff5cd71d170a5be2aa848fb8a7a",
+      "origin": {
+        "channel": "conversation",
+        "target": "[\"penguin\",\"trial-0\"]",
+        "output": "7d21fc66eeb6974ae3a0e7b990a85a1f265918f31ab2dd6701808e20677f5a73",
+        "lineage": "[\"penguin\",\"trial-0\"]",
+        "proof": "obelisk://record/7GeAYcqseraWKyzQ8vAbkkMdUPZ4jO88KRpbDgGBlwo",
+        "proof_time": "2026-10-01T11:00:00.000Z",
+        "description": "direct adoption"
+      }
+    },
+    {
+      "id": "C189749494e30fbcd7cfa6983a382cc92323b9e6cfd5089854c214238f0cfcda5",
+      "topic": "蓝箱保温试验",
+      "subject": "蓝箱内温度",
+      "statement": "蓝箱保温试验：在样品甲、两小时的实测中，蓝箱内温度为四度。",
+      "condition": "样品甲，两小时",
+      "authority": "tool_fact",
+      "stance": "observed",
+      "event_time": "2026-10-02T11:00:00.000Z",
+      "citations": [
+        {
+          "owner": "C189749494e30fbcd7cfa6983a382cc92323b9e6cfd5089854c214238f0cfcda5",
+          "stable_ref": "obelisk://record/_UvA__Y4G-nzW1wROCr5udoXoKWcqoyQuC3b3VQ0cJU",
+          "path": "[\"payload\",\"output\"]",
+          "start": 0,
+          "excerpt": "蓝箱保温试验：在样品甲、两小时的实测中，蓝箱内温度为四度。",
+          "source": "penguin",
+          "session": "trial-1",
+          "segment": "trial-1.jsonl",
+          "speaker": "tool",
+          "ref_type": "record",
+          "event_time": "2026-10-02T11:00:00.000Z"
+        }
+      ],
+      "objection": false,
+      "group": "68da731bd68a83c6af5fd19f62916f3c9b5e57da9d2ba1ecdb39ea1ff84a081a",
+      "origin": {
+        "channel": "object",
+        "target": "甲",
+        "input": "69e3b61e53f639bd461feede83064cc6b84679bdf8db0e77da7928d96531c8d9",
+        "output": "45907a5768af69f3a38a9bd023f5a055f51be606a7c31bb2de8fd477827a2257",
+        "lineage": "[\"penguin\",\"trial-1\"]",
+        "proof": "obelisk://record/WFdxyakrIFhSycOHA0PPealbDhzyZ5Q-ALa2cqthkzQ",
+        "proof_time": "2026-10-02T11:00:00.000Z",
+        "description": "observed native object on 甲"
+      }
+    },
+    {
+      "id": "C5bbfd6cbb517756743a530ff8e459aeb61ef944bc7d0cab4f2a5f52274b5aa20",
+      "topic": "蓝箱保温试验",
+      "subject": "蓝箱内温度",
+      "statement": "蓝箱保温试验：在样品乙、一小时的实测中，蓝箱内温度为五度。",
+      "condition": "样品乙，一小时",
+      "authority": "tool_fact",
+      "stance": "observed",
+      "event_time": "2026-10-03T11:00:00.000Z",
+      "citations": [
+        {
+          "owner": "C5bbfd6cbb517756743a530ff8e459aeb61ef944bc7d0cab4f2a5f52274b5aa20",
+          "stable_ref": "obelisk://record/D_s0diYwI3ruqytsT_zKU_PE6WgO8Ewg1CLcGBqPs8g",
+          "path": "[\"payload\",\"output\"]",
+          "start": 0,
+          "excerpt": "蓝箱保温试验：在样品乙、一小时的实测中，蓝箱内温度为五度。",
+          "source": "penguin",
+          "session": "trial-2",
+          "segment": "trial-2.jsonl",
+          "speaker": "tool",
+          "ref_type": "record",
+          "event_time": "2026-10-03T11:00:00.000Z"
+        }
+      ],
+      "objection": false,
+      "group": "71f1d98c46a46ae59ee491b53ccf0aa35fc5b500a69c64ef007db7244a58a94a",
+      "origin": {
+        "channel": "object",
+        "target": "乙",
+        "input": "340c44e1a262341e28e2239ad227fc5644ebda9441a7795f9873d5f6790d4352",
+        "output": "a2096419a45bcf4efd138f9ca5343c24aab85cbdd8abb8a70ea2ecd97e7d92f4",
+        "lineage": "[\"penguin\",\"trial-2\"]",
+        "proof": "obelisk://record/RFgOvEbVMunynihFafQBqQuE0UYDVZfWMlmQ3un2vWg",
+        "proof_time": "2026-10-03T11:00:00.000Z",
+        "description": "observed native object on 乙"
+      }
+    }
+  ]
+}

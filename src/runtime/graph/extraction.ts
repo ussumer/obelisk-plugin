@@ -16,6 +16,7 @@ export const validatorVersion = 6;
 
 const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',
+  'CREATE TABLE IF NOT EXISTS synthesis_proposal(id TEXT PRIMARY KEY,conclusion TEXT,members TEXT)',
   'CREATE TABLE IF NOT EXISTS extraction_endpoint(id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, mention TEXT)',
   'CREATE TABLE IF NOT EXISTS extraction_cache(key TEXT PRIMARY KEY,answer TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS extraction_attempt(id INTEGER PRIMARY KEY,key TEXT,input TEXT,model TEXT,raw_output TEXT,usage TEXT,elapsed_ms INTEGER,error TEXT)',
@@ -36,20 +37,25 @@ export function clearExtraction(db: DatabaseSync, forget: boolean) {
   db.exec(
     'DELETE FROM extraction_state; DELETE FROM claim_version; DELETE FROM entity; DELETE FROM mention; DELETE FROM graph_relation; DELETE FROM support',
   );
-  if (has(db,'extraction_endpoint')) db.exec('DELETE FROM extraction_endpoint');
+  if (forget && has(db, 'synthesis_proposal')) db.exec('DELETE FROM synthesis_proposal');
+  if (has(db, 'extraction_endpoint')) db.exec('DELETE FROM extraction_endpoint');
   if (forget) db.exec('DELETE FROM extraction_cache; DELETE FROM extraction_attempt');
 }
 
 function publish(db: DatabaseSync, parts: Projection[], append: boolean, mentions: Map<string, Unit>) {
-  const keys: Record<string,string[]> = {
-    claim_version:['id'], entity:['id'], mention:['entity','stable_ref','path','start'],
-    graph_relation:['id'], support:['owner','stable_ref','path','start'],
+  const keys: Record<string, string[]> = {
+    claim_version: ['id'],
+    entity: ['id'],
+    mention: ['entity', 'stable_ref', 'path', 'start'],
+    graph_relation: ['id'],
+    support: ['owner', 'stable_ref', 'path', 'start'],
   };
-  for (const table of Object.keys(keys))
-    {
-      db.exec('CREATE TEMP TABLE next_' + table + ' AS SELECT * FROM ' + table + ' LIMIT 0');
-      db.exec('CREATE UNIQUE INDEX temp.idx_' + table + ' ON next_' + table + '(' + keys[table].join(',') + ')');
-    }
+  for (const table of Object.keys(keys)) {
+    db.exec('CREATE TEMP TABLE next_' + table + ' AS SELECT * FROM ' + table + ' LIMIT 0');
+    db.exec(
+      'CREATE UNIQUE INDEX temp.idx_' + table + ' ON next_' + table + '(' + keys[table].join(',') + ')',
+    );
+  }
   const claim = db.prepare('INSERT OR IGNORE INTO next_claim_version VALUES(?,?,?,?,?,?,?,?)'),
     support = db.prepare('INSERT OR IGNORE INTO next_support VALUES(?,?,?,?,?)'),
     entity = db.prepare('INSERT OR IGNORE INTO next_entity VALUES(?,?)'),
@@ -86,10 +92,21 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
   const touched: Record<string, number> = {};
   for (const [table, columns] of Object.entries(keys)) {
     const next = 'next_' + table;
-    const match = columns.map(k => 'n.' + k + '=' + table + '.' + k).join(' AND ');
-    const removed = append ? {changes:0} : db.prepare('DELETE FROM ' + table + ' WHERE NOT EXISTS(SELECT 1 FROM ' + next + ' n WHERE ' + match + ')').run();
-    const inserted = append ? db.prepare('INSERT OR IGNORE INTO ' + table + ' SELECT * FROM ' + next).run() :
-      db.prepare('INSERT OR REPLACE INTO ' + table + ' SELECT * FROM ' + next + ' EXCEPT SELECT * FROM ' + table).run();
+    const match = columns.map((k) => 'n.' + k + '=' + table + '.' + k).join(' AND ');
+    const removed = append
+      ? { changes: 0 }
+      : db
+          .prepare(
+            'DELETE FROM ' + table + ' WHERE NOT EXISTS(SELECT 1 FROM ' + next + ' n WHERE ' + match + ')',
+          )
+          .run();
+    const inserted = append
+      ? db.prepare('INSERT OR IGNORE INTO ' + table + ' SELECT * FROM ' + next).run()
+      : db
+          .prepare(
+            'INSERT OR REPLACE INTO ' + table + ' SELECT * FROM ' + next + ' EXCEPT SELECT * FROM ' + table,
+          )
+          .run();
     touched[table] = Number(removed.changes) + Number(inserted.changes);
     db.exec('DROP TABLE ' + next);
   }
@@ -152,18 +169,26 @@ export async function extract(
   graph.exec('COMMIT; BEGIN');
   if (JSON.stringify(state()) !== identity || JSON.stringify(publication()) !== previous)
     throw Error('Graph changed before extraction');
-  const delta = existing?.validator === validatorVersion && existing.recipe === build &&
-    Number(existing.H) < Number(initial.processed_seq) ?
-    history.prepare('SELECT kind,stable_ref FROM ingest_changes WHERE seq>? AND seq<=? ORDER BY seq').all(existing.H,initial.processed_seq) : undefined;
-  const refs = delta?.every(x => x.kind === 'record' && typeof x.stable_ref === 'string') ?
-    delta.map(x => String(x.stable_ref)) : undefined;
-  const mentions = new Map<string,Unit>();
+  const delta =
+    existing?.validator === validatorVersion &&
+    existing.recipe === build &&
+    Number(existing.H) < Number(initial.processed_seq)
+      ? history
+          .prepare('SELECT kind,stable_ref FROM ingest_changes WHERE seq>? AND seq<=? ORDER BY seq')
+          .all(existing.H, initial.processed_seq)
+      : undefined;
+  const refs = delta?.every((x) => x.kind === 'record' && typeof x.stable_ref === 'string')
+    ? delta.map((x) => String(x.stable_ref))
+    : undefined;
+  const mentions = new Map<string, Unit>();
   if (refs) {
     gaps.push(...JSON.parse(String(existing!.gaps)));
-    for (const row of graph.prepare('SELECT endpoint,mention FROM extraction_endpoint ORDER BY rowid').iterate()) {
+    for (const row of graph
+      .prepare('SELECT endpoint,mention FROM extraction_endpoint ORDER BY rowid')
+      .iterate()) {
       const endpoint: Endpoint = JSON.parse(String(row.endpoint));
-      known.set(endpoint.id,endpoint);
-      if (row.mention) mentions.set(endpoint.id+endpoint.locator, JSON.parse(String(row.mention)));
+      known.set(endpoint.id, endpoint);
+      if (row.mention) mentions.set(endpoint.id + endpoint.locator, JSON.parse(String(row.mention)));
     }
   }
   let rowsRead = 0;
@@ -233,7 +258,9 @@ export async function extract(
         Date.now() - start,
         null,
       );
-      const won = graph.prepare('INSERT OR IGNORE INTO extraction_cache VALUES(?,?)').run(key, JSON.stringify(answer));
+      const won = graph
+        .prepare('INSERT OR IGNORE INTO extraction_cache VALUES(?,?)')
+        .run(key, JSON.stringify(answer));
       graph.exec('COMMIT');
       if (!won.changes) part = validate(JSON.parse(String(cache.get(key)!.answer)).raw, p);
     }
@@ -270,13 +297,24 @@ export async function extract(
   beginWrite();
   const touched = publish(graph, parts, !!refs, mentions);
   if (!refs) graph.exec('DELETE FROM extraction_endpoint');
+  const addSynthesis = graph.prepare('INSERT OR IGNORE INTO synthesis_proposal VALUES(?,?,?)');
+  for (const part of parts)
+    for (const proposal of part.syntheses)
+      addSynthesis.run(hash(JSON.stringify(proposal)), proposal.conclusion, JSON.stringify(proposal.members));
   const saveEndpoint = graph.prepare('INSERT OR REPLACE INTO extraction_endpoint VALUES(?,?,?)');
-  for (const part of parts) for (const node of [...part.claims,...part.mentions.map(m=>m.entity)]) {
-    const endpoint = known.get(node.id)!;
-    saveEndpoint.run(node.id,JSON.stringify(endpoint), endpoint.kind === 'entity' ? JSON.stringify(mentions.get(node.id+endpoint.locator)) : null);
-  }
+  for (const part of parts)
+    for (const node of [...part.claims, ...part.mentions.map((m) => m.entity)]) {
+      const endpoint = known.get(node.id)!;
+      saveEndpoint.run(
+        node.id,
+        JSON.stringify(endpoint),
+        endpoint.kind === 'entity' ? JSON.stringify(mentions.get(node.id + endpoint.locator)) : null,
+      );
+    }
   graph
-    .prepare('INSERT OR REPLACE INTO extraction_state(singleton,recipe,H,prefix,gaps,validator) VALUES(1,?,?,?,?,?)')
+    .prepare(
+      'INSERT OR REPLACE INTO extraction_state(singleton,recipe,H,prefix,gaps,validator) VALUES(1,?,?,?,?,?)',
+    )
     .run(
       adapter.recipe,
       initial.processed_seq,

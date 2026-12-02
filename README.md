@@ -127,3 +127,5 @@ node trace.mjs graph crystal list --snapshot ./october-before
 ### 在已安装 Skill 内读图
 
 在工作区运行 node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs" 可以从概览追踪归档格式的修订、下游计划和所依据的原文。查询冻结阶段使用 --snapshot DIR 替代 --graph。两库分别固定只读事务，验证绑定、前缀和阶段后再加载脚本；图缺失或不兼容时保留原文原语和回退原因。选项、分页和证据位置见 [Skill 使用说明](skills/history-research/SKILL.md)。
+
+模型可在抽取时提交带成员引用的综合草案。跨批次的成员也可在完成抽取后，显式运行 `graph crystal synthesize --max-calls N`。该管理命令使用同一宿主模型配置，仅向服务提供待综合组的贡献和原文引文；只有覆盖三组独立来源的草案才进入待审阅状态。普通 Skill 查询及 `graph crystal sync` 不调用服务。服务需要较大输出预算时可设置 `OBELISK_EXTRACT_MAX_TOKENS`，默认 4096，预算值参与配方身份。

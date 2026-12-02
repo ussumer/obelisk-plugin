@@ -85,6 +85,7 @@ try {
             },
           }
         : api,
+      process.argv.slice(6),
     );
     if (
       options?.phase &&

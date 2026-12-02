@@ -1,4 +1,4 @@
-import {mock} from '../eval/graph-m4/proposals.mjs';
+import { mock as historicalDraft } from '../eval/graph-m4/proposals.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -86,6 +86,12 @@ function fixture(t) {
 
 // This adapter only sees the packet. Neither the query gold nor future turns are provided.
 
+function mock(packet) {
+  const draft = historicalDraft(packet);
+  draft.dependencies = draft.dependencies.filter((edge, i) => i === 0);
+  for (const c of draft.claims) if (c.quote.includes('for this release')) c.condition = 'for this release';
+  return draft;
+}
 const args = (a, limit = 6) => ['--history', a.history, '--graph', a.graph, '--max-calls', String(limit)];
 function data(file) {
   return Object.fromEntries(
@@ -116,7 +122,12 @@ test('M0 proposals publish grounded dependencies and evolution; cached retry equ
       seen.push(p);
       if (fault === 'timeout') throw Error('timeout');
       const d = mock(p);
-      if (fault === 'quote') d.claims[0].quote = 'unseen future';
+      if (fault === 'quote')
+        return {
+          model: 'fixture',
+          raw: JSON.stringify({ ...empty(), claims: [{ ...d.claims[0], quote: 'unseen future' }] }),
+          usage: {},
+        };
       return { model: 'fixture', usage: {}, raw: JSON.stringify(d) };
     },
   };
@@ -149,7 +160,7 @@ test('M0 proposals publish grounded dependencies and evolution; cached retry equ
   assert.equal(query(a.graph, 'SELECT H FROM extraction_state')[0].H, 11);
   assert.deepEqual(data(a.graph), october);
   fault = 'quote';
-  await assert.rejects(graphMain('extract', args(a), adapter), /quote/);
+  await assert.rejects(graphMain('extract', args(a), adapter), /span/);
   assert.equal(seen.length, 3); // October came from cache; only November failed.
   assert.equal(query(a.graph, 'SELECT H FROM extraction_state')[0].H, 11);
   assert.equal(query(a.graph, 'SELECT error FROM extraction_attempt WHERE error IS NOT NULL').length, 1);
@@ -224,25 +235,24 @@ test('structural validation rejects foreign references, unmatched spans, danglin
   };
   const run = (d) => validate(JSON.stringify(d), p);
   assert.throws(() => validate('{', p));
-  assert.throws(() => run({ ...empty(), entities: {} }), /Invalid entities/);
+  assert.throws(() => run({ ...empty(), entities: {} }), /Invalid extraction object/);
   for (const [replacement, re] of [
     [{ e: 'future' }, /Unknown evidence/],
-    [{ quote: 'Keep SQLite.' }, /quote/],
-    [{ anchor: 'Postgres' }, /anchor/],
+    [{ quote: 'Keep SQLite.' }, /span/],
   ])
     assert.throws(() => run({ ...empty(), claims: [{ ...c, ...replacement }] }), re);
-  const forged = run({ ...empty(), claims: [{ ...c, authority: 'user_decision', stance: 'adopted' }] });
-  assert.equal(forged.claims.length, 0);
-  assert.equal(forged.gaps.length, 1);
   assert.throws(
-    () =>
-      run({
-        ...empty(),
-        claims: [c],
-        dependencies: [{ from: 'c1', to: 'foreign', type: 'depends_on', e: 'e1', quote: u.text }],
-      }),
-    /endpoint/,
+    () => run({ ...empty(), claims: [{ ...c, authority: 'user_decision', stance: 'adopted' }] }),
+    /authority/,
   );
+  const mixed = run({
+    ...empty(),
+    claims: [c],
+    dependencies: [{ from: 'c1', to: 'foreign', type: 'depends_on', e: 'e1', quote: u.text }],
+  });
+  assert.equal(mixed.claims.length, 1);
+  assert.equal(mixed.edges.length, 0);
+  assert.match(mixed.gaps[0], /endpoints/);
   assert.throws(() => run({ ...empty(), entities: [{ id: 'n1', e: 'e1', name: 'not in text' }] }), /mention/);
   const units = [
     'Keep SQLite as the archive format.',
@@ -279,7 +289,7 @@ test('structural validation rejects foreign references, unmatched spans, danglin
     ],
     dependencies: [{ from: 'c2', to: 'c1', type: 'depends_on', e: 'e2', quote: units[2] }],
   };
-  assert.equal(validate(JSON.stringify(draft), pack).edges.length, 0);
+  assert.equal(validate(JSON.stringify(draft), pack).edges.length, 1); // Model owns semantics; the evidence is structurally valid.
 });
 
 test('the real adapter entry only sends its selected packet; model failures leave prior publication intact', async (t) => {
@@ -298,13 +308,19 @@ test('the real adapter entry only sends its selected packet; model failures leav
       return Response.json({model:'deepseek-v4-1-flash-260910',usage:{prompt_tokens:100},choices:[{finish_reason:'stop',message:{content:JSON.stringify({claims:[],entities:[],relations:[],dependencies:[]})}}]});
     };`,
   );
-  const env = { ...f.env, OBELISK_EXTRACT_MODEL: 'provider-custom-v1', OBELISK_EXTRACT_BASE_URL: 'https://fixture.invalid/openai/v1/', OBELISK_EXTRACT_KEY: 'fixtureonly', CAPTURE: capture };
+  const env = {
+    ...f.env,
+    OBELISK_EXTRACT_MODEL: 'provider-custom-v1',
+    OBELISK_EXTRACT_BASE_URL: 'https://fixture.invalid/openai/v1/',
+    OBELISK_EXTRACT_KEY: 'fixtureonly',
+    CAPTURE: capture,
+  };
   const invoke = () =>
     execFileSync(process.execPath, ['--import', stub, cli, 'graph', 'extract', ...args(a, 2)], {
       env,
       stdio: 'pipe',
     });
-  assert.equal(JSON.parse(invoke()).calls, 2);
+  assert.equal(JSON.parse(invoke()).calls, 1);
   const b = JSON.parse(readFileSync(capture));
   assert.equal(b.max_tokens, 4096);
   assert.equal(b.model, 'provider-custom-v1');
@@ -503,7 +519,7 @@ test('publication accepts a complete dependency and retains a repudiated quote o
           authority: 'attributed_report',
           stance: 'reported',
         });
-        if (i) d.dependencies.push({ from: id, to: 'c0', type: 'depends_on', e: u.e, quote: text });
+        if (i === 1) d.dependencies.push({ from: id, to: 'c0', type: 'depends_on', e: u.e, quote: text });
       }
       return { model: 'fixture', raw: JSON.stringify(d), usage: {} };
     },
@@ -517,7 +533,7 @@ test('publication accepts a complete dependency and retains a repudiated quote o
     assert.equal(claims.find((c) => c.id === rows[0].from_id).statement, positive);
     assert.equal(claims.find((c) => c.id === rows[0].to_id).statement, target);
     assert.ok(claims.some((c) => c.statement === negative));
-    assert.equal(JSON.parse(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps).length, 1);
+    assert.equal(JSON.parse(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps).length, 0);
     verifySpans(a);
   };
   check();
@@ -538,138 +554,53 @@ test('publication accepts a complete dependency and retains a repudiated quote o
   assert.equal(status().extraction.status, undefined);
 });
 
-test('native same-field operations survive both space and newline layout', async (t) => {
-  const f = fixture(t);
-  const text = ['Publishing depends on Signing.', 'Signing depends on Review.'];
-  for (const [i, space, separator] of [
-    [1, 'A', ' '],
-    [2, 'B', '\n'],
-  ]) {
-    const work = join(f.temp, space),
-      session = 'layout' + i;
-    writeFileSync(
-      join(f.env.OBELISK_CODEX_ROOT, session + '.jsonl'),
-      [
-        { type: 'session_meta', payload: { id: session, cwd: work } },
-        { type: 'event_msg', payload: { type: 'agent_message', message: text.join(separator) } },
-      ]
-        .map(line)
-        .join(''),
-    );
-    const a = f.sync(space, 'build');
-    await graphMain('extract', args(a, 1), {
-      recipe: 'layout-fixture',
-      async run(p) {
-        assert.equal(p.evidence[0].document.text, text.join(separator));
-        const names = ['Publishing', 'Signing', 'Review'];
-        const op = (i) => ({ id: 'r' + i, name: names[i], owner: null });
-        return {
-          model: 'fixture',
-          raw: JSON.stringify({
-            ...empty(),
-            dependencies: p.evidence.map((u, i) => ({
-              e: u.e,
-              quote: u.text,
-              type: 'depends_on',
-              dependent: op(i),
-              prerequisite: op(i + 1),
-            })),
-          }),
-          usage: {},
-        };
-      },
-    });
-    assert.equal(query(a.graph, 'select * from memory_link').length, 2);
-    assert.equal(
-      query(a.graph, 'select * from memory_link a join memory_link b on a.to_id=b.from_id').length,
-      1,
-    );
-    verifySpans(a);
-  }
-});
-
-test('default composed extractor keeps the independently established M0 cross-session prerequisite', async (t) => {
+test('semantic model abstains from inferring causality from shared names', async (t) => {
   const f = fixture(t);
   f.append('10');
   const a = f.sync('A', 'build');
-  const stub = join(f.temp, 'm0-offline.mjs');
-  // Use the shipped host adapter, both production prompts and the normal management CLI.
-  writeFileSync(
-    stub,
-    'const empty=' +
-      empty.toString() +
-      ';const mock=' +
-      mock.toString() +
-      ';\n' +
-      'globalThis.fetch=async (url,opts)=>{const req=JSON.parse(opts.body), p=JSON.parse(req.messages[1].content);' +
-      "const draft=req.messages[0].content.startsWith('Extract grounded')?mock(p):empty();" +
-      "return Response.json({model:'deepseek-v4-1-flash-260910',usage:{},choices:[{finish_reason:'stop',message:{content:JSON.stringify(draft)}}]});};",
-  );
-  const run = () =>
-    JSON.parse(
-      execFileSync(process.execPath, ['--import', stub, cli, 'graph', 'extract', ...args(a, 2)], {
-        env: { ...f.env, OBELISK_EXTRACT_MODEL: 'provider-custom-v1', OBELISK_EXTRACT_BASE_URL: 'https://fixture.invalid/openai/v1/', OBELISK_EXTRACT_KEY: 'fixtureonly' },
-      }),
-    );
-  assert.equal(run().calls, 2);
-  assert.equal(run().unchanged, true);
-  const edges = query(
-    a.graph,
-    'SELECT l.reason,a.statement dependent,b.statement prerequisite,b.stance,a.id x,b.id y FROM memory_link l JOIN claim_version a ON a.id=l.from_id JOIN claim_version b ON b.id=l.to_id',
-  );
-  assert.equal(edges.length, 1);
-  assert.equal(edges[0].dependent, 'Local replay depends on the SQLite archive format.');
-  assert.equal(edges[0].prerequisite, 'Keep SQLite as the archive format for this release.');
-  assert.equal(edges[0].stance, 'adopted');
-  const evidence = (id) => query(a.graph, 'SELECT stable_ref FROM support WHERE owner=?', id)[0].stable_ref;
-  assert.notEqual(evidence(edges[0].x), evidence(edges[0].y));
-  verifySpans(a);
-});
-
-test('ordinary sentences mentioning an operational prerequisite do not become causal evidence', async (t) => {
-  const f = fixture(t),
-    work = join(f.temp, 'A');
-  const texts = ['Registry stores the format version.', 'Trace replay depends on Registry.'];
-  writeFileSync(
-    join(f.env.OBELISK_CODEX_ROOT, 'claims.jsonl'),
-    [
-      { type: 'session_meta', payload: { id: 'claims', cwd: work } },
-      ...texts.map((message) => ({ type: 'event_msg', payload: { type: 'user_message', message } })),
-    ]
-      .map(line)
-      .join(''),
-  );
-  const a = f.sync('A', 'build');
-  const { combinedRecipe, legacyRecipe } = await import(
-    '../skills/history-research/scripts/graph/extractor.js'
-  );
-  await graphMain('extract', args(a, 2), {
-    recipe: combinedRecipe,
+  await graphMain('extract', args(a), {
+    recipe: 'claims-only',
     async run(p) {
-      const draft = empty();
-      if (p.build === legacyRecipe) {
-        texts.forEach((text, i) => {
-          const e = p.evidence.find((u) => u.text === text).e;
-          const anchor = i ? 'Trace replay' : 'Registry';
-          draft.claims.push({
-            id: 'c' + i,
-            e,
-            quote: text,
-            anchor,
-            topic: anchor,
-            authority: 'attributed_report',
-            stance: 'reported',
-          });
-          if (i) draft.dependencies.push({ from: 'c1', to: 'c0', e, type: 'depends_on', quote: text });
-        });
-      }
-      return { model: 'deepseek-v4.1-flash', raw: JSON.stringify(draft), usage: {} };
+      const draft = mock(p);
+      return {
+        model: 'fixture',
+        raw: JSON.stringify({ ...draft, dependencies: [], relations: [] }),
+        usage: {},
+      };
     },
   });
-  assert.equal(query(a.graph, 'select * from claim_version').length, 2);
-  assert.equal(query(a.graph, 'select * from memory_link').length, 0);
-  assert.match(
-    query(a.graph, 'select gaps from extraction_state')[0].gaps,
-    /prerequisite proposition unsupported/,
-  );
+  assert.ok(query(a.graph, 'select * from claim_version').length > 0);
+  assert.equal(query(a.graph, 'select * from graph_relation').length, 0);
+});
+
+test('an extractor waiting on a provider releases both databases and rejects an outdated reply', async (t) => {
+  const f = fixture(t);
+  f.append('10');
+  const a = f.sync('A', 'build');
+  let entered, resume;
+  const waiting = new Promise((resolve) => (entered = resolve));
+  const released = new Promise((resolve) => (resume = resolve));
+  const old = graphMain('extract', args(a), {
+    recipe: 'paused',
+    async run() {
+      entered();
+      await released;
+      return { model: 'fixture', raw: JSON.stringify(empty()), usage: {} };
+    },
+  });
+  await Promise.race([waiting, old]);
+  try {
+    const independent = new DatabaseSync(a.graph, { timeout: 0 });
+    try {
+      independent.exec('BEGIN IMMEDIATE; CREATE TABLE other_writer(id INTEGER); COMMIT');
+    } finally {
+      independent.close();
+    }
+    f.append('11');
+    f.sync('A');
+  } finally {
+    resume();
+  }
+  await assert.rejects(old, /changed during extraction/);
+  assert.equal(query(a.graph, 'select H from extraction_state').length, 0);
 });

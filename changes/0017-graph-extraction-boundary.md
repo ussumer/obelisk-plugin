@@ -20,3 +20,17 @@ graph extract 通过宿主的 BASE_URL、MODEL、KEY 或 KEY_FILE 显式选定�
 2026-12-02 使用隔离的三条 Claude 原生记录，经默认 Skill 建库、graph build、graph extract 发到显式选择的 dsflash。首次 4096 输出预算全部被推理消耗，finish=length；第二次 16384 预算有正常 JSON，但模型把 speaker 写入 authority，6 个主张全部遭拒，7 个实体发布；第三次在提示列出完整合法枚举，读 3 条、调用 1 次，发布 6 个主张、6 条边、4 个 mention。三次用量分别为 5356、9010、6521 tokens。原始提案、失败、用量、证据与提交到图的内容见 eval/graph-rewrite/dsflash.json。最后一次区分了改在北门、撤回南门、引用同事的话、助手建议，并提取旧决定到新决定的 replaces；“建议北门”被模型标为 confirms，属于偏强的解释。角色相容和精确引用本身不能证明模型判断正确。少数实体位置错误留缺口。无 benchmark 重抽。
 
 双版 node --test test/graph-semantic-boundary.test.mjs 各通过 2/2。跨日期实体桥接黑盒 WINDOW 为 [1,1,true]。安装管理入口等候 HTTP 时，独立连接 BEGIN IMMEDIATE、CREATE、INSERT、COMMIT 均成功，随后抽取发布成功，同 H 重跑 calls=0。纯追加走增量证据读取；非 record 变化、配方切换及已撤回证据走全量重建。首次升级建立逐水位前缀，旧冻结仍保留旧摘要格式。其余增量指标、竞争回归、全量测试及结晶随后登记。
+
+### 第三批 · 来源归组、综合、查询示例
+
+原始会话以 source 和根 session 识别。父记录无法唯一核实时保留为不确定。显式选择的原生对象、规范化的完整调用输入、完整输出、同源及复制文本均用于归并。宿主不依赖四个 shell 命令名。无明确选择器的工具调用可以保留调用与结果链；cwd 本身不证明两个有明确不同输入的观测相同。直接个人观测使用 firsthand_account，引用和转述保留为 reported。至少三组贡献才能发布未经审阅的模型综合。一次抽取可以建议跨成员结论，跨包还可显式执行 graph crystal synthesize --max-calls N。该入口等待网络时释放事务，拒绝成员、水位或原库已变的迟到答复。普通查询、sync 和冻结读取均不调用模型。
+
+真实非 Bash 样例使用三个原生 Penguin 会话，一次短程使用蓝箱的决定，加两次 read_thermometer 调用，sample_id 分别为甲与乙。dsflash 真实调用一次，输入 1174、输出 7434 tokens。抽出 3 个主张、3 条 same_topic 边，并主动给出一条综合。旧归组因“蓝箱”和“蓝箱内温度”主体标签不同，仅得到 1+2 组；修正后只沿相同主题的显式 same_topic 边联结两个基组。原响应未动，直接离线复用得到三根、三条贡献、一个 unreviewed 结论。结论保留了短程的决定范围、甲两小时 4°C、乙一小时 5°C；模型使用英语书写。无温控性能普适性推断。原始请求、响应、原生记录、贡献与两次归组结果均在 eval/graph-rewrite/crystal-dsflash.json。独立中文原生三根对照在两版均生成一条三组草案，复制和 fork 未增加组数。源证据完整但模型未给出可靠综合时，成员可在 basis 中审阅，发布仍可能为空。
+
+通用安装示例无参数列主题，可用 -- TOPIC_OR_ID FTS_QUERY 指定导航目标和回退查询。原预登记脚本在 eval/graph-m4/downstream.mjs，旧的 M4、0016 回执保留。用已验收的旧版安装包及未修改的 GCC 存档响应生成 v5-frozen.tar.gz，新查询原语回溯旧实体、关系、成员、引用和只读权限。
+
+### 前缀、并发和增量计量
+
+- SQLite 的 EXPLAIN QUERY PLAN 返回 SEARCH ingest_prefix USING INTEGER PRIMARY KEY。SQLite progress_handler 逐条计数，在 H=1000/5000/20000 的摘要点查均为 9 条虚拟机指令；遍历同样长度的 ingest_changes 则分别为 11011/55010/220010。新库含 20001 个事件的建库耗时 11.52 秒。并行负载下点查中位数 0.044/0.038/0.031 毫秒，时间仅作环境记录。旧只读归档沿旧算法复算。
+- 三个月 87 条主张的归档追加一条新会话内容。增量读取 2 个归档记录（元数据及内容），发出 1 包、1 条证据单元，主张与 support 各新增 1 行，触及既有主张为 0。相同夹具冷建读取 92 个记录、14 次固定适配器请求，五张发布数据表逐行相同。增量仍读取已存端点元数据做候选检索，非记录类型的可见性变化和配方更换可回退到全量处理。固定适配器的相等性不能保证线上模型在不同分包下逐项生成相同提案。
+- 两版真实本地 HTTP 阻塞时，第二个图写者均可提交；同 H 重复为 0 请求。有新原文并成功刷新至 H=5 时，旧回复均退出 1，发布状态表均为空。测试命令及结果见 test/graph-extractor.test.mjs 和 test/graph-prefix.test.mjs。

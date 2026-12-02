@@ -30,8 +30,12 @@ export function* evidenceUnits(
     FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
     JOIN sessions s ON s.source=w.source AND s.id=w.session WHERE f.stable_ref=?`);
   const single = graph.prepare('SELECT * FROM evidence WHERE stable_ref=?');
-  const rows = refs ? refs.flatMap(ref => {const row = single.get(ref); return row ? [row] : [];}) :
-    graph.prepare('SELECT * FROM evidence ORDER BY event_time,source,session,segment,stable_ref').iterate();
+  const rows = refs
+    ? refs.flatMap((ref) => {
+        const row = single.get(ref);
+        return row ? [row] : [];
+      })
+    : graph.prepare('SELECT * FROM evidence ORDER BY event_time,source,session,segment,stable_ref').iterate();
   for (const row of rows) {
     read?.();
     const ref = String(row.stable_ref),

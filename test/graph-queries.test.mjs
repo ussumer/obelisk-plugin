@@ -20,9 +20,8 @@ import test from 'node:test';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runner = process.env.M4_INSTALLED_RUNNER ?? join(root, 'skills/history-research/scripts/query.mjs');
-const example = join(dirname(runner), '../examples/downstream.mjs');
+const example = join(root, 'eval/graph-m4/downstream.mjs');
 const { graphMain } = await import(pathToFileURL(join(dirname(runner), 'graph/cli.js')));
-const { combinedRecipe } = await import(pathToFileURL(join(dirname(runner), 'graph/extractor.js')));
 const line = (row) => JSON.stringify(row) + '\r\n';
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'skill-graph-'));
@@ -139,25 +138,11 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
 
 test('a directional two-hop route preserves its intermediate ID, cap and exact relation witnesses', async (t) => {
   const { dir, query } = fixture(t),
-    base = join(root, 'eval/graph-m2/gcc-dependency'),
     history = join(dir, 'history.sqlite'),
     graph = join(dir, 'graph.sqlite');
-  writeFileSync(history, gunzipSync(readFileSync(join(base, 'history.sqlite.gz'))));
-  const reads = [
-    JSON.parse(readFileSync(join(base, 'repair/ordinary.json'))).find((r) => r.sample === 'combined-gcc'),
-    JSON.parse(readFileSync(join(base, 'repair/attempts.json')))[5],
-  ];
-  const args = ['--history', history, '--graph', graph];
-  await graphMain('build', args);
-  await graphMain('extract', [...args, '--max-calls', '2'], {
-    recipe: combinedRecipe,
-    async run(packet) {
-      const a = reads.shift();
-      assert.deepEqual(JSON.parse(JSON.stringify(packet)), a.packet);
-      return { model: a.response.model, usage: a.response.usage, raw: a.response.content };
-    },
-  });
-  const flags = ['--graph', history];
+  execFileSync('tar', ['xzf', join(root, 'eval/graph-rewrite/v5-frozen.tar.gz'), '-C', dir]);
+  copyFileSync(join(dir, 'phase/history.sqlite'), history);
+  const flags = ['--snapshot', join(dir, 'phase')];
   const data = query(
     flags,
     "({graph:g,resolve})=>{const rows=g.graphSql('select id,subject from claim_version where stance=?','prerequisite_state');const id=s=>rows.find(r=>r.subject===s).id;const walk=(a,b,h,d)=>g.linkedMemories(id(a),{target:id(b),hops:h,direction:d,type:'depends_on'});const f=walk('Checking','all-libctf',2,'out');const evidence=f.edges.items.map(e=>g.drillDown(e.id).evidence.items.every(s=>{const doc=JSON.parse(resolve(s.stable_ref));const field=s.path.reduce((v,k)=>v[k],doc);return field.slice(s.start,s.end)===s.excerpt}));return [f,walk('all-libctf','Checking',2,'in'),walk('Checking','all-libctf',1,'out'),walk('all-libctf','Checking',2,'out'),evidence]}",
@@ -178,11 +163,13 @@ test('a directional two-hop route preserves its intermediate ID, cap and exact r
       ')]}',
   );
   assert.deepEqual(rights, [true, true, true, false]);
+  copyFileSync(join(dir, 'phase/graph.sqlite'), graph);
+  chmodSync(graph, 0o600);
   const db = new DatabaseSync(graph);
   db.prepare('UPDATE graph_state SET archive_generation=?').run('different');
   db.close();
   const fallback = query(
-    flags,
+    ['--graph', history],
     "({graph:g,graphStatus,fts})=>[g===null,graphStatus.reason,fts('Checking').length,process.permission.has('fs.read'," +
       JSON.stringify(graph) +
       ')]',
@@ -193,7 +180,10 @@ test('a directional two-hop route preserves its intermediate ID, cap and exact r
   bad.exec('CREATE TABLE unrelated(id)');
   bad.close();
   assert.deepEqual(
-    query(flags, "({graph,graphStatus,fts})=>[graph,graphStatus.reason,fts('Checking').length]"),
+    query(
+      ['--graph', history],
+      "({graph,graphStatus,fts})=>[graph,graphStatus.reason,fts('Checking').length]",
+    ),
     [null, 'schema_incompatible', 1],
   );
 });

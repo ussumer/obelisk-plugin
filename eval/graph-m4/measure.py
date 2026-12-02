@@ -40,7 +40,7 @@ def main(out,runner):
     assert hashlib.sha256((out/"frozen/11/A/history.sqlite").read_bytes()).hexdigest()==snap["sha256"]
     phase=out/"before"
     subprocess.run(["node",HERE/"prepare.mjs",runner,out,"11",phase],check=True,stdout=subprocess.DEVNULL)
-    example=runner.parent.parent/"examples/downstream.mjs"
+    example=HERE/"downstream.mjs"
     def installed():
         return json.loads(subprocess.check_output(["node",runner,"--snapshot",phase,example],cwd=out))
     result=installed()

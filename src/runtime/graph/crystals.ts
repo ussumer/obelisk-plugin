@@ -1,6 +1,6 @@
-import { join, dirname } from 'node:path';
+import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { hash } from './extractor.js';
+import { hash, synthesisPrompt, synthesisRecipe, requestCompletion } from './extractor.js';
 import { has } from './binding.js';
 import { originReader, type Citation, type Origin } from './crystal-origin.js';
 import { select } from '../types.js';
@@ -74,7 +74,7 @@ export function invalidateCrystals(db: DatabaseSync, H: number, priorRefs?: stri
 
 // Include the evaluator in both incremental shortcuts. A previously published
 // interpretation must be reconsidered at the same archive and extraction H.
-const sourceRules = 'native-input-overlap-v2';
+const sourceRules = 'lineage-and-member-synthesis-v4';
 export function currentSourceRules(db: DatabaseSync) {
   return (
     has(db, 'crystal_watermark') &&
@@ -99,11 +99,8 @@ function groupMembers(members: Member[]) {
   const seen = new Map<string, number>();
   voters.forEach((m, i) => {
     for (const key of [
-      'target:' + m.origin!.target,
-      // A tsc project operand can denote a file or a directory. In the
-      // directory interpretation it denotes that directory's tsconfig.json.
-      // Intersect both possibilities without consulting today's filesystem.
-      ...(m.origin!.channel === 'compiler' ? ['target:' + join(m.origin!.target, 'tsconfig.json')] : []),
+      ...(m.origin!.target ? ['target:' + m.origin!.target] : []),
+      ...(m.origin!.input ? ['input:' + m.origin!.input] : []),
       'output:' + m.origin!.output,
       'lineage:' + m.origin!.lineage,
       'text:' + norm(m.statement),
@@ -118,7 +115,7 @@ function groupMembers(members: Member[]) {
   const selected = new Map(voters.map((m, i) => [JSON.stringify([m.origin!.channel, m.origin!.target]), i]));
   voters.forEach((m, i) => {
     const { channel, target } = m.origin!;
-    if (channel !== 'test runner' && channel !== 'repository check') return;
+    if (channel !== 'artifact' || !target) return;
     for (let parent = dirname(target); ; parent = dirname(parent)) {
       const other = selected.get(JSON.stringify([channel, parent]));
       if (other !== undefined) parents[root(i)] = root(other);
@@ -127,7 +124,11 @@ function groupMembers(members: Member[]) {
   });
   const groups = Map.groupBy(voters, (_, i) => root(i));
   for (const group of groups.values()) {
-    const id = digest([...new Set(group.map((m) => [m.origin!.channel, m.origin!.target].join(':')))].sort());
+    const id = digest(
+      [
+        ...new Set(group.map((m) => [m.origin!.lineage, m.origin!.channel, m.origin!.target].join(':'))),
+      ].sort(),
+    );
     for (const m of group) m.group = id;
   }
   return groups.size;
@@ -138,12 +139,30 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     throw Error('Current M2 extraction required');
   db.exec(schema);
   const identity =
-    sourceRules + ':' + digest(db.prepare('SELECT H,prefix,recipe,validator FROM extraction_state').get());
+    sourceRules +
+    ':' +
+    digest([
+      db.prepare('SELECT H,prefix,recipe,validator FROM extraction_state').get(),
+      has(db, 'synthesis_attempt')
+        ? (db
+            .prepare('SELECT id,recipe FROM synthesis_attempt WHERE error IS NULL ORDER BY id DESC LIMIT 1')
+            .get() ?? null)
+        : null,
+    ]);
   if (
     db.prepare('SELECT identity FROM crystal_watermark WHERE singleton=1').get()?.identity === identity &&
     !db.prepare('SELECT 1 FROM crystal_basis WHERE fingerprint IS NULL LIMIT 1').get()
   )
     return { H, scanned_claims: 0, touched: [] };
+  const proposals = has(db, 'synthesis_proposal')
+    ? db
+        .prepare('SELECT conclusion,members FROM synthesis_proposal ORDER BY id')
+        .all()
+        .map((row) => ({
+          conclusion: String(row.conclusion),
+          members: JSON.parse(String(row.members)) as string[],
+        }))
+    : [];
   const origin = originReader(history, db);
   const supports = select<Citation & { owner: string }>(
     db,
@@ -157,8 +176,24 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
   const claims = select<Claim>(db, 'SELECT * FROM claim_version ORDER BY id').all();
   const byId = new Map(claims.map((c) => [c.id, c]));
   const state = db.prepare('SELECT workspace,archive_generation FROM graph_state').get()!;
-  const clusterOf = (c: Claim) =>
+  const canonical = new Map<string, string>();
+  const basisOf = (c: Claim) =>
     digest([state.workspace, state.archive_generation, norm(c.topic), norm(c.subject)]);
+  function root(id: string): string {
+    const next = canonical.get(id);
+    if (!next || next === id) return id;
+    const key = root(next);
+    canonical.set(id, key);
+    return key;
+  }
+  for (const edge of db.prepare("SELECT from_id,to_id FROM memory_link WHERE type='same_topic'").iterate()) {
+    const a = byId.get(String(edge.from_id)),
+      b = byId.get(String(edge.to_id));
+    if (!a || !b || !a.topic || norm(a.topic) !== norm(b.topic)) continue;
+    const [first, second] = [root(basisOf(a)), root(basisOf(b))].sort();
+    if (first !== second) canonical.set(second, first);
+  }
+  const clusterOf = (c: Claim) => root(basisOf(c));
   const clusters = Map.groupBy(
       claims.filter((c) => c.topic),
       clusterOf,
@@ -189,7 +224,9 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     for (const e of edges)
       for (const id of [e.from_id, e.to_id]) if (byId.has(id)) relevant.set(id, byId.get(id)!);
     const rows = [...relevant.values()];
+    const candidates = proposals.filter((p) => p.members.every((id) => relevant.has(id)));
     const fingerprint = digest([
+      candidates,
       sourceRules,
       rows.map((c) => [c, cites.get(c.id)]),
       edges.map((e) => [e, cites.get(e.id)]),
@@ -212,7 +249,15 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
       };
     });
     const groups = groupMembers(members);
+    const synthesis = candidates.find((p) => {
+      const contributors = members.filter((m) => p.members.includes(m.id));
+      return (
+        new Set(contributors.map((m) => m.group).filter(Boolean)).size >= 3 &&
+        members.every((m) => !(m.objection || m.condition || m.group) || p.members.includes(m.id))
+      );
+    });
     const detail = {
+      synthesis: synthesis ?? null,
       groups,
       members,
       relations: edges.map((e) => ({ ...e, citations: cites.get(e.id) ?? [] })),
@@ -239,6 +284,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     );
     const signature = digest([
       key,
+      synthesis?.conclusion ?? null,
       [...semanticIds.values()].sort(),
       detail.relations
         .map((e) =>
@@ -256,7 +302,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     if (current?.signature === signature) id = String(current.id);
     else {
       retire(db, prior, H, 'Membership, scope or relationship evidence changed');
-      if (groups >= 3) {
+      if (groups >= 3 && synthesis) {
         const past = db
           .prepare(
             'SELECT id,status FROM crystal_version WHERE cluster=? AND signature=? ORDER BY rowid DESC LIMIT 1',
@@ -271,37 +317,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
             signature,
             db.prepare('SELECT count(*) n FROM crystal_version WHERE signature=?').get(signature)!.n,
           ]);
-          const decisions = members
-            .filter((m) => m.group && m.authority === 'user_decision')
-            .map((m) => m.statement);
-          const measurements = members
-            .filter((m) => m.group && m.authority === 'tool_fact')
-            .map((m) => m.origin!.description + ': ' + m.statement);
-          const objections = [
-            ...new Set([
-              ...members.filter((m) => m.objection).map((m) => m.statement),
-              ...edges.map((e) => e.reason),
-            ]),
-          ];
-          const draft = [
-            'For ' +
-              topic +
-              ', the evidence on ' +
-              subject +
-              ' comes from ' +
-              groups +
-              ' independent source groups.',
-            decisions.length ? 'The adopted scope is recorded as: ' + decisions.join(' ') : '',
-            measurements.length
-              ? 'Evidence for that scope is limited to the following observed inputs: ' +
-                measurements.join(' ')
-              : '',
-            objections.length
-              ? 'The following evidence qualifies or disputes this conclusion: ' + objections.join(' ')
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
+          const draft = synthesis.conclusion;
           const times = [
             ...members.flatMap((m) => [
               m.event_time,
@@ -356,6 +372,108 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     db.prepare('SELECT recipe FROM extraction_state').get()!.recipe,
   );
   return { H, scanned_claims: claims.length, touched };
+}
+
+// An explicit management action can synthesize members that never shared a model packet.
+export async function synthesizeCrystals(
+  history: DatabaseSync,
+  db: DatabaseSync,
+  H: number,
+  budget: number,
+  verify: () => void,
+) {
+  reconcileCrystals(history, db, H);
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS synthesis_attempt(id INTEGER PRIMARY KEY,recipe TEXT,input TEXT,answer TEXT,error TEXT)',
+  );
+  const pending = db
+    .prepare(
+      'SELECT cluster,subject,topic,fingerprint,detail FROM crystal_basis WHERE current_id IS NULL ORDER BY cluster',
+    )
+    .all();
+  let calls = 0;
+  for (const row of pending) {
+    const detail = JSON.parse(String(row.detail)) as { groups: number; members: Member[] };
+    if (detail.groups < 3 || calls >= budget) continue;
+    const input = {
+      subject: row.subject,
+      topic: row.topic,
+      members: detail.members.map((m) => ({
+        id: m.id,
+        statement: m.statement,
+        condition: m.condition,
+        authority: m.authority,
+        stance: m.stance,
+        group: m.group,
+        objection: m.objection,
+        citations: m.citations.map((c) => ({ ref: c.stable_ref, text: c.excerpt })),
+      })),
+    };
+    const encoded = JSON.stringify(input);
+    if (
+      db
+        .prepare('SELECT 1 FROM synthesis_attempt WHERE recipe=? AND input=? AND error IS NULL LIMIT 1')
+        .get(synthesisRecipe, encoded)
+    )
+      continue;
+    const prior = db.prepare('SELECT * FROM extraction_state').get();
+    db.exec('COMMIT');
+    if (history.isTransaction) history.exec('COMMIT');
+    calls++;
+    let answer,
+      accepted: string | null = null,
+      problem: string | null = null;
+    const ids = input.members.map((m) => m.id).sort();
+    try {
+      answer = await requestCompletion(synthesisPrompt, input);
+      if (answer.finish !== 'stop') throw Error('Incomplete synthesis: ' + answer.finish);
+      const result = JSON.parse(answer.raw);
+      if (result.conclusion !== null || result.members?.length) {
+        if (
+          typeof result.conclusion !== 'string' ||
+          !result.conclusion.trim() ||
+          !Array.isArray(result.members) ||
+          JSON.stringify([...result.members].sort()) !== JSON.stringify(ids)
+        )
+          throw Error('Invalid synthesis or contribution references');
+        accepted = result.conclusion;
+      }
+    } catch (e) {
+      problem = String(e);
+    }
+    db.exec('BEGIN IMMEDIATE');
+    verify();
+    const current = db
+      .prepare('SELECT fingerprint,current_id FROM crystal_basis WHERE cluster=?')
+      .get(row.cluster);
+    if (
+      !current ||
+      current.fingerprint !== row.fingerprint ||
+      current.current_id ||
+      JSON.stringify(db.prepare('SELECT * FROM extraction_state').get()) !== JSON.stringify(prior)
+    )
+      throw Error('Stale synthesis basis');
+    db.prepare('INSERT INTO synthesis_attempt(recipe,input,answer,error) VALUES(?,?,?,?)').run(
+      synthesisRecipe,
+      JSON.stringify(input),
+      JSON.stringify(answer ?? null),
+      problem,
+    );
+    if (accepted) {
+      db.prepare('INSERT OR IGNORE INTO synthesis_proposal VALUES(?,?,?)').run(
+        digest([synthesisRecipe, input, accepted]),
+        accepted,
+        JSON.stringify(ids),
+      );
+      db.prepare('UPDATE crystal_basis SET fingerprint=NULL WHERE cluster=?').run(row.cluster);
+      reconcileCrystals(history, db, H);
+    }
+    if (problem) {
+      db.exec('COMMIT');
+      throw Error(problem);
+    }
+  }
+  return { calls, H, recipe: synthesisRecipe };
 }
 
 export function inspectCrystals(

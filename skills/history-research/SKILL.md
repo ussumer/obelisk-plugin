@@ -37,10 +37,11 @@ export default ({ fts, sessionWindow, resolve }) =>
 
 ## 从图概览下钻到原文
 
-在当前工作区使用图时运行下列命令。将 SKILL 替换为已安装的 history-research 目录。随包示例回答“归档格式被替换后，哪项计划需要复核，为什么”，并返回每次调用和原文，便于复核。
+在当前工作区使用图时运行下列命令。将 SKILL 替换为已安装的 history-research 目录。随包示例默认列出可选主题。将主题名或 ID 放在 -- 后，可追踪其变更和受影响的计划；第二个可选参数是用于原文回退的 FTS 查询。
 
 ~~~sh
 node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs"
+node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs" -- "$TOPIC" "$FTS_QUERY"
 node "$SKILL/scripts/query.mjs" --graph /path/to/history.sqlite ./review.mjs
 node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 ~~~

@@ -1,5 +1,4 @@
-// Which plan needs review after the archive format replacement?
-export default function downstream({ graph, graphStatus, fts, resolve }) {
+export default function downstream({ graph, graphStatus, fts, resolve }, [selection, fallbackQuery] = []) {
   const calls = [],
     context = [];
   function record(tool, args, fn) {
@@ -13,7 +12,8 @@ export default function downstream({ graph, graphStatus, fts, resolve }) {
     context.push({ ref, speaker, timestamp, raw: bytes });
   }
   function fallback(reason) {
-    const hits = record('fts', ['replace OR depends OR release', { limit: 20 }], fts);
+    const term = fallbackQuery ?? selection;
+    const hits = term ? record('fts', [term, { limit: 20 }], fts) : [];
     for (const hit of hits) raw(hit.stable_ref, hit.speaker, hit.timestamp);
     return {
       mode: 'raw',
@@ -27,9 +27,8 @@ export default function downstream({ graph, graphStatus, fts, resolve }) {
   if (!graph) return fallback(graphStatus?.reason ?? 'not_requested');
   const overview = record('graphOverview', [{}], graph.graphOverview);
   if (overview.lagging) return fallback('lagging');
-  const topic = overview.topics.items.find((t) => t.topic === 'archive format');
-  if (!topic) return fallback('topic_not_on_page');
-  const history = record('claimHistory', [topic.id], graph.claimHistory);
+  if (!selection) return { mode: 'topics', topics: overview.topics, calls };
+  const history = record('claimHistory', [selection], graph.claimHistory);
   const replacement = history.relations.items.find((edge) => edge.type === 'replaces');
   if (!replacement) return fallback('replacement_not_on_page');
   const links = record(

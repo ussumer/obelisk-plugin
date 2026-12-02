@@ -94,7 +94,8 @@ export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: stri
     throw Error('schema_incompatible');
   }
   const x = db.prepare('SELECT * FROM extraction_state').get();
-  if (!x || (x.validator !== validatorVersion && !(phase && x.validator === 5))) throw Error('extraction_unavailable');
+  if (!x || (x.validator !== validatorVersion && !(phase && x.validator === 5)))
+    throw Error('extraction_unavailable');
   if (
     !Number.isSafeInteger(x.H) ||
     Number(x.H) > H ||

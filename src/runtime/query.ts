@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { QueryGraph } from './graph/query-binding.js';
 import type { Phase } from './graph/freeze.js';
 
-export function runQuery(database: string, script: string, graph?: QueryGraph) {
+export function runQuery(database: string, script: string, graph?: QueryGraph, params: string[] = []) {
   const dir = dirname(fileURLToPath(import.meta.url)),
     db = realpathSync(database),
     query = realpathSync(script);
@@ -37,6 +37,7 @@ export function runQuery(database: string, script: string, graph?: QueryGraph) {
         query,
         process.env.PENGUIN_SESSION_ID?.trim() ?? '',
         JSON.stringify(request ?? null),
+        ...params,
       ],
       {
         stdio: ['ignore', 'inherit', 'inherit', 'pipe'],
@@ -58,6 +59,8 @@ export function runQuery(database: string, script: string, graph?: QueryGraph) {
 }
 export function queryMain() {
   const args = process.argv.slice(2);
+  const split = args.indexOf('--');
+  const params = split < 0 ? [] : args.splice(split).slice(1);
   if (args[0] === '--snapshot' && args.length === 3) {
     const directory = realpathSync(args[1]),
       phase = JSON.parse(readFileSync(join(directory, 'phase.json'), 'utf8')) as Phase;
@@ -69,7 +72,7 @@ export function queryMain() {
       existsSync(history + '-journal')
     )
       throw Error('Invalid frozen history');
-    process.exitCode = runQuery(history, args[2], { phase, workspace: phase.workspace });
+    process.exitCode = runQuery(history, args[2], { phase, workspace: phase.workspace }, params);
     return;
   }
   const requested = args[0] === '--graph';
@@ -79,8 +82,10 @@ export function queryMain() {
       syncWorkspace(),
       args[0],
       requested ? { workspace: realpathSync(process.cwd()) } : undefined,
+      params,
     );
-  else if (args.length === 2) process.exitCode = runQuery(args[0], args[1], requested ? {} : undefined);
+  else if (args.length === 2)
+    process.exitCode = runQuery(args[0], args[1], requested ? {} : undefined, params);
   else throw Error('Usage: query.mjs [--graph] [DATABASE] SCRIPT.mjs | --snapshot DIR SCRIPT.mjs');
 }
 if (isEntry(import.meta.url)) queryMain();

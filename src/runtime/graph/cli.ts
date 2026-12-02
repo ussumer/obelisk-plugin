@@ -1,5 +1,6 @@
 import { freeze, frozenPair } from './freeze.js';
 import {
+  synthesizeCrystals,
   currentSourceRules,
   inspectCrystals,
   reevaluateCrystal,
@@ -39,9 +40,13 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
     command = 'crystal-' + (args[0] ?? 'list');
     args = args.slice(1);
   }
-  const crystalWrite = ['crystal-sync', 'crystal-confirm', 'crystal-dismiss', 'crystal-reevaluate'].includes(
-    command,
-  );
+  const crystalWrite = [
+    'crystal-synthesize',
+    'crystal-sync',
+    'crystal-confirm',
+    'crystal-dismiss',
+    'crystal-reevaluate',
+  ].includes(command);
   const crystalRead = command === 'crystal-list' || command === 'crystal-show';
   if (
     !crystalRead &&
@@ -128,7 +133,10 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
   const format = formats.get(bucket);
   if (!format) throw new Error('Expected day|week|month');
   const maxCalls = Number(flags.get('--max-calls'));
-  if (command === 'extract' && (!flags.has('--max-calls') || !Number.isSafeInteger(maxCalls) || maxCalls < 0))
+  if (
+    (command === 'extract' || command === 'crystal-synthesize') &&
+    (!flags.has('--max-calls') || !Number.isSafeInteger(maxCalls) || maxCalls < 0)
+  )
     throw new Error('graph extract requires --max-calls N');
   const writing = ['refresh', 'build', 'extract'].includes(command) || crystalWrite;
   if (!target && command === 'refresh') throw new Error('Missing graph: run graph build');
@@ -210,6 +218,21 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       )
         throw Error('Frozen graph watermark or recipe mismatch');
       const current = start === raw.head && JSON.stringify(coverage) === JSON.stringify(saved());
+      const graphIdentity = statSync(graphFile, { bigint: true });
+      const recheck = () => {
+        checkFile();
+        const file = statSync(graphFile, { bigint: true });
+        if (file.ino !== graphIdentity.ino || file.dev !== graphIdentity.dev)
+          throw Error('Graph replaced during extraction');
+        const fresh = binding(history, historyFile, selected, flags.get('--manifest'), pair);
+        if (
+          fresh.workspace !== raw.workspace ||
+          fresh.generation !== raw.generation ||
+          fresh.head !== raw.head ||
+          historyPrefix(history, start, state!.processed_prefix).digest !== prefix.digest
+        )
+          throw Error('History snapshot changed during extraction');
+      };
       if (crystalRead || crystalWrite || command === 'freeze') {
         const id = flags.get('--id');
         let result: unknown;
@@ -262,7 +285,9 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
             );
           } else {
             const sync = reconcileCrystals(history, graph, raw.head);
-            if (command === 'crystal-sync') result = sync;
+            if (command === 'crystal-synthesize')
+              result = await synthesizeCrystals(history, graph, raw.head, maxCalls, recheck);
+            else if (command === 'crystal-sync') result = sync;
             else if (!id) throw Error('Expected --id');
             else if (command === 'crystal-reevaluate') result = reevaluateCrystal(graph, id, raw.head);
             else result = reviewCrystal(graph, id, command.slice(8), flags.get('--text'), raw.head);
@@ -276,16 +301,6 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       if (command === 'extract') {
         if (start !== raw.head || JSON.stringify(coverage) !== JSON.stringify(saved()))
           throw new Error('Refresh graph evidence before extraction');
-        const graphIdentity = statSync(graphFile, {bigint:true});
-        const recheck = () => {
-          checkFile();
-          const file = statSync(graphFile, {bigint:true});
-          if (file.ino !== graphIdentity.ino || file.dev !== graphIdentity.dev) throw Error('Graph replaced during extraction');
-          const fresh = binding(history, historyFile, selected, flags.get('--manifest'), pair);
-          if (fresh.workspace !== raw.workspace || fresh.generation !== raw.generation ||
-              fresh.head !== start || historyPrefix(history, start, state!.processed_prefix).digest !== prefix.digest)
-            throw Error('History snapshot changed during extraction');
-        };
         const result = await extract(history, graph, adapter, maxCalls, recheck);
         const crystals = has(graph, 'crystal_basis')
           ? reconcileCrystals(history, graph, raw.head)
@@ -300,7 +315,8 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
           const diverged =
             command === 'build' &&
             (!matches ||
-              historyPrefix(history, Number(state!.processed_seq), state!.processed_prefix).digest !== state!.processed_prefix);
+              historyPrefix(history, Number(state!.processed_seq), state!.processed_prefix).digest !==
+                state!.processed_prefix);
           if (diverged) {
             clearExtraction(graph, true);
             for (const table of [

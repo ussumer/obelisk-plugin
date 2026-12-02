@@ -21,7 +21,8 @@ export interface Citation {
 
 export interface Origin {
   channel: string;
-  target: string;
+  target: string | null;
+  input?: string;
   output: string;
   lineage: string;
   proof: string;
@@ -29,30 +30,34 @@ export interface Origin {
   description: string;
 }
 
-// A transcript name is never positive proof. Direct measurements by different
-// mechanisms can corroborate each other. Reads, arbitrary shell code, package
-// scripts and repeated invocations of the same mechanism add no new channel.
-function measurement(name: string | null, input: unknown) {
-  if (!['exec_command', 'Bash', 'bash'].includes(name ?? '') || !input || typeof input !== 'object') return;
-  const x = input as Record<string, unknown>,
-    cmd = x.cmd ?? x.command;
-  if (typeof cmd !== 'string' || !/^[\w./:= -]+$/.test(cmd)) return;
-  // Require a concrete input as well as the mechanism. Two wrapper names or
-  // fresh call IDs do not distinguish measurements of the same artifact.
-  const match =
-    /^(tsc --noEmit (?:--project|-p)|node --test|(?:python -m )?pytest|git diff --check --) ([\w./-]+)$/.exec(
-      cmd,
-    );
-  if (!match || match[2].startsWith('-') || match[2].split('/').includes('..')) return;
-  const target = match[2].replace(/^(\.\/)+/, '');
-  return {
-    channel: match[1].startsWith('tsc')
-      ? 'compiler'
-      : match[1].startsWith('git')
-        ? 'repository check'
-        : 'test runner',
-    target,
-  };
+// Prefer the recorded object selector over process names, call IDs or timings.
+function measurement(input: unknown, cwd: unknown) {
+  if (!input || typeof input !== 'object') return { channel: 'native call', target: null };
+  const args = input as Record<string, unknown>;
+  const cmd = args.cmd ?? args.command;
+  let path = args.path ?? args.file_path ?? args.file ?? args.filename ?? args.target;
+  // Shell text is opaque. Only an unambiguous simple path operand provides a narrower
+  // scope than the workspace. Shell expansions, streams and extra words do not.
+  if (!path && typeof cmd === 'string' && typeof cwd === 'string' && isAbsolute(cwd)) {
+    const argv = cmd.trim().split(/\s+/);
+    const operands = argv.slice(1).filter((arg) => !arg.startsWith('-'));
+    path =
+      argv.every((arg) => /^[\w./:=+-]+$/.test(arg)) &&
+      operands.length === 1 &&
+      (operands[0].includes('/') ||
+        operands[0].includes('.') ||
+        argv.includes('-p') ||
+        argv.includes('--project'))
+        ? operands[0]
+        : undefined;
+  }
+  if (typeof path === 'string' && path && typeof cwd === 'string' && isAbsolute(cwd))
+    return { channel: 'artifact', target: resolve(cwd, path) };
+  const resource = args.url ?? args.uri;
+  if (typeof resource === 'string' && resource) return { channel: 'resource', target: resource };
+  const selector = args.object_id ?? args.resource_id ?? args.sample_id;
+  if (typeof selector === 'string' && selector) return { channel: 'object', target: selector };
+  return { channel: 'native call', target: null };
 }
 
 export function originReader(history: DatabaseSync, graph: DatabaseSync) {
@@ -70,36 +75,68 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
       c.ref_type !== 'record' ||
       !(
         (authority === 'tool_fact' && stance === 'observed') ||
-        (authority === 'user_decision' && stance === 'adopted')
+        (authority === 'user_decision' && stance === 'adopted') ||
+        (authority === 'firsthand_account' && stance === 'observed')
       )
     )
       return null;
     const raw = JSON.parse(resolveRef(history, c.stable_ref).toString('utf8'));
     const native = header.get(c.source, c.session, c.segment)?.raw;
     const h = native instanceof Uint8Array ? JSON.parse(Buffer.from(native).toString()) : {};
-    // Exclude derived sessions even when the child's own surviving lines have
-    // distinct text. M1 already excludes Codex mirrors and DSH inherited seeds.
+    let session = c.session,
+      segment = c.segment,
+      first = h;
+    const visited = new Set<string>();
+    while (true) {
+      if (visited.has(session)) return null;
+      visited.add(session);
+      const file = adapterFor(c.source).parentTranscript?.(segment);
+      const sub = first.payload?.source?.subagent;
+      const parent =
+        first.parentSession ??
+        first.parentSessionId ??
+        first.payload?.forked_from_id ??
+        first.payload?.parent_session_id ??
+        sub?.thread_spawn?.parent_thread_id ??
+        (session === c.session ? raw.parentSessionId : undefined);
+      if (!file && !parent) {
+        if (sub || first.isSidechain || (session === c.session && raw.isSidechain)) return null;
+        break;
+      }
+      const matches = graph
+        .prepare(
+          'SELECT DISTINCT session,segment FROM evidence WHERE source=? AND ' +
+            (file ? 'segment=?' : 'session=?') +
+            ' LIMIT 2',
+        )
+        .all(c.source, file ?? parent);
+      if (matches.length !== 1) return null;
+      session = String(matches[0].session);
+      segment = String(matches[0].segment);
+      const bytes = header.get(c.source, session, segment)?.raw;
+      if (!(bytes instanceof Uint8Array)) return null;
+      first = JSON.parse(Buffer.from(bytes).toString());
+    }
+    const lineage = JSON.stringify([c.source, session]);
     if (
-      adapterFor(c.source).parentTranscript?.(c.segment) ||
-      h.parentSession ||
-      h.parentSessionId ||
-      h.payload?.forked_from_id ||
-      h.payload?.source?.subagent ||
-      h.payload?.parent_session_id ||
-      raw.isSidechain ||
-      raw.parentSessionId
+      (authority === 'user_decision' && stance === 'adopted' && c.speaker === 'user') ||
+      (authority === 'firsthand_account' &&
+        stance === 'observed' &&
+        ['user', 'assistant'].includes(c.speaker))
     )
-      return null;
-    const lineage = JSON.stringify([c.source, c.session]);
-    if (authority === 'user_decision' && stance === 'adopted' && c.speaker === 'user')
       return {
-        channel: 'workspace user decision',
-        target: 'workspace user',
-        output: hash(c.excerpt),
+        channel: 'conversation',
+        target: lineage,
+        output: hash(
+          String(JSON.parse(c.path).reduce((v: any, k: string | number) => v?.[k], raw))
+            .normalize('NFKC')
+            .replace(/\s+/g, ' ')
+            .trim(),
+        ),
         lineage,
         proof: c.stable_ref,
         proof_time: c.event_time,
-        description: 'direct adoption',
+        description: authority === 'user_decision' ? 'direct adoption' : 'firsthand account',
       };
     if (authority !== 'tool_fact' || stance !== 'observed' || c.speaker !== 'tool' || !lookup) return null;
     const results = toolEvents(c.source, raw).filter((x) => x.kind === 'result');
@@ -117,21 +154,25 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
       (x) => x.kind === 'call' && x.id === results[0].id,
     );
     if (events.length !== 1 || events[0].kind !== 'call') return null;
-    const measured = measurement(events[0].name, events[0].input);
-    if (!measured) return null;
-    const args = events[0].input as Record<string, unknown>;
-    const cwd = args.workdir ?? args.cwd ?? h.payload?.cwd ?? h.payload?.workspace ?? h.cwd ?? raw.cwd;
-    if (typeof cwd !== 'string' || !isAbsolute(cwd)) return null;
-    const target = resolve(cwd, measured.target);
+    const args = events[0].input as Record<string, unknown> | null;
+    const cwd = args?.workdir ?? args?.cwd ?? h.payload?.cwd ?? h.payload?.workspace ?? h.cwd ?? raw.cwd;
+    const measured = measurement(args, cwd);
+    const canonical = (_: string, value: unknown) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value;
     return {
       ...measured,
-      target,
+      input: hash(JSON.stringify([events[0].name, cwd ?? null, args], canonical)),
       output: hash(results[0].content.normalize('NFKC').replace(/\s+/g, ' ').trim()),
       lineage,
       proof: ref,
       proof_time: present.get(ref)!.event_time as string | null,
       description:
-        (results[0].failed ? 'failed' : 'observed') + ' native ' + measured.channel + ' on ' + target,
+        (results[0].failed ? 'failed' : 'observed') +
+        ' native ' +
+        measured.channel +
+        (measured.target ? ' on ' + measured.target : ''),
     };
   };
 }

@@ -11,9 +11,12 @@ test('compatible host endpoint, model and prompt identify the cached extraction'
     for await (const bytes of req) data += bytes;
     received.push({ path: req.url, auth: req.headers.authorization, body: JSON.parse(data) });
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ model: 'served-version-42', choices: [
-      { finish_reason: 'stop', message: { content: '{}' } },
-    ] }));
+    res.end(
+      JSON.stringify({
+        model: 'served-version-42',
+        choices: [{ finish_reason: 'stop', message: { content: '{}' } }],
+      }),
+    );
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
@@ -21,12 +24,16 @@ test('compatible host endpoint, model and prompt identify the cached extraction'
   const run = async (url, model, invoke = false) => {
     const program = [
       "import {configuredExtractor as x, recipe} from './skills/history-research/scripts/graph/extractor.js'",
-      invoke ? "await x.run({build:recipe, evidence:[]})" : '',
-      "console.log(x.recipe)",
+      invoke ? 'await x.run({build:recipe, evidence:[]})' : '',
+      'console.log(x.recipe)',
     ].join('\n');
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program], {
-      env: { PATH: process.env.PATH, OBELISK_EXTRACT_BASE_URL: url, OBELISK_EXTRACT_MODEL: model,
-        OBELISK_EXTRACT_KEY: 'local-fixture' },
+      env: {
+        PATH: process.env.PATH,
+        OBELISK_EXTRACT_BASE_URL: url,
+        OBELISK_EXTRACT_MODEL: model,
+        OBELISK_EXTRACT_KEY: 'local-fixture',
+      },
     });
     return stdout.trim();
   };

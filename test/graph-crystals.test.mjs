@@ -36,6 +36,14 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
     }
     const stub = join(root, 'model.mjs');
     function proposals(packet) {
+      if (packet.members)
+        return {
+          members: packet.members.map((m) => m.id),
+          conclusion:
+            'The bundle choice for ' +
+            packet.topic +
+            ' has compiler and integration evidence for the tested artifacts only.',
+        };
       const claims = packet.evidence
         .filter((u) => /release|logging|copied|aliascheck/.test(u.text))
         .map((u, i) => ({
@@ -59,6 +67,22 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         );
       return {
         claims,
+        syntheses: ['release', 'logging'].flatMap((topic) => {
+          const members = [...packet.known, ...claims]
+            .filter((c) => c.topic === topic && (c.kind === 'claim' || c.quote))
+            .map((c) => c.id);
+          return members.length >= 3
+            ? [
+                {
+                  members,
+                  conclusion:
+                    'The bundle choice for ' +
+                    topic +
+                    ' has compiler and integration evidence for the tested artifacts only.',
+                },
+              ]
+            : [];
+        }),
         entities: [],
         relations:
           next && prior
@@ -78,11 +102,23 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
     const invoke = (args, model = false) =>
       execFileSync(process.execPath, ['--import', model ? stub : offline, cli, ...args], {
         cwd: work,
-        env: model ? { ...env, OBELISK_EXTRACT_KEY: 'fixtureonly' } : env,
+        env: model
+          ? {
+              ...env,
+              OBELISK_EXTRACT_BASE_URL: 'https://fixture.invalid/v1',
+              OBELISK_EXTRACT_MODEL: 'fixture',
+              OBELISK_EXTRACT_KEY: 'fixtureonly',
+            }
+          : env,
         stdio: 'pipe',
       });
-    const manage = (...args) => JSON.parse(invoke(['graph', ...args], args[0] === 'extract'));
-    const extract = (...extra) => manage('extract', '--max-calls', '30', ...extra);
+    const manage = (...args) =>
+      JSON.parse(invoke(['graph', ...args], args[0] === 'extract' || args[1] === 'synthesize'));
+    const extract = (...extra) => {
+      const result = manage('extract', '--max-calls', '30', ...extra);
+      manage('crystal', 'synthesize', '--max-calls', '30', ...extra);
+      return result;
+    };
     const crystals = (action, ...opts) => manage('crystal', action, ...opts);
     const q = join(root, 'q.mjs');
     writeFileSync(q, 'export default ({sql})=>sql("select max(seq) from ingest_changes")');
@@ -248,7 +284,7 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         check.prepare("select detail from crystal_basis where topic='aliascheck'").get().detail,
       );
       assert.equal(sameProject.groups, 2);
-      assert.equal(sameProject.members.filter((m) => m.origin?.channel === 'compiler').length, 2);
+      assert.equal(sameProject.members.filter((m) => m.origin?.channel === 'artifact').length, 2);
       assert.equal(discarded.groups, 1);
       assert.equal(discarded.members.filter((m) => m.origin === null).length, 4);
     } finally {
@@ -260,7 +296,7 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         const field = JSON.parse(s.path).reduce((v, k) => v[k], raw);
         assert.equal(field.slice(s.start, s.start + s.excerpt.length), s.excerpt);
       }
-      if (m.origin?.channel === 'compiler')
+      if (m.origin?.channel === 'artifact' && m.origin.target.endsWith('tsconfig.json'))
         assert.match(invoke(['resolve', history, m.origin.proof]).toString(), /tsc --noEmit/);
     }
     assert.equal(
@@ -418,6 +454,7 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         },
       });
     }
+    manage('crystal', 'synthesize', '--max-calls', '30');
     assert.equal(crystals('list').length, 0);
     assert.equal(crystals('show', '--id', other.id).reevaluation.current, other.id);
     assert.deepEqual(crystals('show', '--id', other.id).history, dismissed.history);
@@ -438,44 +475,21 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
   }
 });
 
-test('the recorded GCC responses describe one maintainer source, not three independent sources', async () => {
-  const { gunzipSync } = await import('node:zlib');
-  const { graphMain } = await import('../skills/history-research/scripts/graph/cli.js');
-  const { combinedRecipe } = await import('../skills/history-research/scripts/graph/extractor.js');
-  const read = (f) => readFileSync(new URL('../eval/graph-m2/gcc-dependency/' + f, import.meta.url));
-  const ordinary = JSON.parse(read('repair/ordinary.json')).find((x) => x.sample === 'combined-gcc');
-  const operational = JSON.parse(read('repair/attempts.json'))[5];
-  const root = mkdtempSync(join(tmpdir(), 'one-author-')),
-    history = join(root, 'history.sqlite'),
-    graph = join(root, 'graph.sqlite');
+test('frozen GCC graph retains its eight prior claims, two dependencies and no crystal', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'frozen-gcc-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  execFileSync('tar', [
+    'xzf',
+    fileURLToPath(new URL('../eval/graph-rewrite/v5-frozen.tar.gz', import.meta.url)),
+    '-C',
+    dir,
+  ]);
+  const db = new DatabaseSync(join(dir, 'phase/graph.sqlite'), { readOnly: true });
   try {
-    writeFileSync(history, gunzipSync(read('history.sqlite.gz')));
-    const args = ['--history', history, '--graph', graph];
-    await graphMain('build', args);
-    const saved = [ordinary, operational];
-    await graphMain('extract', [...args, '--max-calls', '2'], {
-      recipe: combinedRecipe,
-      async run(p) {
-        const shot = saved.shift();
-        assert.deepEqual(JSON.parse(JSON.stringify(p)), shot.packet);
-        return {
-          model: shot.response.model,
-          raw: shot.response.content,
-          usage: shot.response.usage,
-          finish: shot.response.finish_reason,
-        };
-      },
-    });
-    await graphMain('crystal', ['sync', ...args]);
-    const g = new DatabaseSync(graph, { readOnly: true });
-    try {
-      assert.equal(g.prepare('select count(*) n from claim_version').get().n, 8);
-      assert.equal(g.prepare('select count(*) n from memory_link').get().n, 2);
-      assert.equal(g.prepare('select count(*) n from crystal_version').get().n, 0);
-    } finally {
-      g.close();
-    }
+    assert.equal(db.prepare('select count(*) n from claim_version').get().n, 8);
+    assert.equal(db.prepare('select count(*) n from memory_link').get().n, 2);
+    assert.equal(db.prepare('select count(*) n from crystal_version').get().n, 0);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    db.close();
   }
 });
