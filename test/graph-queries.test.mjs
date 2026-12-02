@@ -331,3 +331,85 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     [null, 'prefix_mismatch', 1],
   );
 });
+
+test('graph evidence previews resolve at UTF-16 boundaries in the default workspace', async (t) => {
+  const { cwd, env, query } = fixture(t);
+  const texts = [158, 159, 160].map((pos, i) => 'Keep archive '.padEnd(pos, String(i)) + '😀中文尾句。');
+  writeFileSync(
+    join(env.OBELISK_PENGUIN_ROOT, 'spans.jsonl'),
+    line({ type: 'session_meta', payload: { session_id: 'spans', workspace: cwd } }) +
+      texts
+        .map((text) =>
+          line({
+            type: 'model_msg',
+            timestamp: '2026-11-01T00:00:00Z',
+            payload: { type: 'text', role: 'user', text: 'Header.\n' + text },
+          }),
+        )
+        .join(''),
+  );
+  query([], "({sql})=>sql('select count(*) from records')");
+  const dir = join(env.OBELISK_DATA_HOME, 'projects', createHash('sha256').update(cwd).digest('hex'));
+  const args = ['--history', join(dir, 'history.sqlite'), '--graph', join(dir, 'graph.sqlite')];
+  await graphMain('build', args);
+  await graphMain('extract', [...args, '--max-calls', '10'], {
+    recipe: 'preview-spans',
+    async run(p) {
+      const units = p.evidence.filter((u) => texts.includes(u.text));
+      return {
+        model: 'fixture',
+        usage: {},
+        raw: JSON.stringify({
+          claims: units.map((u, i) => ({
+            id: 'c' + i,
+            e: u.e,
+            quote: u.text,
+            anchor: 'archive',
+            topic: 'archive',
+            authority: 'attributed_report',
+            stance: 'reported',
+          })),
+          entities: units.map((u, i) => ({ id: 'n' + i, e: u.e, name: u.text })),
+          relations: [],
+          dependencies: [],
+        }),
+      };
+    },
+  });
+  const rows = query(
+    ['--graph'],
+    String(({ graph: g, resolve }) => {
+      const versions = g.claimHistory('archive').versions.items;
+      const entities = g.graphSql('select id from entity');
+      return [...versions, ...entities].map((v) => {
+        const s = g.drillDown(v.id).evidence.items[0];
+        const field = s.path.reduce((x, k) => x[k], JSON.parse(resolve(s.stable_ref)));
+        return {
+          excerpt: s.excerpt,
+          version: v.excerpt,
+          role: s.role,
+          start: s.start,
+          end: s.end,
+          fullEnd: s.fullEnd,
+          full: field.slice(s.start, s.fullEnd),
+          reproduced: field.slice(s.start, s.end),
+        };
+      });
+    }),
+  );
+  assert.equal(rows.length, 6);
+  for (const text of texts) {
+    const matching = rows.filter((r) => r.full === text);
+    assert.deepEqual(matching.map((r) => r.role).sort(), ['mention', 'support']);
+    const expected = text.slice(0, text.indexOf('😀') === 159 ? 159 : 160);
+    for (const r of matching) {
+      assert.equal(r.start, 'Header.\n'.length);
+      assert.equal(r.end, r.start + expected.length);
+      assert.equal(r.fullEnd, r.start + text.length);
+      assert.ok(r.excerpt.isWellFormed());
+      assert.equal(r.excerpt, expected);
+      assert.equal(r.reproduced, r.excerpt);
+      if (r.role === 'support') assert.equal(r.version, expected);
+    }
+  }
+});

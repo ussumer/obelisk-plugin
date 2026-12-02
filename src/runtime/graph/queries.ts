@@ -40,7 +40,20 @@ function predicate(col: string, r: ReturnType<typeof window>) {
   };
 }
 const topicId = (name: string) => 'topic:' + name;
-const clip = (s: unknown) => (typeof s === 'string' ? s.slice(0, 160) : s);
+function clip(text: string): string;
+function clip(text: unknown): unknown;
+function clip(text: unknown) {
+  if (typeof text !== 'string' || text.length <= 160) return text;
+  // UTF-16 offsets refer to the decoded field. Leave a crossing code point
+  // wholly in the suffix so the preview remains a literal prefix.
+  const point = text.codePointAt(159)!;
+  return text.slice(0, point > 0xffff ? 159 : 160);
+}
+function evidenceSpan(start: number, text: string) {
+  const excerpt = clip(text);
+  const end = start + excerpt.length;
+  return { end, excerpt, ...(excerpt.length < text.length ? { fullEnd: start + text.length } : {}) };
+}
 export function graphQueries(db: DatabaseSync, b: QueryBinding) {
   const revision = hash(
     JSON.stringify([
@@ -99,8 +112,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     ).map((s) => ({
       ...s,
       path: JSON.parse(String(s.path)),
-      end: Number(s.start) + String(s.excerpt).length,
-      excerpt: clip(s.excerpt),
+      ...evidenceSpan(Number(s.start), String(s.excerpt)),
     }));
   }
   function annotated(edge: Row) {
@@ -140,13 +152,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     const confirmed =
       b.crystals && !b.lagging
         ? queryPage(
-            "SELECT id,topic,subject,substr(conclusion,1,160) AS excerpt,event_time FROM crystal_version JOIN crystal_basis USING(cluster) WHERE id=current_id AND status='confirmed' AND " +
+            "SELECT id,topic,subject,conclusion AS excerpt,event_time FROM crystal_version JOIN crystal_basis USING(cluster) WHERE id=current_id AND status='confirmed' AND " +
               w.sql +
               ' ORDER BY id',
             w.args,
             scope,
             o,
             'confirmed',
+            (r) => ({ ...r, excerpt: clip(r.excerpt) }),
           )
         : pagination(scope, o, 'confirmed').finish([]);
     const disputes = edgePage(
@@ -205,7 +218,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     const filter = topic ? 'topic=?' : 'id=?',
       value = String(topic || id);
     const versions = queryPage(
-      'SELECT id,subject,substr(statement,1,160) AS excerpt,authority,stance,condition,event_time FROM claim_version WHERE ' +
+      'SELECT id,subject,statement AS excerpt,authority,stance,condition,event_time FROM claim_version WHERE ' +
         filter +
         ' AND ' +
         w.sql +
@@ -214,6 +227,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       scope,
       o,
       'versions',
+      (r) => ({ ...r, excerpt: clip(r.excerpt) }),
     );
     const ids = 'SELECT id FROM claim_version WHERE ' + filter + ' AND ' + w.sql;
     const relations = edgePage(
@@ -350,8 +364,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         {
           ...s,
           path: JSON.parse(String(s.path)),
-          end: Number(s.start) + String(s.excerpt).length,
-          excerpt: clip(s.excerpt),
+          ...evidenceSpan(Number(s.start), String(s.excerpt)),
         },
         'mention',
       );
@@ -383,8 +396,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
               event_time: s.event_time,
               path: JSON.parse(s.path),
               start: s.start,
-              end: Number(s.start) + String(s.excerpt).length,
-              excerpt: clip(s.excerpt),
+              ...evidenceSpan(Number(s.start), String(s.excerpt)),
               visible,
             },
             m.objection ? 'refutation' : 'support',

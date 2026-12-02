@@ -60,3 +60,22 @@ M4_INSTALLED_RUNNER="$runner" npm test
 **边界。** 只读授权作用于完整数据库文件。未绑定的共享手工归档可以按原有显式授权运行 Stage 1，不能据图中的 workspace 标签将其变成一个隔离的冻结原库。图 SQL 可读已选快照中的审计与历史表，当前确认概览只选仍有效的确认结论。关系搜索按 ID 确定性排序，优先最少跳数；工作上限为 256 条不同的边，有界未找到不能证明整个历史中没有路径。上下文截断、缺口和额外原文需求由调用者按返回标志继续检查。原语输出成本不等于数据库 IO，也不包含模型作答成本。
 
 **最终执行侧自测。** Node 24.14.0 和 26.13.1 各完成独立 npm pack 和 Penguin 0.2.20 安装。两个 npm 包的 SHA-256 相同，为 88464ddb5a681f3b795c840b49465fa6d888e36e5f6e68d4d4b2f787df2e86d4。安装定向测试每版 5/5，全量 npm test 每版 64/64，均零失败、零跳过；大小写别名夹具在 /mnt/c 运行，其余使用 Linux 临时目录和同一份编译产物。首轮全量发现普通查询的 Object.keys 接口从五项变为七项，已在入口修正为显式图模式才扩展接口，原回归断言保持不变。执行侧等待计划独立验收。
+
+## M4 返修 · 短摘录与原文字段的右端点
+
+c0376b7 的独立反例在 UTF-16 位置 159 放置 😀，原始证据共 169 个代码单元。旧下钻直接取前 160 个单元，留下单独的高代理项；同时返回的 end 仍指向完整证据末尾。版本和确认概览又由 SQLite 按码点截断，同一长度限制在不同入口产生了不同的前缀。
+
+修复在查询层统一以 160 个 UTF-16 代码单元为上限。如果边界切开代理对，退到该码点之前。版本预览、确认结论、关系理由、诊断以及支持、实体提及、结晶成员的摘录共用同一规则。带位置的摘录用 [start,end) 对应实际返回文字；截断时另带 fullEnd，对应完整证据的右开端点。整条调用引用仍可通过 resolve 获取。该约定保证码点完整，不做字素簇分词或原文归一化。
+
+新增默认工作区回归，从原生 Penguin 多行字段进入 Skill 同步、M2 发布、claimHistory 和 drillDown，再按路径读取 resolve 的原文。在边界相对位置 158、159、160 分别放置非 BMP 字符。六条支持/实体证据均从非零 start 精确切回短摘录，fullEnd 可恢复完整原句。计划侧原 span.mjs 在两个版本的新安装中均返回 previewUnits=159、previewWellFormed=true、reproduces=true。其报告字段 fullEnd 实际打印的是 s.end，值为 159；直接读取新 API 的 s.fullEnd 为 169。用旧安装生成的原库/图库可由新安装直接读取，无需重建或再次抽取。
+
+~~~sh
+node /mnt/c/dev/penguin/.m4-independent-y5jzpF/span.mjs "$runner"
+M4_INSTALLED_RUNNER="$runner" node --test test/graph-queries.test.mjs
+python eval/graph-m4/measure.py "$out/compare" "$runner"
+M4_INSTALLED_RUNNER="$runner" npm test
+~~~
+
+沿用 9c3ddfd 的同题口径，逐项比对两版复跑与各自已提交记录的 primitive_metrics、graph/fallback 的 calls、context 和原生位置，均一致。图路径仍为 9 次、5,277 字节、1,801 tokens；A 组与回退均为 4 次、1,415 字节、441 tokens；三者最终原文上下文均为 334 tokens。原始预登记和两份原始回执均保留。
+
+最终返修自测：Node 24.14.0、26.13.1 分别重新打包并安装到 Penguin 0.2.20 Agent State，安装入口定向各 4/4、全量各 65/65，零跳过。两版均另外核对独立反例及旧图库回读。
