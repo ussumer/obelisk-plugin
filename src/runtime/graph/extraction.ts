@@ -23,8 +23,10 @@ function sameModel(actual: string) {
   );
 }
 
+export const validatorVersion = 2;
+
 const schema = [
-  'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT)',
+  'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',
   'CREATE TABLE IF NOT EXISTS extraction_cache(key TEXT PRIMARY KEY,answer TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS extraction_attempt(id INTEGER PRIMARY KEY,key TEXT,input TEXT,model TEXT,raw_output TEXT,usage TEXT,elapsed_ms INTEGER,error TEXT)',
   'CREATE TABLE IF NOT EXISTS claim_version(id TEXT PRIMARY KEY,topic TEXT,subject TEXT,statement TEXT,condition TEXT,authority TEXT,stance TEXT,event_time TEXT)',
@@ -75,6 +77,13 @@ export async function extract(
   checkFile: () => void,
 ) {
   graph.exec(schema);
+  if (
+    !graph
+      .prepare('PRAGMA table_info(extraction_state)')
+      .all()
+      .some((c) => c.name === 'validator')
+  )
+    graph.exec('ALTER TABLE extraction_state ADD COLUMN validator INTEGER');
   const state = () =>
     graph
       .prepare('SELECT workspace,archive_generation,processed_seq,processed_prefix,build_id FROM graph_state')
@@ -84,6 +93,7 @@ export async function extract(
   const existing = graph.prepare('SELECT * FROM extraction_state WHERE singleton=1').get();
   if (
     existing?.recipe === adapter.recipe &&
+    existing.validator === validatorVersion &&
     existing.H === initial.processed_seq &&
     existing.prefix === initial.processed_prefix
   )
@@ -206,8 +216,14 @@ export async function extract(
   clearExtraction(graph, false);
   publish(graph, parts);
   graph
-    .prepare('INSERT INTO extraction_state VALUES(1,?,?,?,?)')
-    .run(adapter.recipe, initial.processed_seq, initial.processed_prefix, JSON.stringify(gaps));
+    .prepare('INSERT INTO extraction_state(singleton,recipe,H,prefix,gaps,validator) VALUES(1,?,?,?,?,?)')
+    .run(
+      adapter.recipe,
+      initial.processed_seq,
+      initial.processed_prefix,
+      JSON.stringify(gaps),
+      validatorVersion,
+    );
   return {
     recipe: adapter.recipe,
     H: initial.processed_seq,

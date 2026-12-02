@@ -67,7 +67,7 @@ const predicates: Record<string, string> = {
   challenges: 'challenges|质疑',
 };
 const location = (u: Unit) => hash(JSON.stringify([u.ref, u.path, u.start]));
-function relation(type: string, a: Endpoint, b: Endpoint, u: Unit) {
+function relation(type: string, a: Endpoint, b: Endpoint, u: Unit, endpoints: Iterable<Endpoint>) {
   if (u.reported) return false;
   const spot = location(u);
   const evo = ['replaces', 'confirms', 'enriches', 'challenges'].includes(type);
@@ -108,21 +108,48 @@ function relation(type: string, a: Endpoint, b: Endpoint, u: Unit) {
     )
   )
     return false;
-  // Match the asserted predicate between the named arguments. Proximity, time
-  // order and isolated keywords do not prove a relation. Unrecognised forms abstain.
-  const tail = '(?=$|[\\s.,;:!?。；，、]|[\\u3400-\\u9fff])';
-  const match = (pattern: string) => new RegExp('^(?:the |a |an )?' + pattern + tail, 'iu').test(text);
-  if (type === 'replaces')
+  // Consume the whole evidence sentence. A boundary after an object is not
+  // sufficient: what follows a comma may qualify or retract the assertion.
+  const label = /^[\p{L}\p{N}_-]+(?:[ .\/:@#][\p{L}\p{N}_-]+)*$/u;
+  if (!label.test(a.anchor) || !label.test(b.anchor)) return false;
+  const match = (pattern: string) =>
+    new RegExp('^(?:the |a |an )?' + pattern + '[.!。！]?$', 'iu').test(text);
+  if (type === 'replaces') {
+    const scope = label.test(a.topic) ? '(?:\\s+as\\s+(?:the\\s+)?' + escape(a.topic) + ')?' : '';
     return (
-      match('replace\\s+' + old + '\\s+with\\s+(?:an? |the )?' + next) ||
+      match('replace\\s+' + old + '\\s+with\\s+(?:an? |the )?' + next + scope) ||
       match('用' + next + '(?:替代|取代)' + old)
     );
-  if (type === 'depends_on' && match(old + '只有在' + next) && /后才(?:能|可)/u.test(text)) return true;
+  }
+  if (
+    type === 'depends_on' &&
+    match(
+      old +
+        '只有在' +
+        next +
+        '(?:、(?:验证|核对|检查|读取)[\\p{L}\\p{N}_]+)*后才(?:能|可)(?:被)?(?:运行|启动|执行|发布|认领|打开|完成|使用|生效|继续|访问|恢复)',
+    )
+  )
+    return true;
   const pred = predicates[type];
   if (!pred) return false;
   const subject = evo ? next : old,
-    object = evo ? old : next;
-  return match(subject + '\\s*(?:' + pred + ')\\s*(?:the |an? )?' + object);
+    object = evo ? a : b;
+  const assertion = subject + '\\s*(?:' + pred + ')\\s*(?:the |an? )?' + escape(object.anchor);
+  if (match(assertion)) return true;
+  // A separately attested object scope can complete a noun phrase, for example
+  // "SQLite archive format". Never consume an arbitrary trailing clause.
+  for (const endpoint of endpoints) {
+    if (
+      endpoint.kind === 'claim' &&
+      endpoint.anchor === object.anchor &&
+      endpoint.locator !== spot &&
+      label.test(endpoint.topic) &&
+      match(assertion + '\\s+' + escape(endpoint.topic))
+    )
+      return true;
+  }
+  return false;
 }
 
 export function validate(raw: string, p: Packet): Projection {
@@ -235,7 +262,7 @@ export function validate(raw: string, p: Packet): Projection {
         (group === 'relations' && dependency && a.kind === 'claim')
       )
         throw new Error('Invalid edge endpoint types or group');
-      if (!relation(type, a, b, u)) {
+      if (!relation(type, a, b, u, known.values())) {
         out.gaps.push(type + ': relationship or direction unsupported by ' + u.e);
         continue;
       }

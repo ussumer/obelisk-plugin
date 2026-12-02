@@ -509,3 +509,74 @@ test('reopening the frozen October M0 archive after December still provides only
     assert.equal(digest(), before);
   }
 });
+
+test('publication accepts a complete dependency and retains a repudiated quote only as a claim', async (t) => {
+  const f = fixture(t),
+    work = join(f.temp, 'A');
+  const target = '归档保存了格式版本。',
+    positive = '回放依赖归档。',
+    negative = '回放依赖归档，这个说法是错的。';
+  writeFileSync(
+    join(f.env.OBELISK_PENGUIN_ROOT, 'assertions.jsonl'),
+    [
+      { type: 'session_meta', payload: { session_id: 'assertions', workspace: work } },
+      ...[target, positive, negative].map((text) => ({
+        type: 'model_msg',
+        payload: { type: 'message', role: 'user', text },
+      })),
+    ]
+      .map(line)
+      .join(''),
+  );
+  const a = f.sync('A', 'build');
+  const adapter = {
+    recipe: 'complete-assertion-fixture',
+    async run(p) {
+      const d = empty();
+      for (const [i, text] of [target, positive, negative].entries()) {
+        const u = p.evidence.find((u) => u.text === text),
+          id = 'c' + i,
+          anchor = i ? '回放' : '归档';
+        d.claims.push({
+          id,
+          e: u.e,
+          quote: text,
+          anchor,
+          topic: anchor,
+          authority: 'attributed_report',
+          stance: 'reported',
+        });
+        if (i) d.dependencies.push({ from: id, to: 'c0', type: 'depends_on', e: u.e, quote: text });
+      }
+      return { model: 'fixture', raw: JSON.stringify(d), usage: {} };
+    },
+  };
+  await graphMain('extract', args(a, 1), adapter);
+  const check = () => {
+    const rows = query(a.graph, 'SELECT from_id,to_id,reason FROM memory_link');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].reason, positive);
+    const claims = query(a.graph, 'SELECT id,statement FROM claim_version');
+    assert.equal(claims.find((c) => c.id === rows[0].from_id).statement, positive);
+    assert.equal(claims.find((c) => c.id === rows[0].to_id).statement, target);
+    assert.ok(claims.some((c) => c.statement === negative));
+    assert.equal(JSON.parse(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps).length, 1);
+    verifySpans(a);
+  };
+  check();
+  // A pre-fix completed state must not bypass validation of its cached answer.
+  const db = new DatabaseSync(a.graph);
+  db.exec('ALTER TABLE extraction_state DROP COLUMN validator');
+  db.prepare("INSERT INTO graph_relation SELECT 'stale',family,type,from_id,to_id,? FROM memory_link").run(
+    negative,
+  );
+  db.close();
+  const status = () =>
+    JSON.parse(
+      execFileSync(process.execPath, [cli, 'graph', 'status', '--history', a.history, '--graph', a.graph]),
+    );
+  assert.equal(status().extraction.status, 'requires-revalidation');
+  await graphMain('extract', args(a, 0), adapter);
+  check();
+  assert.equal(status().extraction.status, undefined);
+});

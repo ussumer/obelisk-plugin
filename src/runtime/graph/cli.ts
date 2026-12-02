@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { openHistory } from '../store/database.js';
 import { workspaceDatabase } from '../store/project.js';
 import { binding, has, historyPrefix } from './binding.js';
-import { clearExtraction, extract } from './extraction.js';
+import { clearExtraction, extract, validatorVersion } from './extraction.js';
 import { fathompeak, type Extractor } from './extractor.js';
 import { consume } from './evidence.js';
 
@@ -199,6 +199,9 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
         count(*) FILTER(WHERE event_time IS NULL) AS unknown_time FROM evidence GROUP BY source`,
         )
         .all();
+      const extraction =
+        has(graph, 'extraction_state') &&
+        graph.prepare('SELECT * FROM extraction_state WHERE singleton=1').get();
       const report = {
         status: lag ? 'lagging' : 'current',
         workspace: raw.workspace,
@@ -207,8 +210,12 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
         processed_seq: processed,
         head: raw.head,
         coverage_lagging: coverageLagging,
-        extraction: has(graph, 'extraction_state')
-          ? (graph.prepare('SELECT recipe,H FROM extraction_state').get() ?? null)
+        extraction: extraction
+          ? {
+              recipe: extraction.recipe,
+              H: extraction.H,
+              ...(extraction.validator === validatorVersion ? {} : { status: 'requires-revalidation' }),
+            }
           : null,
         phase: writing ? raw.phase : state?.phase,
         coverage: stored.map((row) => ({
