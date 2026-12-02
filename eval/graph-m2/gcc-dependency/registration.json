@@ -1,0 +1,56 @@
+{
+  "experiment": "M2 dependency round 2",
+  "runtime": "6ff6fc08990347bd3c83f6c1ea9da2b8c47e830b",
+  "source": {
+    "repository": "https://github.com/gcc-mirror/gcc",
+    "commit": "f05bbca3d9598cd78daa4aaf13d5a7c8d7465069",
+    "field": "commit.message",
+    "source_bytes": 495,
+    "source_sha256": "e5a1d46d8c0192889b5676bfa415f6e732c294b7b79302201d08ae4c109cb692",
+    "selected_range": [
+      280,
+      467
+    ],
+    "selected_sha256": "933d6a5d196a9a9403bd2cbc05586688accf131f01bfa555c79e2c9cfd4438f3",
+    "text": "\t* Makefile.def: Sync with binutils-gdb:\n\t(dependencies): all-ld depends on all-libctf.\n\t(host_modules): libctf is no longer no_install.\n\tNo longer no_check.  Checking depends on all-ld.\n",
+    "author": "Nick Alcock",
+    "commit_time": "2021-01-06T22:58:58Z"
+  },
+  "scorer_only": {
+    "path": "Makefile.def",
+    "blob": "3e38f61193ff2fc0a29dea161540a1860deb849b",
+    "sha256": "20cfc3f1b8d155b21f3523a13d0ef75d66605c57c09fb02f947c401a0ed32968",
+    "hops": [
+      {
+        "from": "check-libctf",
+        "literal": "Checking",
+        "to": "all-ld",
+        "message_bytes": [
+          368,
+          467
+        ],
+        "implementation_line": 564,
+        "implementation_text": "dependencies = { module=check-libctf; on=all-ld; };"
+      },
+      {
+        "from": "all-ld",
+        "to": "all-libctf",
+        "message_bytes": [
+          321,
+          368
+        ],
+        "implementation_line": 465,
+        "implementation_text": "dependencies = { module=all-ld; on=all-libctf; };"
+      }
+    ],
+    "pass": "Each hop requires two distinct proposition endpoints, correct direction, verbatim support at the named byte ranges and for Checking its libctf scope. Report raw model proposals separately from published claim-to-claim edges. A complete path must share the same intermediate proposition ID. Entity-only, reversed and transitive shortcuts do not count."
+  },
+  "protocol": {
+    "provider": "https://api.fathompeak.cn/v1/chat/completions",
+    "requested_model": "deepseek-v4.1-flash",
+    "max_requests": 3,
+    "per_request_max_output_tokens": 4096,
+    "input": "One maintainer record, full selected range verbatim including tabs/newlines. Production packetizer and prompt unchanged. No Makefile, scoring rules or expected edges enter the packet.",
+    "stop": "Count every dispatched request, including failures. Stop after a usable model response if the frozen packet deterministically excludes publication; do not repeat to select a favorable answer. A recoverable request failure can be retried within the limit."
+  }
+}
