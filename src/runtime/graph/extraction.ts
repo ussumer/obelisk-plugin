@@ -12,7 +12,7 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 7;
+export const validatorVersion = 8;
 
 const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',
@@ -40,6 +40,22 @@ export function clearExtraction(db: DatabaseSync, forget: boolean) {
   if (forget && has(db, 'synthesis_proposal')) db.exec('DELETE FROM synthesis_proposal');
   if (has(db, 'extraction_endpoint')) db.exec('DELETE FROM extraction_endpoint');
   if (forget) db.exec('DELETE FROM extraction_cache; DELETE FROM extraction_attempt');
+}
+
+function endpointOf({
+  id,
+  kind,
+  anchor,
+  topic,
+  time,
+  ref,
+  locator,
+  statement,
+  condition,
+  authority,
+  stance,
+}: Endpoint): Endpoint {
+  return { id, kind, anchor, topic, time, ref, locator, statement, condition, authority, stance };
 }
 
 function publish(db: DatabaseSync, parts: Projection[], append: boolean, mentions: Map<string, Unit>) {
@@ -79,6 +95,7 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
     }
     for (const { entity: n, unit: u } of part.mentions) {
       mentions.set(n.id + n.locator, u);
+      mentions.set(n.id, u);
       entity.run(n.id, n.anchor);
       mention.run(n.id, u.ref, JSON.stringify(u.path), u.start, n.anchor);
     }
@@ -86,7 +103,11 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
       edge.run(e.id, e.family, e.type, e.from, e.to, e.unit.text);
       cite(e.id, e.unit);
       for (const u of e.additionalSupport ?? []) cite(e.id, u);
-      for (const n of e.mentions ?? []) cite(e.id, mentions.get(n.id + n.locator)!);
+      for (const n of e.mentions ?? []) {
+        const u = mentions.get(n.id + n.locator) ?? mentions.get(n.id);
+        if (!u) throw Error('Missing mention for relation endpoint ' + n.id);
+        cite(e.id, u);
+      }
     }
   }
   const touched: Record<string, number> = {};
@@ -188,7 +209,11 @@ export async function extract(
       .iterate()) {
       const endpoint: Endpoint = JSON.parse(String(row.endpoint));
       known.set(endpoint.id, endpoint);
-      if (row.mention) mentions.set(endpoint.id + endpoint.locator, JSON.parse(String(row.mention)));
+      if (row.mention) {
+        const u: Unit = JSON.parse(String(row.mention));
+        mentions.set(endpoint.id + endpoint.locator, u);
+        mentions.set(endpoint.id, u);
+      }
     }
   }
   let rowsRead = 0;
@@ -203,9 +228,20 @@ export async function extract(
   }
   async function flush() {
     if (!p.evidence.length) return;
-    const body = p.evidence.map((u) => u.text).join('\n');
-    const relevance = (e: Endpoint) =>
-      Number(body.includes(e.anchor)) * 2 + Number(!!e.topic && body.includes(e.topic));
+    const normalize = (s: string) => s.normalize('NFKC').toLowerCase();
+    const body = normalize(p.evidence.map((u) => u.text).join('\n'));
+    const relevance = (e: Endpoint) => {
+      const anchor = normalize(e.anchor),
+        topic = normalize(e.topic),
+        statement = normalize(e.statement ?? '');
+      const tokens = new Set((anchor + ' ' + topic).match(/[\p{L}\p{N}]{2,}/gu));
+      let score =
+        Number(!!anchor && body.includes(anchor)) * 4 +
+        Number(!!topic && body.includes(topic)) * 2 +
+        Number(!!statement && body.includes(statement));
+      for (const token of tokens) if (body.includes(token)) score++;
+      return score;
+    };
     const candidates = [...known.values()]
       .reverse()
       .map((endpoint) => ({ endpoint, score: relevance(endpoint) }));
@@ -267,8 +303,8 @@ export async function extract(
     parts.push(part);
     gaps.push(...part.gaps.map((message) => key + ': ' + message));
     for (const c of [...part.claims, ...part.mentions.map((m) => m.entity)]) {
-      const { id, kind, anchor, topic, time, ref, locator, statement, condition, authority, stance } = c;
-      known.set(id, { id, kind, anchor, topic, time, ref, locator, statement, condition, authority, stance });
+      known.delete(c.id);
+      known.set(c.id, endpointOf(c));
     }
     p = packet();
   }
@@ -287,8 +323,28 @@ export async function extract(
         await flush();
         offer();
         if (inputBytes(p) > 7800) {
-          p.evidence.pop();
-          gaps.push('Oversized sentence: ' + unit.ref + ' ' + JSON.stringify(unit.path) + '@' + unit.start);
+          const offered = p.evidence[0];
+          offered.text = '';
+          let remaining = 7800 - inputBytes(p),
+            length = 0;
+          for (const point of unit.text) {
+            const bytes = Buffer.byteLength(JSON.stringify(point)) - 2;
+            if (bytes > remaining) break;
+            remaining -= bytes;
+            length += point.length;
+          }
+          offered.text = unit.text.slice(0, length);
+          if (!length) p.evidence.pop();
+          gaps.push(
+            'Oversized sentence: ' +
+              unit.ref +
+              ' ' +
+              JSON.stringify(unit.path) +
+              '@' +
+              unit.start +
+              '; omitted tail at ' +
+              (unit.start + length),
+          );
         }
       }
     }
@@ -304,7 +360,7 @@ export async function extract(
   const saveEndpoint = graph.prepare('INSERT OR REPLACE INTO extraction_endpoint VALUES(?,?,?)');
   for (const part of parts)
     for (const node of [...part.claims, ...part.mentions.map((m) => m.entity)]) {
-      const endpoint = known.get(node.id)!;
+      const endpoint = endpointOf(node);
       saveEndpoint.run(
         node.id,
         JSON.stringify(endpoint),

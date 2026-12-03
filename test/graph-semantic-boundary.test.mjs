@@ -66,13 +66,29 @@ test('entity identity crosses recipes and sessions, while mentions keep the orig
   assert.equal(a.unit.start, 15);
 });
 
-test('equal timestamps use claim definition order', () => {
+test('equal timestamps use primary evidence order', () => {
   const same = { ...packet, evidence: evidence.map((u) => ({ ...u, time: evidence[0].time })) };
   assert.equal(validate(JSON.stringify(draft), same).edges.length, 1);
   assert.equal(
     validate(JSON.stringify({ ...draft, claims: [...draft.claims].reverse() }), same).edges.length,
-    0,
+    1,
   );
+  const reversed = [{ ...draft.relations[0], from: 'c1', to: 'c0' }];
+  assert.equal(validate(JSON.stringify({ ...draft, relations: reversed }), same).edges.length, 0);
+  const text = 'first then second';
+  const field = { ...same, evidence: [{ ...evidence[0], text }] };
+  const local = {
+    ...draft,
+    claims: [
+      { ...draft.claims[0], quote: 'second' },
+      { ...draft.claims[1], e: 'e0', quote: 'first' },
+    ],
+    relations: [{ from: 'c1', to: 'c0', type: 'replaces', e: 'e0', quote: text }],
+  };
+  assert.equal(validate(JSON.stringify(local), field).edges.length, 1);
+  local.relations[0].from = 'c0';
+  local.relations[0].to = 'c1';
+  assert.equal(validate(JSON.stringify(local), field).edges.length, 0);
   const prior = validate(JSON.stringify({ ...draft, claims: [draft.claims[0]], relations: [] }), same);
   const next = {
     ...draft,
@@ -80,4 +96,11 @@ test('equal timestamps use claim definition order', () => {
     relations: [{ ...draft.relations[0], from: prior.claims[0].id }],
   };
   assert.equal(validate(JSON.stringify(next), { ...same, known: prior.claims }).edges.length, 1);
+  const mixed = { ...same, known: prior.claims };
+  const backwards = { ...next, relations: [{ ...next.relations[0], from: 'c1', to: prior.claims[0].id }] };
+  assert.equal(validate(JSON.stringify(backwards), mixed).edges.length, 0);
+  const both = validate(JSON.stringify(draft), same).claims;
+  const knownOnly = { ...next, relations: [{ ...draft.relations[0], from: both[0].id, to: both[1].id }] };
+  for (const known of [both, [...both].reverse()])
+    assert.equal(validate(JSON.stringify(knownOnly), { ...same, known }).edges.length, 0);
 });

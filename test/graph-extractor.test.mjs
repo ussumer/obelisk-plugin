@@ -604,3 +604,91 @@ test('an extractor waiting on a provider releases both databases and rejects an 
   await assert.rejects(old, /changed during extraction/);
   assert.equal(query(a.graph, 'select H from extraction_state').length, 0);
 });
+
+test('incremental packets retain mention witnesses, rank prior labels, and publish a bounded literal prefix', async (t) => {
+  const f = fixture(t);
+  const file = join(f.env.OBELISK_CODEX_ROOT, 'new.jsonl');
+  writeFileSync(file, line({ type: 'session_meta', payload: { id: 'new', cwd: join(f.temp, 'A') } }));
+  const add = (date, message) =>
+    appendFileSync(
+      file,
+      line({ type: 'event_msg', timestamp: date + 'T12:00:00Z', payload: { type: 'user_message', message } }),
+    );
+  add('2026-10-01', 'Alpha Beta Alpha');
+  const packets = [];
+  const adapter = {
+    recipe: 'packet-regression',
+    async run(p) {
+      packets.push(p);
+      const d = empty();
+      for (const u of p.evidence) {
+        const claim = (anchor, topic, quote) =>
+          d.claims.push({
+            id: 'c' + d.claims.length,
+            e: u.e,
+            quote,
+            anchor,
+            topic,
+            authority: 'attributed_report',
+            stance: 'reported',
+          });
+        if (u.text === 'Alpha Beta Alpha') {
+          claim('SQLite Archive', 'Database Retention', 'Alpha Beta');
+          for (let i = 0; i < 20; i++) claim('irrelevant' + i, 'noise', 'Beta');
+          for (const [name, start] of [
+            ['Alpha', 0],
+            ['Beta', 6],
+            ['Alpha', 11],
+          ])
+            d.entities.push({ id: 'n' + d.entities.length, name, start, e: u.e });
+          d.relations.push({ from: 'n0', to: 'n1', type: 'supports', e: u.e, quote: 'Beta' });
+        } else if (u.text.includes('retention')) {
+          const old = p.known.find((x) => x.anchor === 'SQLite Archive');
+          assert.ok(old);
+          const alpha = p.known.find((x) => x.anchor === 'Alpha');
+          assert.ok(alpha);
+          d.entities.push({ id: 'n0', name: 'Gamma', e: u.e });
+          d.relations.push({ from: alpha.id, to: 'n0', type: 'supports', e: u.e, quote: 'Gamma' });
+        } else if (u.text.startsWith('prefix')) {
+          const { inputBytes } = await import('../skills/history-research/scripts/graph/extractor.js');
+          assert.ok(inputBytes(p) <= 7800);
+          assert.ok(inputBytes({ ...p, evidence: [{ ...u, text: u.text + '😀' }] }) > 7800);
+          assert.ok(u.text.isWellFormed());
+          claim('long', 'prefix', u.text.slice(-2));
+          d.claims.at(-1).start = u.text.length - 2;
+        }
+      }
+      return { model: 'fixture', usage: {}, raw: JSON.stringify(d) };
+    },
+  };
+  const a = f.sync('A', 'build');
+  await graphMain('extract', args(a), adapter);
+  packets.length = 0;
+  add('2026-12-01', 'December first');
+  add('2026-11-01', 'Gamma Alpha retention of data with archive in ｓｑｌｉｔｅ');
+  add('2026-12-02', 'December second');
+  add('2027-01-01', '  prefix' + '😀'.repeat(6000));
+  f.sync('A');
+  await graphMain('extract', args(a), adapter);
+  assert.deepEqual(
+    packets.map((p) => p.evidence.map((u) => u.time.slice(0, 10))),
+    [['2026-11-01'], ['2026-12-01', '2026-12-02'], ['2027-01-01']],
+  );
+  const witnesses = query(
+    a.graph,
+    "SELECT s.start FROM support s JOIN graph_relation r ON r.id=s.owner WHERE s.excerpt='Alpha' ORDER BY s.start",
+  );
+  assert.deepEqual(
+    witnesses.map((x) => x.start),
+    [0, 11],
+  );
+  assert.match(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps, /omitted tail/);
+  const prefix = packets.at(-1).evidence[0];
+  assert.equal(
+    query(a.graph, "SELECT start FROM support JOIN claim_version ON owner=id WHERE subject='long'")[0].start,
+    2 + prefix.text.length - 2,
+  );
+  const raw = JSON.parse(execFileSync(process.execPath, [cli, 'resolve', a.history, prefix.ref]));
+  const field = prefix.path.reduce((value, key) => value[key], raw);
+  assert.equal(field.slice(prefix.start, prefix.start + prefix.text.length), prefix.text);
+});

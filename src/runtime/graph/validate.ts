@@ -164,9 +164,17 @@ export function validate(raw: string, p: Packet): Projection {
     known.set(id, entity);
     out.mentions.push({ entity, unit: mention });
   });
-  const claimOrder = new Map<string, number>();
-  for (const claim of [...p.known, ...out.claims])
-    if (!claimOrder.has(claim.id)) claimOrder.set(claim.id, claimOrder.size);
+  const positions = new Map(p.evidence.map((u, i) => [u.e, i]));
+  const current = new Map<Endpoint, Unit>(out.claims.map((c) => [c, c.unit]));
+  function precedes(a: Endpoint, b: Endpoint) {
+    const left = current.get(a),
+      right = current.get(b);
+    if (!right) return false;
+    if (!left) return true;
+    if (left.ref === right.ref && JSON.stringify(left.path) === JSON.stringify(right.path))
+      return left.start < right.start;
+    return positions.get(left.e)! < positions.get(right.e)!;
+  }
   for (const group of ['relations', 'dependencies'])
     accept(group, (row) => {
       const a = known.get(string(row, 'from')),
@@ -184,10 +192,7 @@ export function validate(raw: string, p: Packet): Projection {
       if (!valid) throw Error('Invalid edge type or group');
       if (
         evolution.has(type) &&
-        (!a.time ||
-          !b.time ||
-          a.time > b.time ||
-          (a.time === b.time && claimOrder.get(a.id)! >= claimOrder.get(b.id)!))
+        (!a.time || !b.time || a.time > b.time || (a.time === b.time && !precedes(a, b)))
       )
         throw Error('Invalid evolution chronology');
       const family = a.kind === 'entity' ? 'RELATES_TO' : evolution.has(type) ? 'EVOLVES' : 'memory_link';
