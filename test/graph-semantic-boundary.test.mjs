@@ -118,7 +118,10 @@ test('only unique literals recover a mistaken UTF-16 offset', () => {
       ...draft,
       relations: [],
       claims: values.map(([quote, start], i) => ({ ...claim(0, quote), id: 'c' + i, start })),
-      entities: values.map(([name, start], i) => ({ e: 'e0', id: 'n' + i, name, start })),
+      entities: [
+        ...values.map(([name, start], i) => ({ e: 'e0', id: 'n' + i, name, start })),
+        { e: 'e0', id: 'n3', name: 'Rome' },
+      ],
     }),
     p,
   );
@@ -131,7 +134,8 @@ test('only unique literals recover a mistaken UTF-16 offset', () => {
     result.mentions.map((m) => m.unit.start),
     expected,
   );
-  assert.equal(result.gaps.length, 2);
+  assert.equal(result.gaps.length, 3);
   assert.match(result.gaps[0], /Ambiguous or invalid evidence span/);
   assert.match(result.gaps[1], /Entity name outside mention/);
+  assert.match(result.gaps[2], /entities\[3\].*Entity name outside mention/);
 });

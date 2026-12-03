@@ -143,7 +143,7 @@ export function validate(raw: string, p: Packet): Projection {
     const id = alias(row, 'n'),
       u = unit(row.e),
       name = string(row, 'name');
-    const start = literalOffset(u.text, name, row.start ?? u.text.indexOf(name));
+    const start = literalOffset(u.text, name, row.start);
     if (start < 0) throw Error('Entity name outside mention');
     const normalized = name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
     const mention = { ...u, start: u.start + start, text: name };

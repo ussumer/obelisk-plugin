@@ -12,7 +12,7 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 9;
+export const validatorVersion = 10;
 const maxInputBytes = 18000;
 
 const schema = [
