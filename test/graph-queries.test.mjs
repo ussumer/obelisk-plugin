@@ -465,3 +465,40 @@ test('graph evidence previews resolve at UTF-16 boundaries in the default worksp
     }
   }
 });
+
+test('pilot retrieval keeps the last reached claim at page boundaries and cycles', async () => {
+  const { retrieve } = await import('../eval/graph-m5/mab-pilot/retrieve.mjs');
+  for (const target of ['off-page', 'old']) {
+    const api = {
+      graph: {
+        graphOverview: () => ({ topics: { items: [{ topic: 'residence', id: 'topic:residence' }] } }),
+        claimHistory: (_, { limit }) => {
+          assert.equal(limit, 100);
+          return {
+            versions: {
+              truncated: true,
+              items: [
+                { id: 'old', subject: 'residence', excerpt: 'original residence' },
+                { id: 'new', subject: 'address', excerpt: 'updated address' },
+              ],
+            },
+            relations: {
+              truncated: true,
+              items: [
+                { type: 'replaces', from_id: 'old', to_id: 'new' },
+                { type: 'replaces', from_id: 'new', to_id: target },
+              ],
+            },
+          };
+        },
+        drillDown: (id) => ({ evidence: { items: [{ role: 'support', stable_ref: id }] } }),
+      },
+      resolve: () => Buffer.from(JSON.stringify({ payload: { text: '2. Updated address' } })),
+      fts: (_, { limit }) => {
+        assert.equal(limit, 4);
+        return [];
+      },
+    };
+    assert.deepEqual(retrieve(api, 'residence').graphRefs, ['new']);
+  }
+});

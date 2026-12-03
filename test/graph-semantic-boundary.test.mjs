@@ -104,3 +104,34 @@ test('equal timestamps use primary evidence order', () => {
   for (const known of [both, [...both].reverse()])
     assert.equal(validate(JSON.stringify(knownOnly), { ...same, known }).edges.length, 0);
 });
+
+test('only unique literals recover a mistaken UTF-16 offset', () => {
+  const text = '😀 Paris Rome Rome';
+  const p = { ...packet, evidence: [{ ...evidence[0], text }] };
+  const values = [
+    ['Paris', 2],
+    ['Rome', 0],
+    ['Rome', text.lastIndexOf('Rome')],
+  ];
+  const result = validate(
+    JSON.stringify({
+      ...draft,
+      relations: [],
+      claims: values.map(([quote, start], i) => ({ ...claim(0, quote), id: 'c' + i, start })),
+      entities: values.map(([name, start], i) => ({ e: 'e0', id: 'n' + i, name, start })),
+    }),
+    p,
+  );
+  const expected = [text.indexOf('Paris'), text.lastIndexOf('Rome')].map((i) => i + evidence[0].start);
+  assert.deepEqual(
+    result.claims.map((c) => c.unit.start),
+    expected,
+  );
+  assert.deepEqual(
+    result.mentions.map((m) => m.unit.start),
+    expected,
+  );
+  assert.equal(result.gaps.length, 2);
+  assert.match(result.gaps[0], /Ambiguous or invalid evidence span/);
+  assert.match(result.gaps[1], /Entity name outside mention/);
+});

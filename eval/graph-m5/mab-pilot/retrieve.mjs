@@ -39,7 +39,7 @@ export function retrieve(api, question) {
       .filter((t) => score(t.topic) > 0)
       .sort((a, b) => score(b.topic) - score(a.topic) || a.id.localeCompare(b.id))[0];
     if (topic) {
-      const history = call('claimHistory', [topic.id, { limit: 32 }], api.graph.claimHistory);
+      const history = call('claimHistory', [topic.id, { limit: 100 }], api.graph.claimHistory);
       const versions = new Map(history.versions.items.map((v) => [v.id, v]));
       const ranked = [...versions.values()]
         .filter((v) => score(v.subject + ' ' + v.excerpt) > 0)
@@ -75,18 +75,12 @@ export function retrieve(api, question) {
             continue;
           successors.push(v);
         }
-        if (incomplete || history.relations.truncated || history.versions.truncated) {
-          best = null;
-          break;
-        }
-        if (!successors.length) break;
-        best = successors.sort(
+        if (incomplete || !successors.length) break;
+        const next = successors.sort(
           (a, b) => String(b.event_time).localeCompare(String(a.event_time)) || a.id.localeCompare(b.id),
         )[0];
-        if (seen.has(best.id)) {
-          best = null;
-          break;
-        }
+        if (seen.has(next.id)) break;
+        best = next;
       }
       if (best) {
         const down = call('drillDown', [best.id, { limit: 4 }], api.graph.drillDown);

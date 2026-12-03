@@ -33,19 +33,21 @@ function string(row: Draft, key: string) {
   if (typeof v !== 'string' || !v.trim()) throw new Error('Expected nonempty ' + key);
   return v;
 }
+function literalOffset(text: string, literal: string, start: unknown) {
+  if (
+    typeof start === 'number' &&
+    Number.isSafeInteger(start) &&
+    start >= 0 &&
+    text.startsWith(literal, start)
+  )
+    return start;
+  const first = text.indexOf(literal);
+  return first >= 0 && text.indexOf(literal, first + 1) < 0 ? first : -1;
+}
 function quoted(u: Unit, row: Draft) {
   const quote = string(row, 'quote');
-  const first = u.text.indexOf(quote);
-  const offset = row.start === undefined ? first : row.start;
-  if (
-    first < 0 ||
-    (row.start === undefined && u.text.indexOf(quote, first + 1) >= 0) ||
-    typeof offset !== 'number' ||
-    !Number.isSafeInteger(offset) ||
-    offset < 0 ||
-    u.text.slice(offset, offset + quote.length) !== quote
-  )
-    throw Error('Ambiguous or invalid evidence span');
+  const offset = literalOffset(u.text, quote, row.start);
+  if (offset < 0) throw Error('Ambiguous or invalid evidence span');
   return { ...u, start: u.start + offset, text: quote };
 }
 const evolution = new Set(['replaces', 'enriches', 'confirms', 'challenges']);
@@ -141,14 +143,8 @@ export function validate(raw: string, p: Packet): Projection {
     const id = alias(row, 'n'),
       u = unit(row.e),
       name = string(row, 'name');
-    const start = row.start ?? u.text.indexOf(name);
-    if (
-      typeof start !== 'number' ||
-      !Number.isSafeInteger(start) ||
-      start < 0 ||
-      u.text.slice(start, start + name.length) !== name
-    )
-      throw Error('Entity name outside mention');
+    const start = literalOffset(u.text, name, row.start ?? u.text.indexOf(name));
+    if (start < 0) throw Error('Entity name outside mention');
     const normalized = name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
     const mention = { ...u, start: u.start + start, text: name };
     const entity: Endpoint = {
