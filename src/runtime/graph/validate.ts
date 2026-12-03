@@ -94,7 +94,7 @@ export function validate(raw: string, p: Packet): Projection {
   }
   function alias(row: Draft, prefix: string) {
     const id = string(row, 'id');
-    if (!id.startsWith(prefix) || !/^\d+$/.test(id.slice(1)) || local.has(id))
+    if (!id.startsWith(prefix) || !/^\d+$/.test(id.slice(1)) || (prefix !== 'n' && local.has(id)))
       throw Error('Invalid or duplicate local id');
     return id;
   }
@@ -160,6 +160,7 @@ export function validate(raw: string, p: Packet): Projection {
       anchor: name,
       topic: '',
     };
+    if (local.has(id) && known.get(id)?.id !== entity.id) throw Error('Invalid or duplicate local id');
     local.add(id);
     known.set(id, entity);
     out.mentions.push({ entity, unit: mention });

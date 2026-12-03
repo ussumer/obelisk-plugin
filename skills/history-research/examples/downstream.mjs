@@ -14,7 +14,7 @@ export default function downstream({ graph, graphStatus, fts, resolve }, [select
   function fallback(reason) {
     const term = fallbackQuery ?? selection;
     const hits = term ? record('fts', [term, { limit: 20 }], fts) : [];
-    for (const hit of hits) raw(hit.stable_ref, hit.speaker, hit.timestamp);
+    for (const hit of hits.slice(0, 3)) raw(hit.stable_ref, hit.speaker, hit.timestamp);
     return {
       mode: 'raw',
       reason,
@@ -37,15 +37,16 @@ export default function downstream({ graph, graphStatus, fts, resolve }, [select
     graph.linkedMemories,
   );
   if (!links.edges.items.length) return fallback('dependency_not_on_page');
-  const versions = new Set([
-    replacement.from_id,
-    replacement.to_id,
-    ...links.edges.items.map((e) => e.from_id),
-  ]);
-  for (const id of versions) {
-    const details = record('drillDown', [id], graph.drillDown);
-    for (const s of details.evidence.items)
-      if (s.role === 'support') raw(s.stable_ref, s.speaker, s.event_time);
-  }
-  return { mode: 'graph', phase: overview.phase, snapshot: graphStatus?.snapshot ?? null, calls, context };
+  const details = record('drillDown', [replacement.to_id], graph.drillDown);
+  const witness = details.evidence.items.find((s) => s.role === 'support');
+  if (witness) raw(witness.stable_ref, witness.speaker, witness.event_time);
+  return {
+    mode: 'graph',
+    phase: overview.phase,
+    snapshot: graphStatus?.snapshot ?? null,
+    replacement,
+    downstream: links.edges,
+    calls,
+    context,
+  };
 }

@@ -37,6 +37,10 @@ export default ({ fts, sessionWindow, resolve }) =>
 
 ## 从图概览下钻到原文
 
+按问题选择入口。精确锚点、具体报错、已知项目或文件名的点查直接使用 Stage 1：用 `fts` 定位命中，用 `resolve` 核对相关原文；需要追踪工具调用时用 `toolChain`。
+
+跨期依赖追查、冲突消解和全景复盘先用 `graphOverview` 定位主题，读 `claimHistory` 的版本摘录（`excerpt`），用 `linkedMemories` 按关系类型和方向缩小范围。仅对需要核实的最终版本、有争议或存在证据缺口的引用调用 `drillDown` 和 `resolve`。
+
 宿主侧使用 `node "$SKILL/scripts/cli.js" graph build` 构建图索引。将 `build` 换成 `refresh` 可刷新索引，`status` 可查看状态，`extract` 可抽取主张和关系，`crystal` 后接子命令可管理结晶。
 
 在当前工作区使用图时运行下列命令。将 SKILL 替换为已安装的 history-research 目录。随包示例默认列出可选主题。将主题名或 ID 放在 -- 后，可追踪其变更和受影响的计划；第二个可选参数是用于原文回退的 FTS 查询。

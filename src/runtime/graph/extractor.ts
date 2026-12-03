@@ -26,7 +26,7 @@ export const systemPrompt = (_build: string) => prompt;
 export interface Unit {
   e: string;
   reported?: boolean;
-  document?: { kind: 'message-field'; units: number; text?: string };
+  document?: { kind: 'message-field'; units: number };
   ref: string;
   source: string;
   session: string;

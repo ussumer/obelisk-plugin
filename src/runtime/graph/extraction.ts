@@ -12,7 +12,8 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 8;
+export const validatorVersion = 9;
+const maxInputBytes = 18000;
 
 const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',
@@ -248,7 +249,7 @@ export async function extract(
     for (const { endpoint } of candidates.sort((a, b) => b.score - a.score)) {
       if (p.known.length >= 16) break;
       p.known.push(endpoint);
-      if (Buffer.byteLength(JSON.stringify(p.known)) > 2200 || inputBytes(p) > 7800) p.known.pop();
+      if (Buffer.byteLength(JSON.stringify(p.known)) > 2200 || inputBytes(p) > maxInputBytes) p.known.pop();
     }
     // H identifies the invocation. Reuse only if every item offered to the model
     // (including prior endpoints) is still identical under this checked prefix.
@@ -316,16 +317,17 @@ export async function extract(
         await flush();
         month = next;
       }
+      if (p.evidence.length === 32) await flush();
       const offer = () => p.evidence.push({ ...unit, e: 'e' + (p.evidence.length + 1) });
       offer();
-      if (inputBytes(p) > (known.size && p.evidence.length > 1 ? 5600 : 7800)) {
+      if (inputBytes(p) > (known.size && p.evidence.length > 1 ? 15000 : maxInputBytes)) {
         p.evidence.pop();
         await flush();
         offer();
-        if (inputBytes(p) > 7800) {
+        if (inputBytes(p) > maxInputBytes) {
           const offered = p.evidence[0];
           offered.text = '';
-          let remaining = 7800 - inputBytes(p),
+          let remaining = maxInputBytes - inputBytes(p),
             length = 0;
           for (const point of unit.text) {
             const bytes = Buffer.byteLength(JSON.stringify(point)) - 2;

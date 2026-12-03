@@ -651,8 +651,8 @@ test('incremental packets retain mention witnesses, rank prior labels, and publi
           d.relations.push({ from: alpha.id, to: 'n0', type: 'supports', e: u.e, quote: 'Gamma' });
         } else if (u.text.startsWith('prefix')) {
           const { inputBytes } = await import('../skills/history-research/scripts/graph/extractor.js');
-          assert.ok(inputBytes(p) <= 7800);
-          assert.ok(inputBytes({ ...p, evidence: [{ ...u, text: u.text + '😀' }] }) > 7800);
+          assert.ok(inputBytes(p) <= 18000);
+          assert.ok(inputBytes({ ...p, evidence: [{ ...u, text: u.text + '😀' }] }) > 18000);
           assert.ok(u.text.isWellFormed());
           claim('long', 'prefix', u.text.slice(-2));
           d.claims.at(-1).start = u.text.length - 2;
@@ -691,4 +691,50 @@ test('incremental packets retain mention witnesses, rank prior labels, and publi
   const raw = JSON.parse(execFileSync(process.execPath, [cli, 'resolve', a.history, prefix.ref]));
   const field = prefix.path.reduce((value, key) => value[key], raw);
   assert.equal(field.slice(prefix.start, prefix.start + prefix.text.length), prefix.text);
+});
+
+test('455 numbered MAB facts retain their original spans in at most 20 packets', async (t) => {
+  const f = fixture(t);
+  const rows = execFileSync(
+    'tar',
+    ['-xOf', join(root, 'eval/graph-m5/mab-pilot/evidence.tar.gz'), 'PENGUIN/source.jsonl'],
+    { encoding: 'utf8' },
+  )
+    .trimEnd()
+    .split(/\r?\n/)
+    .map((s) => JSON.parse(s));
+  rows[0].payload.workspace = join(f.temp, 'A');
+  writeFileSync(join(f.env.OBELISK_PENGUIN_ROOT, 'facts.jsonl'), rows.map(line).join(''));
+  const facts = rows.slice(1).map((r) => r.payload.text);
+  assert.equal(facts.length, 455);
+  const a = f.sync('A', 'build');
+  const texts = [];
+  let count = 0;
+  const adapter = {
+    recipe: 'numbered-facts',
+    async run(p) {
+      count++;
+      assert.ok(p.evidence.length <= 32);
+      const draft = empty();
+      if (count === 1) {
+        for (const u of p.evidence.filter((u) => u.text.includes('city')).slice(0, 2))
+          draft.entities.push({ id: 'n1', name: 'city', e: u.e });
+      }
+      for (const u of p.evidence) {
+        assert.equal(u.start, 0);
+        assert.equal(u.document, undefined);
+        texts.push(u.text);
+      }
+      return { model: 'fixture', raw: JSON.stringify(draft), usage: {} };
+    },
+  };
+  await graphMain('extract', args(a, 20), adapter);
+  assert.deepEqual(texts, facts);
+  assert.ok(count <= 20);
+  t.diagnostic(facts.length + ' numbered facts in ' + count + ' packets');
+  const mentions = query(a.graph, 'SELECT entity,stable_ref FROM mention');
+  assert.equal(mentions.length, 2);
+  assert.equal(mentions[0].entity, mentions[1].entity);
+  assert.notEqual(mentions[0].stable_ref, mentions[1].stable_ref);
+  assert.deepEqual(JSON.parse(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps), []);
 });

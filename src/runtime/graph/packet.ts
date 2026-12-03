@@ -97,7 +97,7 @@ export function* evidenceUnits(
     ]);
     for (const [field, locator] of content) {
       const matches = field.matchAll(
-        /[^\r\n。！？.!?]+(?:[。！？.!?]+(?=\s|$)|[。！？]+|(?=[\r\n]|$))|[^\r\n]+/gu,
+        /^[^\S\r\n]*\d+\.[^\S\r\n]+[^\r\n]*|[^\r\n。！？.!?]+(?:[。！？.!?]+(?=\s|$)|[。！？]+|(?=[\r\n]|$))|[^\r\n]+/gmu,
       );
       const note =
         documentScopes &&
@@ -122,12 +122,11 @@ export function* evidenceUnits(
               : String(row.speaker);
         yield {
           ref,
-          ...(note && ['user', 'assistant', 'unknown'].includes(speaker)
+          ...(note && note.length > 1 && ['user', 'assistant', 'unknown'].includes(speaker)
             ? {
                 document: {
                   kind: 'message-field' as const,
                   units: note.length,
-                  ...(m === note[0] ? { text: field } : {}),
                 },
               }
             : {}),
