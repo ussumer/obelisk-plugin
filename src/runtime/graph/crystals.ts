@@ -74,7 +74,7 @@ export function invalidateCrystals(db: DatabaseSync, H: number, priorRefs?: stri
 
 // Include the evaluator in both incremental shortcuts. A previously published
 // interpretation must be reconsidered at the same archive and extraction H.
-const sourceRules = 'lineage-and-member-synthesis-v4';
+const sourceRules = 'lineage-and-member-synthesis-v5';
 export function currentSourceRules(db: DatabaseSync) {
   return (
     has(db, 'crystal_watermark') &&
@@ -189,7 +189,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
   for (const edge of db.prepare("SELECT from_id,to_id FROM memory_link WHERE type='same_topic'").iterate()) {
     const a = byId.get(String(edge.from_id)),
       b = byId.get(String(edge.to_id));
-    if (!a || !b || !a.topic || norm(a.topic) !== norm(b.topic)) continue;
+    if (!a || !b || !a.topic || !b.topic) continue;
     const [first, second] = [root(basisOf(a)), root(basisOf(b))].sort();
     if (first !== second) canonical.set(second, first);
   }
@@ -292,8 +292,14 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
         )
         .sort(),
     ]);
-    const topic = base[0]?.topic ?? String(old?.topic),
-      subject = base[0]?.subject ?? String(old?.subject);
+    const representative = [...base].sort(
+      (a, b) =>
+        norm(a.topic).localeCompare(norm(b.topic)) ||
+        norm(a.subject).localeCompare(norm(b.subject)) ||
+        a.id.localeCompare(b.id),
+    )[0];
+    const topic = representative?.topic ?? String(old?.topic),
+      subject = representative?.subject ?? String(old?.subject);
     const prior = old?.current_id as string | null;
     const current = db
       .prepare('SELECT id,status,signature FROM crystal_version WHERE id=?')

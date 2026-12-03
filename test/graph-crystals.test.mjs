@@ -178,11 +178,43 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         'Compiler checked aliascheck bundle in ' + (i + 10) + ' ms.',
       );
     for (const topic of ['release', 'logging']) {
-      observation(
-        topic + '-a',
-        'tsc --noEmit -p ' + topic + '/tsconfig.json',
-        'Compiler accepted the ' + topic + ' bundle.',
-      );
+      if (topic === 'logging') {
+        const sessionId = 'multi-result';
+        const record = (role, content, timestamp) =>
+          line({ type: role, sessionId, cwd: work, timestamp, message: { role, content } });
+        writeFileSync(
+          join(root, 'CLAUDE', sessionId + '.jsonl'),
+          record(
+            'assistant',
+            [
+              {
+                type: 'tool_use',
+                id: 'compiler',
+                name: 'Bash',
+                input: { command: 'tsc --noEmit -p logging/tsconfig.json' },
+              },
+            ],
+            stamp,
+          ) +
+            record(
+              'user',
+              [
+                { type: 'tool_result', tool_use_id: 'unrelated', content: 'Other output.' },
+                {
+                  type: 'tool_result',
+                  tool_use_id: 'compiler',
+                  content: 'Compiler accepted the logging bundle.',
+                },
+              ],
+              later,
+            ),
+        );
+      } else
+        observation(
+          topic + '-a',
+          'tsc --noEmit -p ' + topic + '/tsconfig.json',
+          'Compiler accepted the ' + topic + ' bundle.',
+        );
       observation(
         topic + '-b',
         'node --test ' + topic + '/wire.test.mjs',
@@ -289,6 +321,28 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
       assert.equal(discarded.members.filter((m) => m.origin === null).length, 4);
     } finally {
       check.close();
+    }
+    const graphDb = new DatabaseSync(join(history, '..', 'graph.sqlite'));
+    const historyDb = new DatabaseSync(history, { readOnly: true });
+    try {
+      graphDb.exec('SAVEPOINT labels; DELETE FROM crystal_watermark');
+      const alias = graphDb
+        .prepare("SELECT id FROM claim_version WHERE topic='aliascheck' ORDER BY id")
+        .all();
+      graphDb.prepare("UPDATE claim_version SET topic='z-alias' WHERE id=?").run(alias[0].id);
+      graphDb
+        .prepare("INSERT INTO graph_relation VALUES('alias-link','memory_link','same_topic',?,?, '')")
+        .run(alias[0].id, alias[1].id);
+      const { reconcileCrystals } = await import('../skills/history-research/scripts/graph/crystals.js');
+      reconcileCrystals(historyDb, graphDb, graphDb.prepare('SELECT H FROM extraction_state').get().H);
+      const merged = JSON.parse(
+        graphDb.prepare("SELECT detail FROM crystal_basis WHERE topic='aliascheck'").get().detail,
+      );
+      assert.equal(merged.members.length, alias.length);
+    } finally {
+      graphDb.exec('ROLLBACK TO labels; RELEASE labels');
+      graphDb.close();
+      historyDb.close();
     }
     for (const m of detail.members) {
       for (const s of m.citations) {

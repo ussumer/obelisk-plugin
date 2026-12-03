@@ -65,3 +65,19 @@ test('entity identity crosses recipes and sessions, while mentions keep the orig
   assert.notEqual(a.unit.ref, b.unit.ref);
   assert.equal(a.unit.start, 15);
 });
+
+test('equal timestamps use claim definition order', () => {
+  const same = { ...packet, evidence: evidence.map((u) => ({ ...u, time: evidence[0].time })) };
+  assert.equal(validate(JSON.stringify(draft), same).edges.length, 1);
+  assert.equal(
+    validate(JSON.stringify({ ...draft, claims: [...draft.claims].reverse() }), same).edges.length,
+    0,
+  );
+  const prior = validate(JSON.stringify({ ...draft, claims: [draft.claims[0]], relations: [] }), same);
+  const next = {
+    ...draft,
+    claims: [draft.claims[1]],
+    relations: [{ ...draft.relations[0], from: prior.claims[0].id }],
+  };
+  assert.equal(validate(JSON.stringify(next), { ...same, known: prior.claims }).edges.length, 1);
+});

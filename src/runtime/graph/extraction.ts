@@ -12,7 +12,7 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 6;
+export const validatorVersion = 7;
 
 const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_state(singleton INTEGER PRIMARY KEY,recipe TEXT,H INTEGER,prefix TEXT,gaps TEXT,validator INTEGER)',

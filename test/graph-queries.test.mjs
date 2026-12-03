@@ -17,6 +17,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import test from 'node:test';
+import { graphQueries } from '../skills/history-research/scripts/graph/queries.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runner = process.env.M4_INSTALLED_RUNNER ?? join(root, 'skills/history-research/scripts/query.mjs');
@@ -269,6 +270,42 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     "({graph:g})=>{const e=g.graphOverview().disputes.items[0];return [e.type,g.drillDown(e.from_id).evidence.items.filter(s=>s.role==='refutation').map(s=>s.excerpt)]}",
   );
   assert.deepEqual(objection, ['challenges', ['package challenges bundle release.']]);
+  writer.exec('SAVEPOINT review');
+  try {
+    const api = graphQueries(writer, { coverage: [] });
+    const edge = api.graphOverview().disputes.items[0];
+    for (const [type, role] of [
+      ['challenges', 'refutation'],
+      ['confirms', 'corroboration'],
+    ]) {
+      writer.prepare('UPDATE graph_relation SET type=? WHERE id=?').run(type, edge.id);
+      for (const id of [edge.from_id, edge.to_id])
+        assert.ok(
+          api
+            .drillDown(id)
+            .evidence.items.some(
+              (s) => s.role === role && s.excerpt === 'package challenges bundle release.',
+            ),
+        );
+    }
+    writer.prepare("UPDATE graph_relation SET type='challenges' WHERE id=?").run(edge.id);
+    writer
+      .prepare("INSERT INTO graph_relation VALUES('new','EVOLVES','replaces',?,?, '')")
+      .run(edge.to_id, edge.from_id);
+    writer.exec(
+      "INSERT INTO support SELECT 'new',stable_ref,path,start,excerpt FROM support WHERE owner IN (SELECT id FROM claim_version WHERE topic='revision')",
+    );
+    assert.equal(api.graphOverview().disputes.items.length, 0);
+    assert.equal(api.graphOverview({ before: '2026-10-15' }).disputes.items.length, 1);
+    const insert = writer.prepare("INSERT INTO graph_relation VALUES(?, 'memory_link','same_topic',?,?, '')");
+    insert.run('first', edge.from_id, edge.to_id);
+    for (let i = 0; i < 300; i++) insert.run('fan' + i, edge.to_id, 'leaf' + i);
+    const walk = api.linkedMemories(edge.from_id, { hops: 1, direction: 'out', type: 'same_topic' });
+    assert.deepEqual(walk.boundaries, { work: false, hops: true });
+    assert.equal(walk.edges.items.length, 1);
+  } finally {
+    writer.exec('ROLLBACK TO review; RELEASE review');
+  }
   const initial = query(['--graph'], read);
   assert.equal(initial[1], 'workflow');
   assert.equal(initial[2], Buffer.from(wf(1)).toString('hex'));

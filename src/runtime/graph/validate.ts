@@ -164,6 +164,9 @@ export function validate(raw: string, p: Packet): Projection {
     known.set(id, entity);
     out.mentions.push({ entity, unit: mention });
   });
+  const claimOrder = new Map<string, number>();
+  for (const claim of [...p.known, ...out.claims])
+    if (!claimOrder.has(claim.id)) claimOrder.set(claim.id, claimOrder.size);
   for (const group of ['relations', 'dependencies'])
     accept(group, (row) => {
       const a = known.get(string(row, 'from')),
@@ -179,7 +182,13 @@ export function validate(raw: string, p: Packet): Projection {
             ? dependencies.has(type) || type === 'supports'
             : links.has(type) || evolution.has(type);
       if (!valid) throw Error('Invalid edge type or group');
-      if (evolution.has(type) && (!a.time || !b.time || a.time >= b.time))
+      if (
+        evolution.has(type) &&
+        (!a.time ||
+          !b.time ||
+          a.time > b.time ||
+          (a.time === b.time && claimOrder.get(a.id)! >= claimOrder.get(b.id)!))
+      )
         throw Error('Invalid evolution chronology');
       const family = a.kind === 'entity' ? 'RELATES_TO' : evolution.has(type) ? 'EVOLVES' : 'memory_link';
       out.edges.push({

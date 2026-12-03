@@ -163,8 +163,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
           )
         : pagination(scope, o, 'confirmed').finish([]);
     const disputes = edgePage(
-      "r.type IN ('challenges','contradicts') AND NOT EXISTS(SELECT 1 FROM evolution newer WHERE newer.type='replaces' AND newer.from_id IN(r.from_id,r.to_id))",
-      [],
+      "r.type IN ('challenges','contradicts') AND NOT EXISTS(SELECT 1 FROM evolution newer WHERE newer.type='replaces' AND newer.from_id IN(r.from_id,r.to_id)" +
+        (w.args.length
+          ? ' AND NOT EXISTS(SELECT 1 FROM support s JOIN evidence e USING(stable_ref) WHERE s.owner IN(newer.id,newer.from_id,newer.to_id) AND (e.event_time IS NULL OR NOT (' +
+            w.sql +
+            ')))'
+          : '') +
+        ')',
+      w.args,
       range,
       scope,
       o,
@@ -255,12 +261,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         w.sql +
         '))'
       : '';
-    const stmt = db.prepare(
-      "SELECT r.* FROM graph_relation r WHERE r.family IN ('memory_link','RELATES_TO') AND " +
-        where +
-        (o.type ? ' AND r.type=?' : '') +
-        time +
-        ' ORDER BY r.id LIMIT ?',
+    const filter =
+      "FROM graph_relation r WHERE r.family IN ('memory_link','RELATES_TO') AND " +
+      where +
+      (o.type ? ' AND r.type=?' : '') +
+      time;
+    const stmt = db.prepare('SELECT r.* ' + filter + ' ORDER BY r.id LIMIT ?');
+    const probe = db.prepare(
+      'SELECT 1 ' + filter + ' AND r.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1',
     );
     const node = one(
       'SELECT id FROM claim_version WHERE id=? UNION ALL SELECT id FROM entity WHERE id=?',
@@ -287,19 +295,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       workBoundary = false;
     for (let i = 0; i < queue.length && !workBoundary && path === null; i++) {
       const at = queue[i];
-      const rows = stmt.all(
-        at.id,
-        ...(direction === 'both' ? [at.id] : []),
-        ...(o.type ? [o.type] : []),
-        ...w.args,
-        257,
-      );
+      const args = [at.id, ...(direction === 'both' ? [at.id] : []), ...(o.type ? [o.type] : []), ...w.args];
+      if (at.path.length === hops) {
+        hopBoundary ||= !!probe.get(...args, JSON.stringify([...edgeIds]));
+        continue;
+      }
+      const rows = stmt.all(...args, 257);
       for (const edge of rows) {
         const next = String(edge.from_id === at.id ? edge.to_id : edge.from_id);
-        if (at.path.length >= hops) {
-          if (!edgeIds.has(String(edge.id))) hopBoundary = true;
-          continue;
-        }
         if (edgeIds.has(String(edge.id))) continue;
         if (edgeIds.size >= 256) {
           workBoundary = true;
@@ -369,14 +372,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         'mention',
       );
     for (const r of many(
-      "SELECT id FROM graph_relation WHERE (type='contradicts' AND (from_id=? OR to_id=?)) OR (type='challenges' AND from_id=?) ORDER BY id",
-      id,
+      "SELECT id FROM graph_relation WHERE type IN ('contradicts','challenges') AND (from_id=? OR to_id=?) ORDER BY id",
       id,
       id,
     ))
       for (const s of citations(String(r.id))) add(s, 'refutation');
     for (const r of many(
-      "SELECT id FROM graph_relation WHERE (type='supports' AND to_id=?) OR (type='confirms' AND from_id=?) ORDER BY id",
+      "SELECT id FROM graph_relation WHERE (type='supports' AND to_id=?) OR (type='confirms' AND (from_id=? OR to_id=?)) ORDER BY id",
+      id,
       id,
       id,
     ))
