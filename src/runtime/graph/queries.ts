@@ -149,19 +149,19 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       'topics',
       (r) => ({ id: topicId(String(r.topic)), ...r }),
     );
-    const confirmed =
+    const crystalPage = (status: 'confirmed' | 'unreviewed') =>
       b.crystals && !b.lagging
         ? queryPage(
-            "SELECT id,topic,subject,conclusion AS excerpt,event_time FROM crystal_version JOIN crystal_basis USING(cluster) WHERE id=current_id AND status='confirmed' AND " +
+            'SELECT id,topic,subject,conclusion AS excerpt,event_time FROM crystal_version JOIN crystal_basis USING(cluster) WHERE id=current_id AND status=? AND ' +
               w.sql +
               ' ORDER BY id',
-            w.args,
+            [status, ...w.args],
             scope,
             o,
-            'confirmed',
+            status,
             (r) => ({ ...r, excerpt: clip(r.excerpt) }),
           )
-        : pagination(scope, o, 'confirmed').finish([]);
+        : pagination(scope, o, status).finish([]);
     const disputes = edgePage(
       "r.type IN ('challenges','contradicts') AND NOT EXISTS(SELECT 1 FROM evolution newer WHERE newer.type='replaces' AND newer.from_id IN(r.from_id,r.to_id)" +
         (w.args.length
@@ -180,7 +180,17 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       ...pub,
       range,
       topics,
-      confirmed,
+      confirmed: crystalPage('confirmed'),
+      unreviewed: crystalPage('unreviewed'),
+      staleCount: has(db, 'crystal_version')
+        ? Number(one("SELECT count(*) AS n FROM crystal_version WHERE status='stale'")!.n)
+        : 0,
+      excludedUnknownTime: w.args.length
+        ? {
+            evidence: Number(one('SELECT count(*) AS n FROM evidence WHERE event_time IS NULL')!.n),
+            claims: Number(one('SELECT count(*) AS n FROM claim_version WHERE event_time IS NULL')!.n),
+          }
+        : { evidence: 0, claims: 0 },
       disputes,
       extractionGapCount: extractionGaps.length,
       scannedEmpty: b.coverage.filter((c) => c.status === 'scanned-empty').map((c) => c.source),

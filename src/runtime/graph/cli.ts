@@ -380,9 +380,9 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       const counts = graph
         .prepare(
           `SELECT source,count(*) AS evidence_count,
-        count(*) FILTER(WHERE event_time IS NULL) AS unknown_time FROM evidence GROUP BY source`,
+        count(*) FILTER(WHERE event_time IS NULL) AS unknown_time FROM evidence WHERE workspace=? GROUP BY source`,
         )
-        .all();
+        .all(raw.workspace);
       const extraction =
         has(graph, 'extraction_state') &&
         graph.prepare('SELECT * FROM extraction_state WHERE singleton=1').get();

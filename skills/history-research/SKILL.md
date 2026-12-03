@@ -37,6 +37,8 @@ export default ({ fts, sessionWindow, resolve }) =>
 
 ## 从图概览下钻到原文
 
+宿主侧使用 `node "$SKILL/scripts/cli.js" graph build` 构建图索引。将 `build` 换成 `refresh` 可刷新索引，`status` 可查看状态，`extract` 可抽取主张和关系，`crystal` 后接子命令可管理结晶。
+
 在当前工作区使用图时运行下列命令。将 SKILL 替换为已安装的 history-research 目录。随包示例默认列出可选主题。将主题名或 ID 放在 -- 后，可追踪其变更和受影响的计划；第二个可选参数是用于原文回退的 FTS 查询。
 
 ~~~sh
@@ -52,7 +54,7 @@ node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 
 | 原语 | 用法 |
 | --- | --- |
-| graph.graphOverview(options) | 查看 topics 中的主题 ID 和计数、confirmed 中有效的确认结论、disputes 中的挑战和冲突，以及覆盖缺口、空扫描和水位。 |
+| graph.graphOverview(options) | topics 列出主题 ID 和计数，confirmed 和 unreviewed 分别列出当前已确认和待审阅的结晶，staleCount 统计已过期的结晶版本，disputes 列出挑战和冲突。概览还报告覆盖缺口、空扫描和水位。指定 after 或 before 时，excludedUnknownTime.evidence 和 excludedUnknownTime.claims 分别统计因时间未知而排除的证据和主张数量。 |
 | graph.claimHistory(id, options) | 输入版本 ID、主题 ID 或主题文字，得到按事件时间排列的 versions 和带理由、证据指针的 relations。replaces、challenges 从旧版本指向新版本。 |
 | graph.linkedMemories(id, options) | type 过滤关系；direction 可取 out、in、both。depends_on 从依赖项指向先决项，所以查下游用 in。hops 默认为 1，最多 6。指定 target 时返回有界子图内的一条最短路径和中间节点；查看 truncated、boundaries 和 edges.nextCursor 判断是否读全。一次搜索最多检查并返回 256 条不同的边。 |
 | graph.drillDown(id, options) | 支持版本、边、实体或结晶 ID。evidence 给出支持、反驳、佐证或测量来源。stable_ref 用 resolve 读取；ref_type 为 record 时可接 sessionWindow，为 workflow 时直接 resolve 精确版本。path 为解码后的 JSON 路径，start/end 是返回摘录在该字段中的 UTF-16 半开区间，field.slice(start, end) 可逐字还原 excerpt。摘录最多 160 个代码单元，并保留完整 Unicode 码点；发生截断时，fullEnd 给出完整证据的右端点。来源调用可以仅指向整条记录。missing 给出缺口。 |

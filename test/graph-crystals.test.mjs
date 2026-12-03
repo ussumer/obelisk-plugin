@@ -354,9 +354,16 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         assert.match(invoke(['resolve', history, m.origin.proof]).toString(), /tsc --noEmit/);
     }
     assert.equal(
-      crystals('confirm', '--id', first.id, '--text', 'Reviewed release evidence').status,
+      crystals('confirm', '--id', first.id, '--text', 'Initial release review').status,
       'confirmed',
     );
+    const revised = crystals('confirm', '--id', first.id, '--text', 'Reviewed release evidence');
+    assert.equal(revised.status, 'confirmed');
+    assert.equal(revised.conclusion, 'Reviewed release evidence');
+    assert.equal(revised.history.at(-1).action, 'edit-confirm');
+    assert.equal(revised.history.at(-1).text, revised.conclusion);
+    assert.throws(() => crystals('confirm', '--id', first.id), /current unreviewed version/);
+    assert.throws(() => crystals('dismiss', '--id', first.id), /current unreviewed version/);
     assert.equal(
       crystals('dismiss', '--id', other.id, '--text', 'Insufficient operational relevance').status,
       'dismissed',
@@ -429,6 +436,19 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
       const replacement = crystals('reevaluate', '--id', prior).reevaluation.current;
       assert.notEqual(prior, replacement);
       assert.equal(crystals('show', '--id', replacement).status, 'unreviewed');
+      writeFileSync(overviewScript, 'export default ({graph:g})=>g.graphOverview()');
+      const overview = JSON.parse(
+        execFileSync(process.execPath, [skill, '--graph', overviewScript], { cwd: work, env }),
+      );
+      assert.deepEqual(
+        overview.unreviewed.items.map((v) => v.id),
+        [replacement],
+      );
+      assert.equal(
+        overview.staleCount,
+        crystals('list', '--include', 'all').filter((v) => v.status === 'stale').length,
+      );
+      assert.ok(overview.staleCount > 0);
       assert.equal(crystals('confirm', '--id', replacement).status, 'confirmed');
       prior = replacement;
       const cold = join(root, 'cold-' + replacement + '.sqlite');

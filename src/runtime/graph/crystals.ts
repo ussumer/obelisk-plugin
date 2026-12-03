@@ -549,7 +549,9 @@ export function reviewCrystal(
   const v = db
     .prepare('SELECT v.* FROM crystal_version v JOIN crystal_basis b ON b.current_id=v.id WHERE v.id=?')
     .get(id);
-  if (!v || v.status !== 'unreviewed') throw Error('Review requires the current unreviewed version');
+  const editing = action === 'confirm' && text !== undefined;
+  if (!v || (v.status !== 'unreviewed' && !(editing && v.status === 'confirmed')))
+    throw Error('Review requires the current unreviewed version');
   if (!['confirm', 'dismiss'].includes(action) || (text !== undefined && !text.trim()))
     throw Error('Invalid review');
   const conclusion = action === 'confirm' ? (text ?? String(v.draft)) : String(v.draft);
@@ -558,6 +560,6 @@ export function reviewCrystal(
     conclusion,
     id,
   );
-  audit(db, id, action === 'confirm' && text ? 'edit-confirm' : action, H, text ?? conclusion);
+  audit(db, id, editing ? 'edit-confirm' : action, H, text ?? conclusion);
   return inspectCrystals(db, id);
 }

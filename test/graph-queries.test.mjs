@@ -270,9 +270,34 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     "({graph:g})=>{const e=g.graphOverview().disputes.items[0];return [e.type,g.drillDown(e.from_id).evidence.items.filter(s=>s.role==='refutation').map(s=>s.excerpt)]}",
   );
   assert.deepEqual(objection, ['challenges', ['package challenges bundle release.']]);
+  const status = () =>
+    JSON.parse(
+      execFileSync(process.execPath, [join(dirname(runner), 'cli.js'), 'graph', 'status', ...args], {
+        cwd,
+        env,
+      }),
+    );
+  const baseline = status();
+  writer.exec(
+    "INSERT INTO evidence SELECT 'foreign','foreign-ref',source,session,segment,speaker,NULL,ref_type FROM evidence LIMIT 1",
+  );
+  try {
+    const scoped = status();
+    assert.equal(scoped.unknown_time, baseline.unknown_time);
+    assert.deepEqual(scoped.coverage, baseline.coverage);
+  } finally {
+    writer.exec("DELETE FROM evidence WHERE stable_ref='foreign-ref'");
+  }
   writer.exec('SAVEPOINT review');
   try {
     const api = graphQueries(writer, { coverage: [] });
+    const overview = api.graphOverview();
+    assert.deepEqual(overview.unreviewed.items, []);
+    assert.equal(overview.staleCount, 0);
+    assert.deepEqual(overview.excludedUnknownTime, { evidence: 0, claims: 0 });
+    writer.exec("UPDATE claim_version SET event_time=NULL WHERE topic='revision'");
+    for (const range of [{ before: '2026-11-01' }, { after: '2026-10-01' }])
+      assert.deepEqual(api.graphOverview(range).excludedUnknownTime, { evidence: 1, claims: 1 });
     const edge = api.graphOverview().disputes.items[0];
     for (const [type, role] of [
       ['challenges', 'refutation'],
