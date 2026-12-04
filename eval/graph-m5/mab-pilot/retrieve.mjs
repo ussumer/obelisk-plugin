@@ -34,7 +34,10 @@ export function retrieve(api, question) {
     const find = (q) => call('searchGraph', [q, { limit: 5 }], api.graph.searchGraph);
     let search = find(question);
     if (!search.items.length && !search.lagging && tokens.length) search = find(tokens.slice(0, 5).join(' '));
-    const hit = search.items.find((r) => r.kind === 'claim' || r.kind === 'crystal');
+    const hitScore = (r) => score((r.topic ?? '') + ' ' + r.subject + ' ' + r.excerpt);
+    const hit = search.items
+      .filter((r) => r.kind === 'claim' || r.kind === 'crystal')
+      .sort((a, b) => hitScore(b) - hitScore(a))[0];
     if (hit && !search.lagging) {
       const history = call(
         'claimHistory',
@@ -49,7 +52,7 @@ export function retrieve(api, question) {
             score(b.subject + ' ' + b.excerpt) - score(a.subject + ' ' + a.excerpt) ||
             String(b.event_time).localeCompare(String(a.event_time)),
         );
-      let best = versions.get(hit.id) ?? ranked[0];
+      let best = ranked[0] ?? versions.get(hit.id);
       const seen = new Set();
       while (best) {
         seen.add(best.id);

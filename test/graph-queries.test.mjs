@@ -321,6 +321,10 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     assert.throws(() => api.searchGraph('release', { cursor: 'x' }), /cursor/);
     assert.throws(() => api.searchGraph('release', { limit: 21 }), /integer/);
     assert.throws(() => api.searchGraph(null), /string/);
+    writer.exec("INSERT INTO entity VALUES('alex','City residence Alex'),('other','City residence Bob')");
+    const names = (q) => api.searchGraph(q, { kind: 'entity' }).items.map((hit) => hit.subject);
+    assert.deepEqual(names('What is the current residence of Alex?'), ['City residence Alex']);
+    assert.deepEqual(names('^Alex'), ['City residence Alex']);
     const entityHits = (options = {}) => api.searchGraph('atlas', { kind: 'entity', ...options }).items;
     writer.exec("INSERT INTO entity VALUES('atlas-node','Atlas')");
     assert.equal(entityHits()[0].id, 'atlas-node');
@@ -518,13 +522,33 @@ test('pilot retrieval keeps the last reached claim at page boundaries and cycles
   for (const target of ['off-page', 'old']) {
     const api = {
       graph: {
-        searchGraph: () => ({ items: [{ kind: 'claim', topicId: 'topic:residence', id: 'old' }] }),
-        claimHistory: (_, { limit }) => {
+        searchGraph: () => ({
+          items: [
+            {
+              kind: 'claim',
+              topicId: 'topic:other',
+              id: 'irrelevant',
+              subject: 'occupation',
+              excerpt: 'engineer',
+            },
+            {
+              kind: 'claim',
+              topicId: 'topic:residence',
+              id: 'indirect',
+              subject: 'residence',
+              excerpt: 'location',
+            },
+            { kind: 'claim', topicId: 'topic:tie', id: 'tie', subject: 'residence', excerpt: 'home' },
+          ],
+        }),
+        claimHistory: (topic, { limit }) => {
+          assert.equal(topic, 'topic:residence');
           assert.equal(limit, 100);
           return {
             versions: {
               truncated: true,
               items: [
+                { id: 'indirect', subject: 'location', excerpt: 'place' },
                 { id: 'old', subject: 'residence', excerpt: 'original residence' },
                 { id: 'new', subject: 'address', excerpt: 'updated address' },
               ],

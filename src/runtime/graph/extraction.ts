@@ -1,4 +1,4 @@
-import { syncGraphFts } from './graph-fts.js';
+import { dropGraphFtsTriggers, syncGraphFts } from './graph-fts.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { has } from './binding.js';
 import { evidenceUnits } from './packet.js';
@@ -113,6 +113,8 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
       }
     }
   }
+  // The publication transaction rebuilds the index and restores these triggers below.
+  dropGraphFtsTriggers(db);
   const touched: Record<string, number> = {};
   for (const [table, columns] of Object.entries(keys)) {
     const next = 'next_' + table;

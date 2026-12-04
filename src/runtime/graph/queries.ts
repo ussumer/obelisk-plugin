@@ -192,14 +192,13 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     const tokens = [...new Set(term.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
     const meaningful = tokens.filter(
       (t) =>
-        !/^(a|an|the|what|which|who|where|when|how|is|was|are|were|does|did|do|to|of|for|in|on|at|and|or)$/i.test(
+        !/^(a|an|the|what|which|who|where|when|how|is|was|are|were|does|did|do|to|of|for|in|on|at|and|or|whose|has|have|had|be|been|with|by|from|that|this|current|currently|according|facts|fact|listed|list|person|name)$/i.test(
           t,
         ),
     );
     const terms = meaningful.length ? meaningful : tokens;
     let rows: Row[] = [];
     if (indexed) {
-      let invalid = false;
       try {
         rows = run('graph_fts MATCH ?', [term]);
       } catch (error) {
@@ -208,9 +207,8 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
           !/fts5:|unterminated string|no such column|malformed MATCH|unknown special query/i.test(error.message)
         )
           throw error;
-        invalid = true;
       }
-      if (!rows.length && terms.length && (invalid || tokens.length > 1)) {
+      if (!rows.length && terms.length) {
         const quoted = terms.map((t) => '"' + t + '"');
         rows = run('graph_fts MATCH ?', [quoted.join(' AND ')]);
         if (!rows.length && quoted.length > 1) rows = run('graph_fts MATCH ?', [quoted.join(' OR ')]);
