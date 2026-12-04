@@ -94,8 +94,20 @@ export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: stri
     throw Error('schema_incompatible');
   }
   const x = db.prepare('SELECT * FROM extraction_state').get();
-  if (!x || (x.validator !== validatorVersion && !(phase && [5, 6, 7, 8, 9].includes(Number(x.validator)))))
+  if (
+    !x ||
+    (x.validator !== validatorVersion && !(phase && [5, 6, 7, 8, 9, 10].includes(Number(x.validator))))
+  )
     throw Error('extraction_unavailable');
+  if (!phase || Number(x.validator) >= 11) {
+    try {
+      db.prepare(
+        'SELECT id,kind,topic,subject,statement,name,conclusion,event_time FROM graph_fts LIMIT 0',
+      ).all();
+    } catch {
+      throw Error('schema_incompatible');
+    }
+  }
   if (
     !Number.isSafeInteger(x.H) ||
     Number(x.H) > H ||

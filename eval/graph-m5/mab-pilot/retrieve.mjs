@@ -27,19 +27,20 @@ export function retrieve(api, question) {
     return line;
   }
   const tokens = [...new Set(words(question))].slice(0, 32);
-  let overview = null,
-    graphRefs = [];
-  if (api.graph) overview = call('graphOverview', [{ limit: 30 }], api.graph.graphOverview);
-  // Graph evidence has first admission to the final budget, but only when grounded
-  // in a claim whose topic overlaps this question. Reader sees original facts only.
-  if (overview && !overview.lagging) {
+  let graphRefs = [];
+  if (api.graph && api.graphStatus?.status !== 'lagging') {
     const score = (s) =>
       words(s).filter((w) => tokens.some((t) => t.toLowerCase() === w.toLowerCase())).length;
-    const topic = overview.topics.items
-      .filter((t) => score(t.topic) > 0)
-      .sort((a, b) => score(b.topic) - score(a.topic) || a.id.localeCompare(b.id))[0];
-    if (topic) {
-      const history = call('claimHistory', [topic.id, { limit: 100 }], api.graph.claimHistory);
+    const find = (q) => call('searchGraph', [q, { limit: 5 }], api.graph.searchGraph);
+    let search = find(question);
+    if (!search.items.length && !search.lagging && tokens.length) search = find(tokens.slice(0, 5).join(' '));
+    const hit = search.items.find((r) => r.kind === 'claim' || r.kind === 'crystal');
+    if (hit && !search.lagging) {
+      const history = call(
+        'claimHistory',
+        [hit.topicId ?? hit.topic ?? hit.id, { limit: 100 }],
+        api.graph.claimHistory,
+      );
       const versions = new Map(history.versions.items.map((v) => [v.id, v]));
       const ranked = [...versions.values()]
         .filter((v) => score(v.subject + ' ' + v.excerpt) > 0)
@@ -48,7 +49,7 @@ export function retrieve(api, question) {
             score(b.subject + ' ' + b.excerpt) - score(a.subject + ' ' + a.excerpt) ||
             String(b.event_time).localeCompare(String(a.event_time)),
         );
-      let best = ranked[0];
+      let best = versions.get(hit.id) ?? ranked[0];
       const seen = new Set();
       while (best) {
         seen.add(best.id);

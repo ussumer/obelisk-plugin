@@ -1,3 +1,4 @@
+import { syncGraphFts } from './graph-fts.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { has } from './binding.js';
 import { evidenceUnits } from './packet.js';
@@ -12,7 +13,7 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 10;
+export const validatorVersion = 11;
 const maxInputBytes = 18000;
 
 const schema = [
@@ -41,6 +42,7 @@ export function clearExtraction(db: DatabaseSync, forget: boolean) {
   if (forget && has(db, 'synthesis_proposal')) db.exec('DELETE FROM synthesis_proposal');
   if (has(db, 'extraction_endpoint')) db.exec('DELETE FROM extraction_endpoint');
   if (forget) db.exec('DELETE FROM extraction_cache; DELETE FROM extraction_attempt');
+  syncGraphFts(db);
 }
 
 function endpointOf({
@@ -132,6 +134,7 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
     touched[table] = Number(removed.changes) + Number(inserted.changes);
     db.exec('DROP TABLE ' + next);
   }
+  syncGraphFts(db);
   return touched;
 }
 

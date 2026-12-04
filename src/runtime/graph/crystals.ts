@@ -1,3 +1,4 @@
+import { syncGraphFts } from './graph-fts.js';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { hash, synthesisPrompt, synthesisRecipe, requestCompletion } from './extractor.js';
@@ -69,6 +70,7 @@ export function invalidateCrystals(db: DatabaseSync, H: number, priorRefs?: stri
     retire(db, row.current_id as string | null, H, 'Source or provenance witness left the visible archive');
     db.prepare('UPDATE crystal_basis SET current_id=NULL,fingerprint=NULL WHERE cluster=?').run(row.cluster);
   }
+  syncGraphFts(db, 'crystals');
   return changed.map((r) => r.cluster);
 }
 
@@ -377,6 +379,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     H,
     db.prepare('SELECT recipe FROM extraction_state').get()!.recipe,
   );
+  syncGraphFts(db, 'crystals');
   return { H, scanned_claims: claims.length, touched };
 }
 
@@ -431,7 +434,7 @@ export async function synthesizeCrystals(
       problem: string | null = null;
     const ids = input.members.map((m) => m.id).sort();
     try {
-      answer = await requestCompletion(synthesisPrompt, input);
+      answer = await requestCompletion(synthesisPrompt, input, { thinking: true });
       if (answer.finish !== 'stop') throw Error('Incomplete synthesis: ' + answer.finish);
       const result = JSON.parse(answer.raw);
       if (result.conclusion !== null || result.members?.length) {
@@ -561,5 +564,6 @@ export function reviewCrystal(
     id,
   );
   audit(db, id, editing ? 'edit-confirm' : action, H, text ?? conclusion);
+  syncGraphFts(db, 'crystals');
   return inspectCrystals(db, id);
 }

@@ -324,7 +324,7 @@ test('the real adapter entry only sends its selected packet; model failures leav
   const b = JSON.parse(readFileSync(capture));
   assert.equal(b.max_tokens, 4096);
   assert.equal(b.model, 'provider-custom-v1');
-  assert.equal(b.thinking, undefined);
+  assert.deepEqual(b.thinking, { type: 'disabled' });
   assert.ok(!JSON.stringify(b).includes('fixtureonly') && !JSON.stringify(b).includes('external canary'));
   assert.equal(query(a.graph, 'SELECT model FROM extraction_attempt')[0].model, 'deepseek-v4-1-flash-260910');
   assert.equal(JSON.parse(invoke()).unchanged, true);

@@ -67,13 +67,33 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
   assert.equal(report.phase, '11');
   assert.equal(report.context.length, 3);
   assert.ok(report.context.every((x) => x.raw.endsWith('\r\n')));
-  const overview = report.calls[0].output;
+  assert.equal(report.calls[0].tool, 'searchGraph');
+  const overview = query(flags, '({graph:g})=>g.graphOverview()');
   assert.equal(overview.processed, overview.head);
   assert.ok(overview.coverageGaps.some((c) => c.source === 'claude'));
   const pages = query(
     flags,
-    "({graph:g})=>{const a=g.graphOverview({limit:1}).topics;const b=g.graphOverview({limit:1,cursors:{topics:a.nextCursor}}).topics;const e=g.graphSql('select id from entity where name=?','Local replay')[0];return [a,b,g.linkedMemories(e.id,{type:'depends_on'}),g.claimHistory('archive format',{before:'2026-11-01'}),g.graphOverview({after:'2026-12-01'}).topics]}",
+    "({graph:g})=>{const a=g.claimHistory('archive format',{limit:1}).versions;const b=g.claimHistory('archive format',{limit:1,cursors:{versions:a.nextCursor}}).versions;const e=g.graphSql('select id from entity where name=?','Local replay')[0];return [a,b,g.linkedMemories(e.id,{type:'depends_on'}),g.claimHistory('archive format',{before:'2026-11-01'}),g.graphOverview({after:'2026-12-01'}).topics]}",
   );
+  const top = query(flags, '({graph:g})=>g.graphOverview({limit:1}).topics');
+  assert.equal(top.items.length, 1);
+  assert.ok(top.truncated);
+  assert.equal(top.nextCursor, null);
+  assert.equal(top.items[0].count, Math.max(...overview.topics.items.map((t) => t.count)));
+  assert.throws(() => query(flags, '({graph:g})=>g.graphOverview({cursors:{}})'), /does not support cursor/);
+  const hits = query(
+    flags,
+    `({graph:g}) => {
+    const search = (q,kind) => g.searchGraph(q,{kind}).items;
+    const c=g.graphSql("select * from claim_version where topic='archive format' order by id")[0];
+    return [search(c.topic,'claim'), search(c.subject,'claim'), search(c.statement,'claim'),
+      search('Where is the Local replay?', 'entity'), g.searchGraph('   ').items, c.id];
+  }`,
+  );
+  for (const matches of hits.slice(0, 3))
+    assert.ok(matches.some((h) => h.id === hits[5] && h.topicId === 'topic:archive format'));
+  assert.ok(hits[3].some((h) => h.subject === 'Local replay' && h.topic === null));
+  assert.deepEqual(hits[4], []);
   assert.ok(pages[0].truncated);
   assert.notEqual(pages[0].items[0].id, pages[1].items[0].id);
   assert.equal(pages[2].edges.items[0].family, 'RELATES_TO');
@@ -83,7 +103,7 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
     () =>
       query(
         flags,
-        "({graph:g})=>g.graphOverview({after:'2026-12-01',cursors:{topics:" +
+        "({graph:g})=>g.claimHistory('archive format',{after:'2026-12-01',cursors:{versions:" +
           JSON.stringify(pages[0].nextCursor) +
           '}})',
       ),
@@ -298,6 +318,33 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     writer.exec("UPDATE claim_version SET event_time=NULL WHERE topic='revision'");
     for (const range of [{ before: '2026-11-01' }, { after: '2026-10-01' }])
       assert.deepEqual(api.graphOverview(range).excludedUnknownTime, { evidence: 1, claims: 1 });
+    assert.throws(() => api.searchGraph('release', { cursor: 'x' }), /cursor/);
+    assert.throws(() => api.searchGraph('release', { limit: 21 }), /integer/);
+    assert.throws(() => api.searchGraph(null), /string/);
+    const entityHits = (options = {}) => api.searchGraph('atlas', { kind: 'entity', ...options }).items;
+    writer.exec("INSERT INTO entity VALUES('atlas-node','Atlas')");
+    assert.equal(entityHits()[0].id, 'atlas-node');
+    const refs = writer
+      .prepare('SELECT stable_ref,event_time FROM evidence WHERE event_time IS NOT NULL ORDER BY event_time')
+      .all();
+    const mention = writer.prepare("INSERT INTO mention VALUES('atlas-node',?,'[]',0,'Atlas')");
+    mention.run(refs[0].stable_ref);
+    mention.run(refs.at(-1).stable_ref);
+    writer.exec("UPDATE entity SET name='Atlas II' WHERE id='atlas-node'");
+    assert.equal(entityHits({ before: '2026-10-01' })[0].event_time, refs.at(-1).event_time);
+    assert.deepEqual(entityHits({ after: '2027-01-01' }), []);
+    writer.exec("UPDATE entity SET name='Orion' WHERE id='atlas-node'");
+    assert.deepEqual(entityHits(), []);
+    assert.equal(api.searchGraph('Orion').items[0].subject, 'Orion');
+    writer.exec("DELETE FROM entity WHERE id='atlas-node'");
+    assert.deepEqual(api.searchGraph('Orion').items, []);
+    writer.exec('SAVEPOINT legacy; DROP TABLE graph_fts');
+    assert.ok(
+      api
+        .searchGraph('where is the bundle?', { kind: 'claim' })
+        .items.some((hit) => hit.subject === 'bundle'),
+    );
+    writer.exec('ROLLBACK TO legacy; RELEASE legacy');
     const edge = api.graphOverview().disputes.items[0];
     for (const [type, role] of [
       ['challenges', 'refutation'],
@@ -471,7 +518,7 @@ test('pilot retrieval keeps the last reached claim at page boundaries and cycles
   for (const target of ['off-page', 'old']) {
     const api = {
       graph: {
-        graphOverview: () => ({ topics: { items: [{ topic: 'residence', id: 'topic:residence' }] } }),
+        searchGraph: () => ({ items: [{ kind: 'claim', topicId: 'topic:residence', id: 'old' }] }),
         claimHistory: (_, { limit }) => {
           assert.equal(limit, 100);
           return {

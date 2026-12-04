@@ -25,11 +25,11 @@ export default function downstream({ graph, graphStatus, fts, resolve }) {
     };
   }
   if (!graph) return fallback(graphStatus?.reason ?? 'not_requested');
-  const overview = record('graphOverview', [{}], graph.graphOverview);
-  if (overview.lagging) return fallback('lagging');
-  const topic = overview.topics.items.find((t) => t.topic === 'archive format');
-  if (!topic) return fallback('topic_not_on_page');
-  const history = record('claimHistory', [topic.id], graph.claimHistory);
+  const search = record('searchGraph', ['archive format', { limit: 5 }], graph.searchGraph);
+  if (search.lagging) return fallback('lagging');
+  const hit = search.items.find((r) => r.topic === 'archive format');
+  if (!hit) return fallback('topic_not_found');
+  const history = record('claimHistory', [hit.topicId ?? hit.id], graph.claimHistory);
   const replacement = history.relations.items.find((edge) => edge.type === 'replaces');
   if (!replacement) return fallback('replacement_not_on_page');
   const links = record(
@@ -48,5 +48,5 @@ export default function downstream({ graph, graphStatus, fts, resolve }) {
     for (const s of details.evidence.items)
       if (s.role === 'support') raw(s.stable_ref, s.speaker, s.event_time);
   }
-  return { mode: 'graph', phase: overview.phase, snapshot: graphStatus?.snapshot ?? null, calls, context };
+  return { mode: 'graph', phase: search.phase, snapshot: graphStatus?.snapshot ?? null, calls, context };
 }

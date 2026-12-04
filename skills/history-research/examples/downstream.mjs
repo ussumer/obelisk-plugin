@@ -25,10 +25,20 @@ export default function downstream({ graph, graphStatus, fts, resolve }, [select
     };
   }
   if (!graph) return fallback(graphStatus?.reason ?? 'not_requested');
-  const overview = record('graphOverview', [{}], graph.graphOverview);
-  if (overview.lagging) return fallback('lagging');
-  if (!selection) return { mode: 'topics', topics: overview.topics, calls };
-  const history = record('claimHistory', [selection], graph.claimHistory);
+  if (!selection) {
+    const overview = record('graphOverview', [{ limit: 6 }], graph.graphOverview);
+    return overview.lagging ? fallback('lagging') : { mode: 'topics', topics: overview.topics, calls };
+  }
+  if (graphStatus?.status === 'lagging') return fallback('lagging');
+  let target = selection;
+  if (!selection.startsWith('topic:')) {
+    const search = record('searchGraph', [selection, { limit: 5 }], graph.searchGraph);
+    if (search.lagging) return fallback('lagging');
+    const hit = search.items.find((r) => r.topicId) ?? search.items[0];
+    if (!hit) return fallback('node_not_found');
+    target = hit.topicId ?? hit.id;
+  }
+  const history = record('claimHistory', [target], graph.claimHistory);
   const replacement = history.relations.items.find((edge) => edge.type === 'replaces');
   if (!replacement) return fallback('replacement_not_on_page');
   const links = record(
@@ -42,7 +52,7 @@ export default function downstream({ graph, graphStatus, fts, resolve }, [select
   if (witness) raw(witness.stable_ref, witness.speaker, witness.event_time);
   return {
     mode: 'graph',
-    phase: overview.phase,
+    phase: graphStatus?.phase ?? null,
     snapshot: graphStatus?.snapshot ?? null,
     replacement,
     downstream: links.edges,
