@@ -29,13 +29,10 @@ export function* evidenceUnits(
     history.prepare(`SELECT w.source,w.session,w.segment,s.project_path
     FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
     JOIN sessions s ON s.source=w.source AND s.id=w.session WHERE f.stable_ref=?`);
-  const single = graph.prepare('SELECT * FROM evidence WHERE stable_ref=?');
-  const rows = refs
-    ? refs.flatMap((ref) => {
-        const row = single.get(ref);
-        return row ? [row] : [];
-      })
-    : graph.prepare('SELECT * FROM evidence ORDER BY event_time,source,session,segment,stable_ref').iterate();
+  const filter = refs ? ' WHERE stable_ref IN (SELECT value FROM json_each(?))' : '';
+  const rows = graph
+    .prepare('SELECT * FROM evidence' + filter + ' ORDER BY event_time,source,session,segment,stable_ref')
+    .iterate(...(refs ? [JSON.stringify(refs)] : []));
   for (const row of rows) {
     read?.();
     const ref = String(row.stable_ref),
@@ -100,7 +97,7 @@ export function* evidenceUnits(
     ]);
     for (const [field, locator] of content) {
       const matches = field.matchAll(
-        /[^\r\n。！？.!?]+(?:[。！？.!?]+(?=\s|$)|[。！？]+|(?=[\r\n]|$))|[^\r\n]+/gu,
+        /^[^\S\r\n]*\d+\.[^\S\r\n]+[^\r\n]*|[^\r\n。！？.!?]+(?:[。！？.!?]+(?=\s|$)|[。！？]+|(?=[\r\n]|$))|[^\r\n]+/gmu,
       );
       const note =
         documentScopes &&
@@ -125,12 +122,11 @@ export function* evidenceUnits(
               : String(row.speaker);
         yield {
           ref,
-          ...(note && ['user', 'assistant', 'unknown'].includes(speaker)
+          ...(note && note.length > 1 && ['user', 'assistant', 'unknown'].includes(speaker)
             ? {
                 document: {
                   kind: 'message-field' as const,
                   units: note.length,
-                  ...(m === note[0] ? { text: field } : {}),
                 },
               }
             : {}),

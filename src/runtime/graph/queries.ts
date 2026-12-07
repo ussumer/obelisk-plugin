@@ -1,3 +1,4 @@
+import { graphNodeRows } from './graph-fts.js';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { QueryBinding } from './query-binding.js';
 import { hash } from './extractor.js';
@@ -135,36 +136,149 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     crystalsCurrent: b.crystals && !b.lagging,
     ...(b.lagging ? { verify: 'Use fts, sessionWindow and resolve against the pinned history head.' } : {}),
   };
+  function searchGraph(query: string, o: Options & { kind?: 'claim' | 'entity' | 'crystal' } = {}) {
+    if (typeof query !== 'string') throw Error('Expected a search string');
+    if (o.cursor !== undefined || o.cursors !== undefined)
+      throw Error('searchGraph does not support cursor pagination');
+    if (o.kind !== undefined && !['claim', 'entity', 'crystal'].includes(o.kind))
+      throw Error('Invalid graph node kind');
+    const limit = bounded(o.limit ?? 5, 1, 20),
+      range = window(o);
+    const result = { ...pub, range, items: [] as Row[], truncated: false };
+    const term = query.trim();
+    if (!term) return result;
+    const filters: string[] = [],
+      args: SQLInputValue[] = [];
+    const crystals = b.crystals && !b.lagging;
+    if (!crystals) filters.push("kind != 'crystal'");
+    if (o.kind) {
+      filters.push('kind=?');
+      args.push(o.kind);
+    }
+    const w = predicate('n.event_time', range),
+      mention = predicate('e.event_time', range);
+    if (w.args.length) {
+      filters.push(
+        "((kind!='entity' AND " +
+          w.sql +
+          ") OR (kind='entity' AND EXISTS(SELECT 1 FROM mention m JOIN evidence e USING(stable_ref) WHERE m.entity=n.id AND " +
+          mention.sql +
+          ')))',
+      );
+      args.push(...w.args, ...mention.args);
+    }
+    const indexed = has(db, 'graph_fts');
+    const source = indexed
+      ? ''
+      : 'WITH nodes(id,kind,topic,subject,statement,name,conclusion,event_time) AS (' +
+        graphNodeRows(crystals) +
+        ') ';
+    // FTS5 weights follow physical column order, including UNINDEXED columns.
+    const score = indexed ? 'bm25(graph_fts,0,0,4,3,1.5,3,2.5,0)' : '0.0';
+    const run = (match: string, values: string[]) =>
+      many(
+        source +
+          'SELECT n.*, ' +
+          score +
+          ' AS rank FROM ' +
+          (indexed ? 'graph_fts' : 'nodes') +
+          ' n WHERE ' +
+          [match, ...filters].join(' AND ') +
+          ' ORDER BY rank ASC,n.event_time DESC,n.id ASC LIMIT ?',
+        ...values,
+        ...args,
+        limit + 1,
+      );
+    const tokens = [...new Set(term.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
+    const meaningful = tokens.filter(
+      (t) =>
+        !/^(a|an|the|what|which|who|where|when|how|is|was|are|were|does|did|do|to|of|for|in|on|at|and|or|whose|has|have|had|be|been|with|by|from|that|this|current|currently|according|facts|fact|listed|list|person|name)$/i.test(
+          t,
+        ),
+    );
+    const terms = meaningful.length ? meaningful : tokens;
+    let rows: Row[] = [];
+    if (indexed) {
+      try {
+        rows = run('graph_fts MATCH ?', [term]);
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          !/fts5:|unterminated string|no such column|malformed MATCH|unknown special query/i.test(error.message)
+        )
+          throw error;
+      }
+      if (!rows.length && terms.length) {
+        const quoted = terms.map((t) => '"' + t + '"');
+        rows = run('graph_fts MATCH ?', [quoted.join(' AND ')]);
+        if (!rows.length && quoted.length > 1) rows = run('graph_fts MATCH ?', [quoted.join(' OR ')]);
+      }
+    } else if (terms.length) {
+      const field =
+        "(coalesce(topic,'')||' '||coalesce(subject,'')||' '||coalesce(statement,'')||' '||coalesce(name,'')||' '||coalesce(conclusion,'')) LIKE ?";
+      const values = terms.map((t) => '%' + t + '%');
+      rows = run('(' + terms.map(() => field).join(' AND ') + ')', values);
+      if (!rows.length && terms.length > 1)
+        rows = run('(' + terms.map(() => field).join(' OR ') + ')', values);
+    }
+    result.truncated = rows.length > limit;
+    result.items = rows.slice(0, limit).map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      topic: r.kind === 'entity' ? null : r.topic,
+      topicId: r.topic ? topicId(String(r.topic)) : null,
+      subject: r.subject,
+      excerpt: clip(r.kind === 'claim' ? r.statement : r.kind === 'entity' ? r.name : r.conclusion),
+      event_time: r.event_time,
+      rank: r.rank,
+      ...(r.kind === 'claim'
+        ? one('SELECT authority,stance,condition FROM claim_version WHERE id=?', r.id as string)
+        : {}),
+      ...(r.kind === 'crystal' ? one('SELECT status FROM crystal_version WHERE id=?', r.id as string) : {}),
+    }));
+    return result;
+  }
   function graphOverview(o: Options = {}) {
+    if (o.cursor !== undefined || o.cursors !== undefined)
+      throw Error(
+        'graphOverview does not support cursor pagination; use searchGraph(query, { limit: 5 }) to locate specific nodes',
+      );
+    o = { ...o, limit: bounded(o.limit ?? 6, 1, 20) };
     const range = window(o),
       w = predicate('event_time', range),
       scope = ['overview', range];
     const topics = queryPage(
       "SELECT topic,count(*) AS count FROM claim_version WHERE topic!='' AND " +
         w.sql +
-        ' GROUP BY topic ORDER BY topic',
+        ' GROUP BY topic ORDER BY count DESC, topic ASC',
       w.args,
       scope,
       o,
       'topics',
       (r) => ({ id: topicId(String(r.topic)), ...r }),
     );
-    const confirmed =
+    const crystalPage = (status: 'confirmed' | 'unreviewed') =>
       b.crystals && !b.lagging
         ? queryPage(
-            "SELECT id,topic,subject,conclusion AS excerpt,event_time FROM crystal_version JOIN crystal_basis USING(cluster) WHERE id=current_id AND status='confirmed' AND " +
+            'SELECT id,topic,subject,conclusion AS excerpt,event_time FROM crystal_version JOIN crystal_basis USING(cluster) WHERE id=current_id AND status=? AND ' +
               w.sql +
               ' ORDER BY id',
-            w.args,
+            [status, ...w.args],
             scope,
             o,
-            'confirmed',
+            status,
             (r) => ({ ...r, excerpt: clip(r.excerpt) }),
           )
-        : pagination(scope, o, 'confirmed').finish([]);
+        : pagination(scope, o, status).finish([]);
     const disputes = edgePage(
-      "r.type IN ('challenges','contradicts') AND NOT EXISTS(SELECT 1 FROM evolution newer WHERE newer.type='replaces' AND newer.from_id IN(r.from_id,r.to_id))",
-      [],
+      "r.type IN ('challenges','contradicts') AND NOT EXISTS(SELECT 1 FROM evolution newer WHERE newer.type='replaces' AND newer.from_id IN(r.from_id,r.to_id)" +
+        (w.args.length
+          ? ' AND NOT EXISTS(SELECT 1 FROM support s JOIN evidence e USING(stable_ref) WHERE s.owner IN(newer.id,newer.from_id,newer.to_id) AND (e.event_time IS NULL OR NOT (' +
+            w.sql +
+            ')))'
+          : '') +
+        ')',
+      w.args,
       range,
       scope,
       o,
@@ -173,9 +287,19 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     return {
       ...pub,
       range,
-      topics,
-      confirmed,
-      disputes,
+      topics: { ...topics, nextCursor: null },
+      confirmed: { ...crystalPage('confirmed'), nextCursor: null },
+      unreviewed: { ...crystalPage('unreviewed'), nextCursor: null },
+      staleCount: has(db, 'crystal_version')
+        ? Number(one("SELECT count(*) AS n FROM crystal_version WHERE status='stale'")!.n)
+        : 0,
+      excludedUnknownTime: w.args.length
+        ? {
+            evidence: Number(one('SELECT count(*) AS n FROM evidence WHERE event_time IS NULL')!.n),
+            claims: Number(one('SELECT count(*) AS n FROM claim_version WHERE event_time IS NULL')!.n),
+          }
+        : { evidence: 0, claims: 0 },
+      disputes: { ...disputes, nextCursor: null },
       extractionGapCount: extractionGaps.length,
       scannedEmpty: b.coverage.filter((c) => c.status === 'scanned-empty').map((c) => c.source),
       coverageGaps: b.coverage
@@ -255,12 +379,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         w.sql +
         '))'
       : '';
-    const stmt = db.prepare(
-      "SELECT r.* FROM graph_relation r WHERE r.family IN ('memory_link','RELATES_TO') AND " +
-        where +
-        (o.type ? ' AND r.type=?' : '') +
-        time +
-        ' ORDER BY r.id LIMIT ?',
+    const filter =
+      "FROM graph_relation r WHERE r.family IN ('memory_link','RELATES_TO') AND " +
+      where +
+      (o.type ? ' AND r.type=?' : '') +
+      time;
+    const stmt = db.prepare('SELECT r.* ' + filter + ' ORDER BY r.id LIMIT ?');
+    const probe = db.prepare(
+      'SELECT 1 ' + filter + ' AND r.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1',
     );
     const node = one(
       'SELECT id FROM claim_version WHERE id=? UNION ALL SELECT id FROM entity WHERE id=?',
@@ -287,19 +413,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       workBoundary = false;
     for (let i = 0; i < queue.length && !workBoundary && path === null; i++) {
       const at = queue[i];
-      const rows = stmt.all(
-        at.id,
-        ...(direction === 'both' ? [at.id] : []),
-        ...(o.type ? [o.type] : []),
-        ...w.args,
-        257,
-      );
+      const args = [at.id, ...(direction === 'both' ? [at.id] : []), ...(o.type ? [o.type] : []), ...w.args];
+      if (at.path.length === hops) {
+        hopBoundary ||= !!probe.get(...args, JSON.stringify([...edgeIds]));
+        continue;
+      }
+      const rows = stmt.all(...args, 257);
       for (const edge of rows) {
         const next = String(edge.from_id === at.id ? edge.to_id : edge.from_id);
-        if (at.path.length >= hops) {
-          if (!edgeIds.has(String(edge.id))) hopBoundary = true;
-          continue;
-        }
         if (edgeIds.has(String(edge.id))) continue;
         if (edgeIds.size >= 256) {
           workBoundary = true;
@@ -369,14 +490,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         'mention',
       );
     for (const r of many(
-      "SELECT id FROM graph_relation WHERE (type='contradicts' AND (from_id=? OR to_id=?)) OR (type='challenges' AND from_id=?) ORDER BY id",
-      id,
+      "SELECT id FROM graph_relation WHERE type IN ('contradicts','challenges') AND (from_id=? OR to_id=?) ORDER BY id",
       id,
       id,
     ))
       for (const s of citations(String(r.id))) add(s, 'refutation');
     for (const r of many(
-      "SELECT id FROM graph_relation WHERE (type='supports' AND to_id=?) OR (type='confirms' AND from_id=?) ORDER BY id",
+      "SELECT id FROM graph_relation WHERE (type='supports' AND to_id=?) OR (type='confirms' AND (from_id=? OR to_id=?)) ORDER BY id",
+      id,
       id,
       id,
     ))
@@ -445,6 +566,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     };
   }
   return {
+    searchGraph,
     graphOverview,
     claimHistory,
     linkedMemories,

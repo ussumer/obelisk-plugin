@@ -139,8 +139,11 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
         description: authority === 'user_decision' ? 'direct adoption' : 'firsthand account',
       };
     if (authority !== 'tool_fact' || stance !== 'observed' || c.speaker !== 'tool' || !lookup) return null;
-    const results = toolEvents(c.source, raw).filter((x) => x.kind === 'result');
-    if (results.length !== 1 || !results[0].id || !results[0].content.includes(c.excerpt)) return null;
+    const results = toolEvents(c.source, raw).filter(
+      (x): x is Extract<typeof x, { kind: 'result' }> & { id: string } =>
+        x.kind === 'result' && !!x.id && x.content.includes(c.excerpt),
+    );
+    if (results.length !== 1) return null;
     const outputStart = history
       .prepare('SELECT start FROM records WHERE stable_ref=?')
       .get(c.stable_ref)?.start;

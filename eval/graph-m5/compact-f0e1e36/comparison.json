@@ -1,0 +1,83 @@
+{
+  "mab": {
+    "A": {
+      "score": 0.125,
+      "read": 71603,
+      "reader_evidence": 4734,
+      "graph_hits": 0,
+      "n": 8
+    },
+    "B": {
+      "score": 0.25,
+      "read": 45990,
+      "reader_evidence": 607,
+      "graph_hits": 8,
+      "n": 8
+    },
+    "old_B": {
+      "score": 0.25,
+      "read": 87540,
+      "reader_evidence": 669,
+      "graph_hits": 7,
+      "n": 8
+    },
+    "same_graph": {
+      "old": 87340,
+      "new": 45990
+    }
+  },
+  "meme": {
+    "A": {
+      "score": 0.5833333333333334,
+      "read": 340213,
+      "reader_evidence": 66831,
+      "graph_hits": 0,
+      "n": 14
+    },
+    "B": {
+      "score": 0.25,
+      "read": 70142,
+      "reader_evidence": 10367,
+      "graph_hits": 14,
+      "n": 14
+    },
+    "old_B": {
+      "score": 0.5833333333333334,
+      "read": 278016,
+      "reader_evidence": 45475,
+      "graph_hits": 5,
+      "n": 14
+    },
+    "same_graph": {
+      "old": 266763,
+      "new": 70142
+    }
+  },
+  "beam001": {
+    "A": {
+      "score": 1.0,
+      "read": 153130,
+      "reader_evidence": 8418,
+      "graph_hits": 0,
+      "n": 2
+    },
+    "B": {
+      "score": 1.0,
+      "read": 16395,
+      "reader_evidence": 7270,
+      "graph_hits": 2,
+      "n": 2
+    },
+    "old_B": {
+      "score": 0.75,
+      "read": 97957,
+      "reader_evidence": 8651,
+      "graph_hits": 1,
+      "n": 2
+    },
+    "same_graph": {
+      "old": 106376,
+      "new": 16395
+    }
+  }
+}

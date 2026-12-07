@@ -33,19 +33,21 @@ function string(row: Draft, key: string) {
   if (typeof v !== 'string' || !v.trim()) throw new Error('Expected nonempty ' + key);
   return v;
 }
+function literalOffset(text: string, literal: string, start: unknown) {
+  if (
+    typeof start === 'number' &&
+    Number.isSafeInteger(start) &&
+    start >= 0 &&
+    text.startsWith(literal, start)
+  )
+    return start;
+  const first = text.indexOf(literal);
+  return first >= 0 && text.indexOf(literal, first + 1) < 0 ? first : -1;
+}
 function quoted(u: Unit, row: Draft) {
   const quote = string(row, 'quote');
-  const first = u.text.indexOf(quote);
-  const offset = row.start === undefined ? first : row.start;
-  if (
-    first < 0 ||
-    (row.start === undefined && u.text.indexOf(quote, first + 1) >= 0) ||
-    typeof offset !== 'number' ||
-    !Number.isSafeInteger(offset) ||
-    offset < 0 ||
-    u.text.slice(offset, offset + quote.length) !== quote
-  )
-    throw Error('Ambiguous or invalid evidence span');
+  const offset = literalOffset(u.text, quote, row.start);
+  if (offset < 0) throw Error('Ambiguous or invalid evidence span');
   return { ...u, start: u.start + offset, text: quote };
 }
 const evolution = new Set(['replaces', 'enriches', 'confirms', 'challenges']);
@@ -94,7 +96,7 @@ export function validate(raw: string, p: Packet): Projection {
   }
   function alias(row: Draft, prefix: string) {
     const id = string(row, 'id');
-    if (!id.startsWith(prefix) || !/^\d+$/.test(id.slice(1)) || local.has(id))
+    if (!id.startsWith(prefix) || !/^\d+$/.test(id.slice(1)) || (prefix !== 'n' && local.has(id)))
       throw Error('Invalid or duplicate local id');
     return id;
   }
@@ -141,14 +143,8 @@ export function validate(raw: string, p: Packet): Projection {
     const id = alias(row, 'n'),
       u = unit(row.e),
       name = string(row, 'name');
-    const start = row.start ?? u.text.indexOf(name);
-    if (
-      typeof start !== 'number' ||
-      !Number.isSafeInteger(start) ||
-      start < 0 ||
-      u.text.slice(start, start + name.length) !== name
-    )
-      throw Error('Entity name outside mention');
+    const start = literalOffset(u.text, name, row.start);
+    if (start < 0) throw Error('Entity name outside mention');
     const normalized = name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
     const mention = { ...u, start: u.start + start, text: name };
     const entity: Endpoint = {
@@ -160,10 +156,22 @@ export function validate(raw: string, p: Packet): Projection {
       anchor: name,
       topic: '',
     };
+    if (local.has(id) && known.get(id)?.id !== entity.id) throw Error('Invalid or duplicate local id');
     local.add(id);
     known.set(id, entity);
     out.mentions.push({ entity, unit: mention });
   });
+  const positions = new Map(p.evidence.map((u, i) => [u.e, i]));
+  const current = new Map<Endpoint, Unit>(out.claims.map((c) => [c, c.unit]));
+  function precedes(a: Endpoint, b: Endpoint) {
+    const left = current.get(a),
+      right = current.get(b);
+    if (!right) return false;
+    if (!left) return true;
+    if (left.ref === right.ref && JSON.stringify(left.path) === JSON.stringify(right.path))
+      return left.start < right.start;
+    return positions.get(left.e)! < positions.get(right.e)!;
+  }
   for (const group of ['relations', 'dependencies'])
     accept(group, (row) => {
       const a = known.get(string(row, 'from')),
@@ -179,7 +187,10 @@ export function validate(raw: string, p: Packet): Projection {
             ? dependencies.has(type) || type === 'supports'
             : links.has(type) || evolution.has(type);
       if (!valid) throw Error('Invalid edge type or group');
-      if (evolution.has(type) && (!a.time || !b.time || a.time >= b.time))
+      if (
+        evolution.has(type) &&
+        (!a.time || !b.time || a.time > b.time || (a.time === b.time && !precedes(a, b)))
+      )
         throw Error('Invalid evolution chronology');
       const family = a.kind === 'entity' ? 'RELATES_TO' : evolution.has(type) ? 'EVOLVES' : 'memory_link';
       out.edges.push({

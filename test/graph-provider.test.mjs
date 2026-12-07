@@ -23,8 +23,10 @@ test('compatible host endpoint, model and prompt identify the cached extraction'
   const base = 'http://127.0.0.1:' + server.address().port;
   const run = async (url, model, invoke = false) => {
     const program = [
-      "import {configuredExtractor as x, recipe} from './skills/history-research/scripts/graph/extractor.js'",
-      invoke ? 'await x.run({build:recipe, evidence:[]})' : '',
+      "import {configuredExtractor as x, recipe, requestCompletion} from './skills/history-research/scripts/graph/extractor.js'",
+      invoke
+        ? 'await x.run({build:recipe, evidence:[]}); await requestCompletion("synthesize", {}, {thinking:true})'
+        : '',
       'console.log(x.recipe)',
     ].join('\n');
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program], {
@@ -42,12 +44,13 @@ test('compatible host endpoint, model and prompt identify the cached extraction'
   assert.notEqual(await run(base + '/v2', 'custom/model'), id);
   assert.notEqual(await run(base + '/v1', 'custom/model-2'), id);
   await assert.rejects(run('', '', true), /Set OBELISK_EXTRACT_BASE_URL/);
-  assert.equal(received.length, 1);
+  assert.equal(received.length, 2);
   const [r] = received;
   assert.equal(r.path, '/v1/chat/completions');
   assert.equal(r.auth, 'Bearer local-fixture');
   assert.equal(r.body.model, 'custom/model');
-  assert.equal(r.body.thinking, undefined);
+  assert.deepEqual(r.body.thinking, { type: 'disabled' });
+  assert.equal(received[1].body.thinking, undefined);
   assert.ok(r.body.messages[0].content.includes('\n'));
   assert.ok(!r.body.messages[0].content.includes('\\n'));
 });

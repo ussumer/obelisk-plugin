@@ -1,3 +1,4 @@
+import { syncGraphFts } from './graph-fts.js';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { hash, synthesisPrompt, synthesisRecipe, requestCompletion } from './extractor.js';
@@ -69,12 +70,13 @@ export function invalidateCrystals(db: DatabaseSync, H: number, priorRefs?: stri
     retire(db, row.current_id as string | null, H, 'Source or provenance witness left the visible archive');
     db.prepare('UPDATE crystal_basis SET current_id=NULL,fingerprint=NULL WHERE cluster=?').run(row.cluster);
   }
+  syncGraphFts(db, 'crystals');
   return changed.map((r) => r.cluster);
 }
 
 // Include the evaluator in both incremental shortcuts. A previously published
 // interpretation must be reconsidered at the same archive and extraction H.
-const sourceRules = 'lineage-and-member-synthesis-v4';
+const sourceRules = 'lineage-and-member-synthesis-v5';
 export function currentSourceRules(db: DatabaseSync) {
   return (
     has(db, 'crystal_watermark') &&
@@ -189,7 +191,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
   for (const edge of db.prepare("SELECT from_id,to_id FROM memory_link WHERE type='same_topic'").iterate()) {
     const a = byId.get(String(edge.from_id)),
       b = byId.get(String(edge.to_id));
-    if (!a || !b || !a.topic || norm(a.topic) !== norm(b.topic)) continue;
+    if (!a || !b || !a.topic || !b.topic) continue;
     const [first, second] = [root(basisOf(a)), root(basisOf(b))].sort();
     if (first !== second) canonical.set(second, first);
   }
@@ -292,8 +294,14 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
         )
         .sort(),
     ]);
-    const topic = base[0]?.topic ?? String(old?.topic),
-      subject = base[0]?.subject ?? String(old?.subject);
+    const representative = [...base].sort(
+      (a, b) =>
+        norm(a.topic).localeCompare(norm(b.topic)) ||
+        norm(a.subject).localeCompare(norm(b.subject)) ||
+        a.id.localeCompare(b.id),
+    )[0];
+    const topic = representative?.topic ?? String(old?.topic),
+      subject = representative?.subject ?? String(old?.subject);
     const prior = old?.current_id as string | null;
     const current = db
       .prepare('SELECT id,status,signature FROM crystal_version WHERE id=?')
@@ -371,6 +379,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     H,
     db.prepare('SELECT recipe FROM extraction_state').get()!.recipe,
   );
+  syncGraphFts(db, 'crystals');
   return { H, scanned_claims: claims.length, touched };
 }
 
@@ -425,7 +434,7 @@ export async function synthesizeCrystals(
       problem: string | null = null;
     const ids = input.members.map((m) => m.id).sort();
     try {
-      answer = await requestCompletion(synthesisPrompt, input);
+      answer = await requestCompletion(synthesisPrompt, input, { thinking: true });
       if (answer.finish !== 'stop') throw Error('Incomplete synthesis: ' + answer.finish);
       const result = JSON.parse(answer.raw);
       if (result.conclusion !== null || result.members?.length) {
@@ -543,7 +552,9 @@ export function reviewCrystal(
   const v = db
     .prepare('SELECT v.* FROM crystal_version v JOIN crystal_basis b ON b.current_id=v.id WHERE v.id=?')
     .get(id);
-  if (!v || v.status !== 'unreviewed') throw Error('Review requires the current unreviewed version');
+  const editing = action === 'confirm' && text !== undefined;
+  if (!v || (v.status !== 'unreviewed' && !(editing && v.status === 'confirmed')))
+    throw Error('Review requires the current unreviewed version');
   if (!['confirm', 'dismiss'].includes(action) || (text !== undefined && !text.trim()))
     throw Error('Invalid review');
   const conclusion = action === 'confirm' ? (text ?? String(v.draft)) : String(v.draft);
@@ -552,6 +563,7 @@ export function reviewCrystal(
     conclusion,
     id,
   );
-  audit(db, id, action === 'confirm' && text ? 'edit-confirm' : action, H, text ?? conclusion);
+  audit(db, id, editing ? 'edit-confirm' : action, H, text ?? conclusion);
+  syncGraphFts(db, 'crystals');
   return inspectCrystals(db, id);
 }

@@ -65,3 +65,77 @@ test('entity identity crosses recipes and sessions, while mentions keep the orig
   assert.notEqual(a.unit.ref, b.unit.ref);
   assert.equal(a.unit.start, 15);
 });
+
+test('equal timestamps use primary evidence order', () => {
+  const same = { ...packet, evidence: evidence.map((u) => ({ ...u, time: evidence[0].time })) };
+  assert.equal(validate(JSON.stringify(draft), same).edges.length, 1);
+  assert.equal(
+    validate(JSON.stringify({ ...draft, claims: [...draft.claims].reverse() }), same).edges.length,
+    1,
+  );
+  const reversed = [{ ...draft.relations[0], from: 'c1', to: 'c0' }];
+  assert.equal(validate(JSON.stringify({ ...draft, relations: reversed }), same).edges.length, 0);
+  const text = 'first then second';
+  const field = { ...same, evidence: [{ ...evidence[0], text }] };
+  const local = {
+    ...draft,
+    claims: [
+      { ...draft.claims[0], quote: 'second' },
+      { ...draft.claims[1], e: 'e0', quote: 'first' },
+    ],
+    relations: [{ from: 'c1', to: 'c0', type: 'replaces', e: 'e0', quote: text }],
+  };
+  assert.equal(validate(JSON.stringify(local), field).edges.length, 1);
+  local.relations[0].from = 'c0';
+  local.relations[0].to = 'c1';
+  assert.equal(validate(JSON.stringify(local), field).edges.length, 0);
+  const prior = validate(JSON.stringify({ ...draft, claims: [draft.claims[0]], relations: [] }), same);
+  const next = {
+    ...draft,
+    claims: [draft.claims[1]],
+    relations: [{ ...draft.relations[0], from: prior.claims[0].id }],
+  };
+  assert.equal(validate(JSON.stringify(next), { ...same, known: prior.claims }).edges.length, 1);
+  const mixed = { ...same, known: prior.claims };
+  const backwards = { ...next, relations: [{ ...next.relations[0], from: 'c1', to: prior.claims[0].id }] };
+  assert.equal(validate(JSON.stringify(backwards), mixed).edges.length, 0);
+  const both = validate(JSON.stringify(draft), same).claims;
+  const knownOnly = { ...next, relations: [{ ...draft.relations[0], from: both[0].id, to: both[1].id }] };
+  for (const known of [both, [...both].reverse()])
+    assert.equal(validate(JSON.stringify(knownOnly), { ...same, known }).edges.length, 0);
+});
+
+test('only unique literals recover a mistaken UTF-16 offset', () => {
+  const text = '😀 Paris Rome Rome';
+  const p = { ...packet, evidence: [{ ...evidence[0], text }] };
+  const values = [
+    ['Paris', 2],
+    ['Rome', 0],
+    ['Rome', text.lastIndexOf('Rome')],
+  ];
+  const result = validate(
+    JSON.stringify({
+      ...draft,
+      relations: [],
+      claims: values.map(([quote, start], i) => ({ ...claim(0, quote), id: 'c' + i, start })),
+      entities: [
+        ...values.map(([name, start], i) => ({ e: 'e0', id: 'n' + i, name, start })),
+        { e: 'e0', id: 'n3', name: 'Rome' },
+      ],
+    }),
+    p,
+  );
+  const expected = [text.indexOf('Paris'), text.lastIndexOf('Rome')].map((i) => i + evidence[0].start);
+  assert.deepEqual(
+    result.claims.map((c) => c.unit.start),
+    expected,
+  );
+  assert.deepEqual(
+    result.mentions.map((m) => m.unit.start),
+    expected,
+  );
+  assert.equal(result.gaps.length, 3);
+  assert.match(result.gaps[0], /Ambiguous or invalid evidence span/);
+  assert.match(result.gaps[1], /Entity name outside mention/);
+  assert.match(result.gaps[2], /entities\[3\].*Entity name outside mention/);
+});

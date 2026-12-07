@@ -178,11 +178,43 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         'Compiler checked aliascheck bundle in ' + (i + 10) + ' ms.',
       );
     for (const topic of ['release', 'logging']) {
-      observation(
-        topic + '-a',
-        'tsc --noEmit -p ' + topic + '/tsconfig.json',
-        'Compiler accepted the ' + topic + ' bundle.',
-      );
+      if (topic === 'logging') {
+        const sessionId = 'multi-result';
+        const record = (role, content, timestamp) =>
+          line({ type: role, sessionId, cwd: work, timestamp, message: { role, content } });
+        writeFileSync(
+          join(root, 'CLAUDE', sessionId + '.jsonl'),
+          record(
+            'assistant',
+            [
+              {
+                type: 'tool_use',
+                id: 'compiler',
+                name: 'Bash',
+                input: { command: 'tsc --noEmit -p logging/tsconfig.json' },
+              },
+            ],
+            stamp,
+          ) +
+            record(
+              'user',
+              [
+                { type: 'tool_result', tool_use_id: 'unrelated', content: 'Other output.' },
+                {
+                  type: 'tool_result',
+                  tool_use_id: 'compiler',
+                  content: 'Compiler accepted the logging bundle.',
+                },
+              ],
+              later,
+            ),
+        );
+      } else
+        observation(
+          topic + '-a',
+          'tsc --noEmit -p ' + topic + '/tsconfig.json',
+          'Compiler accepted the ' + topic + ' bundle.',
+        );
       observation(
         topic + '-b',
         'node --test ' + topic + '/wire.test.mjs',
@@ -290,6 +322,28 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
     } finally {
       check.close();
     }
+    const graphDb = new DatabaseSync(join(history, '..', 'graph.sqlite'));
+    const historyDb = new DatabaseSync(history, { readOnly: true });
+    try {
+      graphDb.exec('SAVEPOINT labels; DELETE FROM crystal_watermark');
+      const alias = graphDb
+        .prepare("SELECT id FROM claim_version WHERE topic='aliascheck' ORDER BY id")
+        .all();
+      graphDb.prepare("UPDATE claim_version SET topic='z-alias' WHERE id=?").run(alias[0].id);
+      graphDb
+        .prepare("INSERT INTO graph_relation VALUES('alias-link','memory_link','same_topic',?,?, '')")
+        .run(alias[0].id, alias[1].id);
+      const { reconcileCrystals } = await import('../skills/history-research/scripts/graph/crystals.js');
+      reconcileCrystals(historyDb, graphDb, graphDb.prepare('SELECT H FROM extraction_state').get().H);
+      const merged = JSON.parse(
+        graphDb.prepare("SELECT detail FROM crystal_basis WHERE topic='aliascheck'").get().detail,
+      );
+      assert.equal(merged.members.length, alias.length);
+    } finally {
+      graphDb.exec('ROLLBACK TO labels; RELEASE labels');
+      graphDb.close();
+      historyDb.close();
+    }
     for (const m of detail.members) {
       for (const s of m.citations) {
         const raw = JSON.parse(invoke(['resolve', history, s.stable_ref]));
@@ -300,9 +354,16 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
         assert.match(invoke(['resolve', history, m.origin.proof]).toString(), /tsc --noEmit/);
     }
     assert.equal(
-      crystals('confirm', '--id', first.id, '--text', 'Reviewed release evidence').status,
+      crystals('confirm', '--id', first.id, '--text', 'Initial release review').status,
       'confirmed',
     );
+    const revised = crystals('confirm', '--id', first.id, '--text', 'Reviewed release evidence');
+    assert.equal(revised.status, 'confirmed');
+    assert.equal(revised.conclusion, 'Reviewed release evidence');
+    assert.equal(revised.history.at(-1).action, 'edit-confirm');
+    assert.equal(revised.history.at(-1).text, revised.conclusion);
+    assert.throws(() => crystals('confirm', '--id', first.id), /current unreviewed version/);
+    assert.throws(() => crystals('dismiss', '--id', first.id), /current unreviewed version/);
     assert.equal(
       crystals('dismiss', '--id', other.id, '--text', 'Insufficient operational relevance').status,
       'dismissed',
@@ -324,9 +385,9 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
     const overviewScript = join(root, 'graph-overview.mjs');
     writeFileSync(
       overviewScript,
-      'export default ({graph:g})=>{const list=g.graphOverview().confirmed.items;return [list,g.drillDown(list[0].id,{limit:100}).evidence.items]}',
+      'export default ({graph:g})=>{const list=g.graphOverview().confirmed.items;return [list,g.searchGraph("Reviewed release evidence",{kind:"crystal"}).items,g.drillDown(list[0].id,{limit:100}).evidence.items]}',
     );
-    const [confirmed, witnesses] = JSON.parse(
+    const [confirmed, crystalHits, witnesses] = JSON.parse(
       execFileSync(
         process.execPath,
         [process.env.M4_INSTALLED_RUNNER ?? skill, '--snapshot', directory, overviewScript],
@@ -336,6 +397,11 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
     assert.deepEqual(
       confirmed.map((v) => v.id),
       [first.id],
+    );
+    assert.ok(
+      crystalHits.some(
+        (h) => h.id === first.id && h.status === 'confirmed' && h.excerpt === 'Reviewed release evidence',
+      ),
     );
     assert.ok(witnesses.some((s) => s.role === 'provenance'));
     assert.equal(early.phase, 'before');
@@ -375,6 +441,19 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
       const replacement = crystals('reevaluate', '--id', prior).reevaluation.current;
       assert.notEqual(prior, replacement);
       assert.equal(crystals('show', '--id', replacement).status, 'unreviewed');
+      writeFileSync(overviewScript, 'export default ({graph:g})=>g.graphOverview()');
+      const overview = JSON.parse(
+        execFileSync(process.execPath, [skill, '--graph', overviewScript], { cwd: work, env }),
+      );
+      assert.deepEqual(
+        overview.unreviewed.items.map((v) => v.id),
+        [replacement],
+      );
+      assert.equal(
+        overview.staleCount,
+        crystals('list', '--include', 'all').filter((v) => v.status === 'stale').length,
+      );
+      assert.ok(overview.staleCount > 0);
       assert.equal(crystals('confirm', '--id', replacement).status, 'confirmed');
       prior = replacement;
       const cold = join(root, 'cold-' + replacement + '.sqlite');

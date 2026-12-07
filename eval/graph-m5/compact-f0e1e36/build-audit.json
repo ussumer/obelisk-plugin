@@ -1,0 +1,108 @@
+{
+  "published": {
+    "mab": {
+      "counts": {
+        "evidence": 456,
+        "claim_version": 458,
+        "graph_relation": 156,
+        "support": 642,
+        "extraction_attempt": 19,
+        "extraction_state": 1
+      },
+      "verified_support": 642,
+      "errors": [
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503"
+      ],
+      "usage": {
+        "completion_tokens": 48047,
+        "prompt_tokens": 83710,
+        "total_tokens": 131757
+      },
+      "elapsed_ms": 250779,
+      "history_sha256": "9f46dc3035144f3878af55ffefbf3a3cea9e60e46290c00972b7c8d673ef97b7"
+    },
+    "sw001-before": {
+      "counts": {
+        "evidence": 237,
+        "claim_version": 724,
+        "graph_relation": 356,
+        "support": 1083,
+        "extraction_attempt": 29,
+        "extraction_state": 1
+      },
+      "verified_support": 1083,
+      "errors": [
+        "Error: Extraction endpoint HTTP 502",
+        "Error: Extraction endpoint HTTP 503"
+      ],
+      "usage": {
+        "completion_tokens": 81696,
+        "prompt_tokens": 162101,
+        "total_tokens": 243797
+      },
+      "elapsed_ms": 443132,
+      "history_sha256": "37eaf97ef3d460bef3dfd9a928cad1e85b3bbb1be395f9bcba8c9e7cdaab47bc"
+    },
+    "sw001-after": {
+      "counts": {
+        "evidence": 269,
+        "claim_version": 965,
+        "graph_relation": 417,
+        "support": 1396,
+        "extraction_attempt": 36,
+        "extraction_state": 1
+      },
+      "verified_support": 1396,
+      "errors": [],
+      "usage": {
+        "completion_tokens": 121591,
+        "prompt_tokens": 212814,
+        "total_tokens": 334405
+      },
+      "elapsed_ms": 638670,
+      "history_sha256": "e294da00129b8a26631dbf415fad554efb6f9f0e7906c2521da379b211bf3dea"
+    },
+    "beam001": {
+      "counts": {
+        "evidence": 189,
+        "claim_version": 7836,
+        "graph_relation": 4927,
+        "support": 13097,
+        "extraction_attempt": 372,
+        "extraction_state": 1
+      },
+      "verified_support": 13097,
+      "errors": [
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 502",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503",
+        "Error: Extraction endpoint HTTP 503"
+      ],
+      "usage": {
+        "completion_tokens": 781160,
+        "prompt_tokens": 1977631,
+        "total_tokens": 2758791
+      },
+      "elapsed_ms": 4577299,
+      "history_sha256": "fb6141f01aba7a1d1a358739a299a16bfabf6de380473e1f12e701d566c4d04a"
+    }
+  }
+}
