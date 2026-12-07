@@ -1,0 +1,148 @@
+{
+  "published": {
+    "mab": {
+      "A": {
+        "n": 8,
+        "points": 1.0,
+        "read_tokens": 71603,
+        "reader_evidence": 4734,
+        "graph_evidence_questions": 0,
+        "input_tokens": 5385,
+        "output_tokens": 19
+      },
+      "B": {
+        "n": 8,
+        "points": 2.0,
+        "read_tokens": 45990,
+        "reader_evidence": 607,
+        "graph_evidence_questions": 8,
+        "input_tokens": 1231,
+        "output_tokens": 16
+      },
+      "same_context": 1,
+      "up": 1,
+      "down": 0
+    },
+    "sw001-before": {
+      "A": {
+        "n": 6,
+        "points": 6.0,
+        "read_tokens": 144772,
+        "reader_evidence": 28692,
+        "graph_evidence_questions": 0,
+        "input_tokens": 29544,
+        "output_tokens": 209
+      },
+      "B": {
+        "n": 6,
+        "points": 6.0,
+        "read_tokens": 27905,
+        "reader_evidence": 4890,
+        "graph_evidence_questions": 6,
+        "input_tokens": 5231,
+        "output_tokens": 156
+      },
+      "same_context": 0,
+      "up": 0,
+      "down": 0
+    },
+    "sw001-after": {
+      "A": {
+        "n": 8,
+        "points": 4.0,
+        "read_tokens": 195441,
+        "reader_evidence": 38139,
+        "graph_evidence_questions": 0,
+        "input_tokens": 39241,
+        "output_tokens": 614
+      },
+      "B": {
+        "n": 8,
+        "points": 2.0,
+        "read_tokens": 42237,
+        "reader_evidence": 5477,
+        "graph_evidence_questions": 8,
+        "input_tokens": 5921,
+        "output_tokens": 393
+      },
+      "same_context": 0,
+      "up": 0,
+      "down": 2
+    },
+    "beam001": {
+      "A": {
+        "n": 2,
+        "points": 2.0,
+        "read_tokens": 153130,
+        "reader_evidence": 8418,
+        "graph_evidence_questions": 0,
+        "input_tokens": 8837,
+        "output_tokens": 38
+      },
+      "B": {
+        "n": 2,
+        "points": 2.0,
+        "read_tokens": 16395,
+        "reader_evidence": 7270,
+        "graph_evidence_questions": 2,
+        "input_tokens": 7646,
+        "output_tokens": 72
+      },
+      "same_context": 0,
+      "up": 0,
+      "down": 0
+    },
+    "meme": {
+      "A": {
+        "macro": 0.5833333333333334,
+        "by_task": {
+          "Tr": [
+            1.0
+          ],
+          "Cas": [
+            0.0,
+            0.0
+          ],
+          "Abs": [
+            1.0,
+            0.0
+          ],
+          "Del": [
+            0.0
+          ],
+          "Agg": [
+            1.0
+          ],
+          "ER": [
+            1.0
+          ]
+        }
+      },
+      "B": {
+        "macro": 0.25,
+        "by_task": {
+          "Tr": [
+            0.0
+          ],
+          "Cas": [
+            0.0,
+            0.0
+          ],
+          "Abs": [
+            1.0,
+            0.0
+          ],
+          "Del": [
+            0.0
+          ],
+          "Agg": [
+            0.0
+          ],
+          "ER": [
+            1.0
+          ]
+        }
+      }
+    }
+  }
+}
