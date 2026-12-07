@@ -1,0 +1,42 @@
+{
+  "nofiller": {
+    "messages": 55,
+    "units": 175,
+    "packets": 6,
+    "attempts": 6,
+    "claims": 164,
+    "edges": 62,
+    "proposalGaps": 18,
+    "verifiedCitations": 292,
+    "finalRef": "obelisk://record/wSMEBpeDlr9hV7hH14xvOL3bYUzt-kZzlkQXj6QzsbE",
+    "repeatCalls": 0,
+    "query": {
+      "status": "ready",
+      "head": 60,
+      "extracted": 60,
+      "grounded": true
+    },
+    "tokensWithReceipt": 54095,
+    "failedAttempts": []
+  },
+  "filler32k": {
+    "messages": 268,
+    "units": 939,
+    "packets": 35,
+    "attempts": 35,
+    "claims": 976,
+    "edges": 468,
+    "proposalGaps": 357,
+    "verifiedCitations": 2047,
+    "finalRef": "obelisk://record/z-FBrOWNhQN7kMmAdWoHq-E_TPHqOCo80HDE4xJQPKo",
+    "repeatCalls": 0,
+    "query": {
+      "status": "ready",
+      "head": 291,
+      "extracted": 291,
+      "grounded": true
+    },
+    "tokensWithReceipt": 350112,
+    "failedAttempts": []
+  }
+}

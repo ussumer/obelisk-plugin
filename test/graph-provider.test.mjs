@@ -49,6 +49,19 @@ test('compatible host endpoint, model and prompt identify the cached extraction'
   assert.equal(r.path, '/v1/chat/completions');
   assert.equal(r.auth, 'Bearer local-fixture');
   assert.equal(r.body.model, 'custom/model');
+  const format = r.body.response_format;
+  assert.equal(format.type, 'json_schema');
+  assert.equal(format.json_schema.strict, true);
+  const schema = format.json_schema.schema;
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(schema.required, ['claims', 'entities', 'relations', 'dependencies', 'syntheses']);
+  for (const group of schema.required) {
+    const rows = schema.properties[group];
+    assert.equal(rows.type, 'array');
+    assert.deepEqual(rows.items.required, Object.keys(rows.items.properties));
+    assert.equal(rows.items.additionalProperties, false);
+  }
+  assert.deepEqual(received[1].body.response_format, { type: 'json_object' });
   assert.deepEqual(r.body.thinking, { type: 'disabled' });
   assert.equal(received[1].body.thinking, undefined);
   assert.ok(r.body.messages[0].content.includes('\n'));
