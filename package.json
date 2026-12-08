@@ -1,6 +1,6 @@
 {
   "name": "penguin-harness-obelisk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Query raw agent history with SQLite, FTS5 and JavaScript.",
   "type": "module",

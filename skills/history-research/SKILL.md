@@ -1,5 +1,6 @@
 ---
 name: history-research
+version: 2026.12.08.1
 description: 用 JS 和 SQLite 检索当前工作区的 Penguin、Codex、Claude Code 和 DSH 原始会话，追溯决策、工具结果和跨月变化。
 ---
 
