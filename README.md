@@ -1,5 +1,11 @@
 # 本地会话记忆检索
 
+默认使用 Stage 1。插件读取当前工作区可归属的 Penguin、Codex、Claude Code 和 DSH 本地会话，通过 SQLite、全文检索和只读 JavaScript 查询返回可逐字核对的原文引用。安装、提示钩子和普通查询均不建图，也不调用模型。
+
+随包提供实验性 Graph View。显式运行 `graph build` 后可用 `--graph` 查询；运行 `graph extract` 会将所选历史片段发送至操作者配置的模型服务。在同一个 MEME 场景的 8 个配对问题上，无填充时 Stage 1 与图查询分别答对 5 和 4 题，32K 时分别答对 4 和 3 题。两档均完整建图，尚无证据支持将图作为默认问答路径。[逐题评测记录](https://github.com/ussumer/obelisk-plugin/tree/7d98b4b/eval/graph-m5/schema-sw001/paired-qa)
+
+插件原创代码采用 MIT 许可证。仓库收录的第三方资料和评测数据沿用各自的许可。
+
 本轮重构依据与验收条件见[架构评审记录](ARCHITECTURE-REVIEW.zh.md)。
 
 开发时先运行 `npm ci` 和 `npm run build`。插件声明位于 `src/index.ts`，官方 `penguin-gen-ifaces` 读取它并生成 `ifaces.json`。TypeScript 编译器把 `src/runtime/` 编译到 `skills/history-research/scripts/`，随 Skill 安装到 Agent State。Agent 现场编写的查询仍是 `.mjs`。
