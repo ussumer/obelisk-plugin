@@ -1,0 +1,882 @@
+{
+  "counts": {
+    "mention": 7,
+    "lexical": 2,
+    "depth": 4
+  },
+  "traces": [
+    {
+      "id": "factconsolidation_mh_6k_no19",
+      "A": "Duluth",
+      "B": "UNKNOWN",
+      "chain": [
+        350,
+        443,
+        427,
+        209
+      ],
+      "missing": [
+        427,
+        209
+      ],
+      "first": {
+        "from": 443,
+        "to": 427,
+        "via": "Joe Hockey",
+        "hop": 2,
+        "blocked_by": [
+          "lexical"
+        ]
+      },
+      "steps": [
+        {
+          "from": 350,
+          "to": 443,
+          "via": "The Beatles",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 443,
+          "to": 427,
+          "via": "Joe Hockey",
+          "hop": 2,
+          "blocked_by": [
+            "lexical"
+          ]
+        },
+        {
+          "from": 427,
+          "to": 209,
+          "via": "Italy",
+          "hop": 3,
+          "blocked_by": [
+            "depth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no27",
+      "A": "Harrisville",
+      "B": "UNKNOWN",
+      "chain": [
+        414,
+        96,
+        268,
+        396
+      ],
+      "missing": [
+        396
+      ],
+      "first": {
+        "from": 268,
+        "to": 396,
+        "via": "United States of America",
+        "hop": 3,
+        "blocked_by": [
+          "depth"
+        ]
+      },
+      "steps": [
+        {
+          "from": 414,
+          "to": 96,
+          "via": "Meredith Grey",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 96,
+          "to": 268,
+          "via": "Ellen Pompeo",
+          "hop": 2,
+          "blocked_by": []
+        },
+        {
+          "from": 268,
+          "to": 396,
+          "via": "United States of America",
+          "hop": 3,
+          "blocked_by": [
+            "depth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no32",
+      "A": "North America",
+      "B": "UNKNOWN",
+      "chain": [
+        221,
+        188,
+        178,
+        397
+      ],
+      "missing": [
+        178,
+        397
+      ],
+      "first": {
+        "from": 188,
+        "to": 178,
+        "via": "Steve Jobs",
+        "hop": 2,
+        "blocked_by": [
+          "mention",
+          "lexical"
+        ]
+      },
+      "steps": [
+        {
+          "from": 221,
+          "to": 188,
+          "via": "Microsoft",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 188,
+          "to": 178,
+          "via": "Steve Jobs",
+          "hop": 2,
+          "blocked_by": [
+            "mention",
+            "lexical"
+          ]
+        },
+        {
+          "from": 178,
+          "to": 397,
+          "via": "San Francisco",
+          "hop": 3,
+          "blocked_by": [
+            "depth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no48",
+      "A": "Grosseto",
+      "B": "UNKNOWN",
+      "chain": [
+        23,
+        186,
+        341
+      ],
+      "missing": [
+        341
+      ],
+      "first": {
+        "from": 186,
+        "to": 341,
+        "via": "India",
+        "hop": 2,
+        "blocked_by": [
+          "mention"
+        ]
+      },
+      "steps": [
+        {
+          "from": 23,
+          "to": 186,
+          "via": "rugby union",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 186,
+          "to": 341,
+          "via": "India",
+          "hop": 2,
+          "blocked_by": [
+            "mention"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no53",
+      "A": "Russian Empire",
+      "B": "UNKNOWN",
+      "chain": [
+        452,
+        415,
+        403
+      ],
+      "missing": [
+        403
+      ],
+      "first": {
+        "from": 415,
+        "to": 403,
+        "via": "rap rock",
+        "hop": 2,
+        "blocked_by": [
+          "mention"
+        ]
+      },
+      "steps": [
+        {
+          "from": 452,
+          "to": 415,
+          "via": "John McVie",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 415,
+          "to": 403,
+          "via": "rap rock",
+          "hop": 2,
+          "blocked_by": [
+            "mention"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no57",
+      "A": "Oderzo",
+      "B": "UNKNOWN",
+      "chain": [
+        8,
+        303,
+        150,
+        388
+      ],
+      "missing": [
+        150,
+        388
+      ],
+      "first": {
+        "from": 303,
+        "to": 150,
+        "via": "cricket",
+        "hop": 2,
+        "blocked_by": [
+          "mention"
+        ]
+      },
+      "steps": [
+        {
+          "from": 8,
+          "to": 303,
+          "via": "David Beckham",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 303,
+          "to": 150,
+          "via": "cricket",
+          "hop": 2,
+          "blocked_by": [
+            "mention"
+          ]
+        },
+        {
+          "from": 150,
+          "to": 388,
+          "via": "Australia",
+          "hop": 3,
+          "blocked_by": [
+            "depth"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no78",
+      "A": "Africa",
+      "B": "UNKNOWN",
+      "chain": [
+        93,
+        186,
+        280
+      ],
+      "missing": [
+        280
+      ],
+      "first": {
+        "from": 186,
+        "to": 280,
+        "via": "India",
+        "hop": 2,
+        "blocked_by": [
+          "mention"
+        ]
+      },
+      "steps": [
+        {
+          "from": 93,
+          "to": 186,
+          "via": "rugby union",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 186,
+          "to": 280,
+          "via": "India",
+          "hop": 2,
+          "blocked_by": [
+            "mention"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no92",
+      "A": "German",
+      "B": "UNKNOWN",
+      "chain": [
+        92,
+        314,
+        383
+      ],
+      "missing": [
+        383
+      ],
+      "first": {
+        "from": 314,
+        "to": 383,
+        "via": "Moscow",
+        "hop": 2,
+        "blocked_by": [
+          "mention"
+        ]
+      },
+      "steps": [
+        {
+          "from": 92,
+          "to": 314,
+          "via": "Ilyushin",
+          "hop": 1,
+          "blocked_by": []
+        },
+        {
+          "from": 314,
+          "to": 383,
+          "via": "Moscow",
+          "hop": 2,
+          "blocked_by": [
+            "mention"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factconsolidation_mh_6k_no96",
+      "A": "Guangzhou",
+      "B": "Paris",
+      "chain": [
+        147,
+        270
+      ],
+      "missing": [
+        270
+      ],
+      "first": {
+        "from": 147,
+        "to": 270,
+        "via": "Oscar Wilde",
+        "hop": 1,
+        "blocked_by": [
+          "mention"
+        ]
+      },
+      "steps": [
+        {
+          "from": 147,
+          "to": 270,
+          "via": "Oscar Wilde",
+          "hop": 1,
+          "blocked_by": [
+            "mention"
+          ]
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "factconsolidation_mh_6k_no19",
+      "in_context": [
+        350,
+        443,
+        236,
+        207,
+        290,
+        354,
+        191,
+        64,
+        38
+      ],
+      "via_graph": [
+        350,
+        443,
+        236
+      ],
+      "facts": {
+        "350": {
+          "subject": "Free as a Bird",
+          "topic": "performer",
+          "statement": "Free as a Bird was performed by The Beatles.",
+          "mentions": [
+            "Free as a Bird",
+            "The Beatles"
+          ]
+        },
+        "443": {
+          "subject": "The Beatles",
+          "topic": "director",
+          "statement": "443. The director of The Beatles is Joe Hockey.",
+          "mentions": [
+            "Joe Hockey",
+            "The Beatles"
+          ]
+        },
+        "427": {
+          "subject": "Joe Hockey",
+          "topic": "citizenship",
+          "statement": "427. Joe Hockey is a citizen of Italy.",
+          "mentions": [
+            "Italy",
+            "Joe Hockey"
+          ]
+        },
+        "209": {
+          "subject": "Italy",
+          "topic": "capital",
+          "statement": "The capital of Italy is Duluth.",
+          "mentions": [
+            "Duluth",
+            "Italy"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no27",
+      "in_context": [
+        414,
+        96,
+        268,
+        162,
+        26,
+        103,
+        163,
+        167,
+        171,
+        185
+      ],
+      "via_graph": [
+        414,
+        96,
+        268
+      ],
+      "facts": {
+        "414": {
+          "subject": "Derek Shepherd",
+          "topic": "spouse",
+          "statement": "Derek Shepherd is married to Meredith Grey.",
+          "mentions": [
+            "Derek Shepherd",
+            "Meredith Grey"
+          ]
+        },
+        "96": {
+          "subject": "Meredith Grey",
+          "topic": "performer",
+          "statement": "Meredith Grey was performed by Ellen Pompeo.",
+          "mentions": [
+            "Ellen Pompeo",
+            "Meredith Grey"
+          ]
+        },
+        "268": {
+          "subject": "Ellen Pompeo",
+          "topic": "citizenship",
+          "statement": "268. Ellen Pompeo is a citizen of United States of America.",
+          "mentions": [
+            "Ellen Pompeo",
+            "United States of America"
+          ]
+        },
+        "396": {
+          "subject": "United States of America",
+          "topic": "capital",
+          "statement": "The capital of United States of America is Harrisville.",
+          "mentions": [
+            "Harrisville",
+            "United States of America"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no32",
+      "in_context": [
+        221,
+        188,
+        85,
+        109,
+        136,
+        275,
+        13,
+        74,
+        238
+      ],
+      "via_graph": [
+        221,
+        188,
+        85
+      ],
+      "facts": {
+        "221": {
+          "subject": "Windows Phone",
+          "topic": "developer",
+          "statement": "Windows Phone was developed by Microsoft.",
+          "mentions": [
+            "Microsoft",
+            "Windows Phone"
+          ]
+        },
+        "188": {
+          "subject": "Microsoft",
+          "topic": "chief executive officer",
+          "statement": "The chief executive officer of Microsoft is Steve Jobs.",
+          "mentions": [
+            "Microsoft"
+          ]
+        },
+        "178": {
+          "subject": "Steve Jobs",
+          "topic": "place of birth",
+          "statement": "Steve Jobs was born in the city of San Francisco.",
+          "mentions": [
+            "San Francisco",
+            "Steve Jobs"
+          ]
+        },
+        "397": {
+          "subject": "San Francisco",
+          "topic": "continent",
+          "statement": "San Francisco is located in the continent of North America.",
+          "mentions": [
+            "North America",
+            "San Francisco"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no48",
+      "in_context": [
+        23,
+        186,
+        100,
+        93,
+        162,
+        26,
+        103,
+        163,
+        167,
+        171,
+        244,
+        396
+      ],
+      "via_graph": [
+        23,
+        186,
+        100
+      ],
+      "facts": {
+        "23": {
+          "subject": "Galwegians RFC",
+          "topic": "associated sport",
+          "statement": "Galwegians RFC is associated with the sport of rugby union.",
+          "mentions": [
+            "Galwegians RFC",
+            "rugby union"
+          ]
+        },
+        "186": {
+          "subject": "rugby union",
+          "topic": "country of origin",
+          "statement": "rugby union was created in the country of India.",
+          "mentions": [
+            "rugby union"
+          ]
+        },
+        "341": {
+          "subject": "India",
+          "topic": "capital",
+          "statement": "The capital of India is Grosseto.",
+          "mentions": [
+            "Grosseto",
+            "India"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no53",
+      "in_context": [
+        447,
+        452,
+        415,
+        90,
+        83,
+        162,
+        243,
+        355,
+        289,
+        244,
+        396,
+        60,
+        73,
+        118,
+        254
+      ],
+      "via_graph": [
+        447,
+        452,
+        415,
+        90,
+        83,
+        162
+      ],
+      "facts": {
+        "452": {
+          "subject": "Roy Rogers",
+          "topic": "spouse",
+          "statement": "Roy Rogers is married to John McVie.",
+          "mentions": [
+            "John McVie",
+            "Roy Rogers"
+          ]
+        },
+        "415": {
+          "subject": "John McVie",
+          "topic": "music genre",
+          "statement": "The type of music that John McVie plays is rap rock.",
+          "mentions": [
+            "John McVie"
+          ]
+        },
+        "403": {
+          "subject": "rap rock",
+          "topic": "country of origin",
+          "statement": "rap rock was created in the country of Russian Empire.",
+          "mentions": [
+            "Russian Empire",
+            "rap rock"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no57",
+      "in_context": [
+        8,
+        303,
+        137,
+        162,
+        26,
+        103,
+        163,
+        167,
+        244,
+        396,
+        198
+      ],
+      "via_graph": [
+        8,
+        303,
+        137
+      ],
+      "facts": {
+        "8": {
+          "subject": "Victoria Beckham",
+          "topic": "spouse",
+          "statement": "Victoria Beckham is married to David Beckham.",
+          "mentions": [
+            "David Beckham",
+            "Victoria Beckham"
+          ]
+        },
+        "303": {
+          "subject": "David Beckham",
+          "topic": "associated sport",
+          "statement": "David Beckham is associated with the sport of cricket.",
+          "mentions": [
+            "David Beckham"
+          ]
+        },
+        "150": {
+          "subject": "cricket",
+          "topic": "country of origin",
+          "statement": "cricket was created in the country of Australia.",
+          "mentions": [
+            "Australia",
+            "cricket"
+          ]
+        },
+        "388": {
+          "subject": "Australia",
+          "topic": "capital",
+          "statement": "The capital of Australia is Oderzo.",
+          "mentions": [
+            "Australia",
+            "Oderzo"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no78",
+      "in_context": [
+        93,
+        186,
+        100,
+        4,
+        41,
+        75,
+        98,
+        113,
+        187,
+        211,
+        234,
+        378
+      ],
+      "via_graph": [
+        93,
+        186,
+        100
+      ],
+      "facts": {
+        "93": {
+          "subject": "Gala RFC",
+          "topic": "sport",
+          "statement": "Gala RFC is associated with the sport of rugby union.",
+          "mentions": [
+            "Gala RFC",
+            "rugby union"
+          ]
+        },
+        "186": {
+          "subject": "rugby union",
+          "topic": "country of origin",
+          "statement": "rugby union was created in the country of India.",
+          "mentions": [
+            "rugby union"
+          ]
+        },
+        "280": {
+          "subject": "India",
+          "topic": "continent",
+          "statement": "280. India is located in the continent of Africa.",
+          "mentions": [
+            "Africa",
+            "India"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no92",
+      "in_context": [
+        92,
+        314,
+        2,
+        130,
+        44,
+        9,
+        173,
+        409,
+        106
+      ],
+      "via_graph": [
+        92,
+        314
+      ],
+      "facts": {
+        "92": {
+          "subject": "Il-2 Shturmovik",
+          "topic": "manufacturer",
+          "statement": "The company that produced Il-2 Shturmovik is Ilyushin.",
+          "mentions": [
+            "Il-2 Shturmovik",
+            "Ilyushin"
+          ]
+        },
+        "314": {
+          "subject": "Ilyushin",
+          "topic": "headquarters location",
+          "statement": "The headquarters of Ilyushin is located in the city of Moscow.",
+          "mentions": [
+            "Ilyushin"
+          ]
+        },
+        "383": {
+          "subject": "Moscow",
+          "topic": "official language",
+          "statement": "The official language of Moscow is German.",
+          "mentions": [
+            "German",
+            "Moscow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "factconsolidation_mh_6k_no96",
+      "in_context": [
+        147,
+        448,
+        191,
+        332,
+        411,
+        195,
+        197,
+        61,
+        128
+      ],
+      "via_graph": [
+        147
+      ],
+      "facts": {
+        "147": {
+          "subject": "Lady Windermere's Fan",
+          "topic": "author",
+          "statement": "The author of Lady Windermere's Fan is Oscar Wilde.",
+          "mentions": [
+            "Lady Windermere's Fan"
+          ]
+        },
+        "270": {
+          "subject": "Oscar Wilde",
+          "topic": "place of death",
+          "statement": "270. Oscar Wilde died in the city of Guangzhou.",
+          "mentions": [
+            "Guangzhou",
+            "Oscar Wilde"
+          ]
+        },
+        "128": {
+          "subject": "Oscar Wilde",
+          "topic": "place of death",
+          "statement": "Oscar Wilde died in the city of Paris.",
+          "mentions": [
+            "Oscar Wilde",
+            "Paris"
+          ]
+        }
+      }
+    }
+  ]
+}
