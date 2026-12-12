@@ -431,9 +431,22 @@ test('late mirror suppression and workflow revision withdraw unsupported claims 
     line({ type: 'event_msg', payload: { type: 'user_message', message: 'Visible mirror.' } }),
   );
   f.sync('A');
-  assert.deepEqual(query(a.graph, 'SELECT * FROM extraction_state'), []);
+  const survivor = early.find((r) => r.statement === 'Owner record.');
+  assert.ok(survivor);
+  const checkWithdrawal = () => {
+    assert.deepEqual(query(a.graph, 'SELECT * FROM extraction_state'), []);
+    assert.deepEqual(
+      query(a.graph, 'SELECT stable_ref FROM support').map((r) => r.stable_ref),
+      [survivor.stable_ref],
+    );
+    assert.deepEqual(
+      query(a.graph, 'SELECT statement FROM graph_fts').map((r) => r.statement),
+      [survivor.statement],
+    );
+  };
+  checkWithdrawal();
   await assert.rejects(graphMain('extract', args(a, 0), adapter), /budget/);
-  assert.deepEqual(query(a.graph, 'SELECT * FROM support'), []);
+  checkWithdrawal();
   await graphMain('extract', args(a), adapter);
   assert.ok(query(a.graph, 'SELECT stable_ref FROM support').every((r) => !obsolete.includes(r.stable_ref)));
   verifySpans(a);
@@ -605,7 +618,7 @@ test('an extractor waiting on a provider releases both databases and rejects an 
   assert.equal(query(a.graph, 'select H from extraction_state').length, 0);
 });
 
-test('incremental packets retain mention witnesses, rank prior labels, and publish a bounded literal prefix', async (t) => {
+test('incremental packets retain mentions, rank prior labels and offer every UTF-16 span within budget', async (t) => {
   const f = fixture(t);
   const file = join(f.env.OBELISK_CODEX_ROOT, 'new.jsonl');
   writeFileSync(file, line({ type: 'session_meta', payload: { id: 'new', cwd: join(f.temp, 'A') } }));
@@ -656,6 +669,8 @@ test('incremental packets retain mention witnesses, rank prior labels, and publi
           assert.ok(u.text.isWellFormed());
           claim('long', 'prefix', u.text.slice(-2));
           d.claims.at(-1).start = u.text.length - 2;
+        } else if (u.text.endsWith('tail')) {
+          claim('suffix', 'prefix', 'tail');
         }
       }
       return { model: 'fixture', usage: {}, raw: JSON.stringify(d) };
@@ -667,12 +682,12 @@ test('incremental packets retain mention witnesses, rank prior labels, and publi
   add('2026-12-01', 'December first');
   add('2026-11-01', 'Gamma Alpha retention of data with archive in ｓｑｌｉｔｅ');
   add('2026-12-02', 'December second');
-  add('2027-01-01', '  prefix' + '😀'.repeat(6000));
+  add('2027-01-01', '  prefix' + '😀'.repeat(6000) + '"\\tail');
   f.sync('A');
   await graphMain('extract', args(a), adapter);
   assert.deepEqual(
     packets.map((p) => p.evidence.map((u) => u.time.slice(0, 10))),
-    [['2026-11-01'], ['2026-12-01', '2026-12-02'], ['2027-01-01']],
+    [['2026-11-01'], ['2026-12-01', '2026-12-02'], ['2027-01-01'], ['2027-01-01']],
   );
   const witnesses = query(
     a.graph,
@@ -682,8 +697,13 @@ test('incremental packets retain mention witnesses, rank prior labels, and publi
     witnesses.map((x) => x.start),
     [0, 11],
   );
-  assert.match(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps, /omitted tail/);
-  const prefix = packets.at(-1).evidence[0];
+  assert.deepEqual(JSON.parse(query(a.graph, 'SELECT gaps FROM extraction_state')[0].gaps), []);
+  const prefix = packets.at(-2).evidence[0],
+    suffix = packets.at(-1).evidence[0];
+  assert.equal(suffix.start, prefix.start + prefix.text.length);
+  assert.ok(suffix.text.isWellFormed());
+  const { inputBytes } = await import('../skills/history-research/scripts/graph/extractor.js');
+  assert.ok(packets.every((p) => inputBytes(p) <= 18000));
   assert.equal(
     query(a.graph, "SELECT start FROM support JOIN claim_version ON owner=id WHERE subject='long'")[0].start,
     2 + prefix.text.length - 2,
@@ -691,6 +711,252 @@ test('incremental packets retain mention witnesses, rank prior labels, and publi
   const raw = JSON.parse(execFileSync(process.execPath, [cli, 'resolve', a.history, prefix.ref]));
   const field = prefix.path.reduce((value, key) => value[key], raw);
   assert.equal(field.slice(prefix.start, prefix.start + prefix.text.length), prefix.text);
+  assert.equal(field.slice(prefix.start), prefix.text + suffix.text);
+  assert.equal(query(a.graph, "SELECT start FROM support WHERE excerpt='tail'")[0].start, field.length - 4);
+});
+
+test('equal-time native records retain file order even with an incremental refresh', async (t) => {
+  const f = fixture(t),
+    file = join(f.env.OBELISK_CODEX_ROOT, 'ordered.jsonl');
+  const texts = Array.from({ length: 42 }, (_, i) => 'Step ' + i);
+  writeFileSync(file, line({ type: 'session_meta', payload: { id: 'ordered', cwd: join(f.temp, 'A') } }));
+  const add = (message) =>
+    appendFileSync(
+      file,
+      line({
+        type: 'event_msg',
+        timestamp: '2026-11-08T12:00:00Z',
+        payload: { type: 'user_message', message },
+      }),
+    );
+  const received = [];
+  const adapter = {
+    recipe: 'native-order',
+    async run(p) {
+      received.push(...p.evidence.map((u) => u.text));
+      const claims = p.evidence
+        .map((u, i) => ({
+          id: 'c' + i,
+          e: u.e,
+          anchor: 'Step',
+          topic: 'steps',
+          quote: u.text,
+          authority: 'attributed_report',
+          stance: 'reported',
+        }))
+        .reverse();
+      return { model: 'fixture', usage: {}, raw: JSON.stringify({ ...empty(), claims }) };
+    },
+  };
+  texts.slice(0, 36).forEach(add);
+  const a = f.sync('A', 'build');
+  await graphMain('extract', args(a), adapter);
+  texts.slice(36).forEach(add);
+  f.sync('A');
+  await graphMain('extract', args(a), adapter);
+  assert.deepEqual(received, texts);
+  const q = join(f.temp, 'order.mjs');
+  writeFileSync(
+    q,
+    `export default ({graph:g})=>{
+    let versions=[],cursor;
+    do {const page=g.claimHistory('steps',{limit:11,cursors:{versions:cursor}}).versions;
+      versions.push(...page.items.map(r=>r.excerpt));cursor=page.nextCursor;} while(cursor);
+    return versions;
+  }`,
+  );
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, [runner, '--graph', a.history, q])), texts);
+});
+
+test('budgeted update merges only the two affected components and preserves unrelated rows', async (t) => {
+  const f = fixture(t),
+    file = join(f.env.OBELISK_CODEX_ROOT, 'scope.jsonl');
+  writeFileSync(file, line({ type: 'session_meta', payload: { id: 'scope', cwd: join(f.temp, 'A') } }));
+  const append = (day, message) =>
+    appendFileSync(
+      file,
+      line({ type: 'event_msg', timestamp: day + 'T12:30:00Z', payload: { type: 'user_message', message } }),
+    );
+  for (const name of ['Alpha', 'Beta', 'Archive', 'Extra']) append('2026-12-31', name);
+  const a = { ...f.sync('A', 'build'), graph: join(f.temp, 'view.sqlite') };
+  const adapter = {
+    recipe: 'affected-components',
+    async run(p) {
+      const out = empty();
+      for (const u of p.evidence) {
+        const name = u.text.split(' ')[0],
+          id = 'c' + out.claims.length;
+        out.claims.push({
+          id,
+          e: u.e,
+          quote: u.text,
+          anchor: name,
+          topic: name,
+          authority: 'user_decision',
+          stance: 'adopted',
+        });
+        out.entities.push({ id: 'n' + out.entities.length, e: u.e, name });
+        if (u.text.includes('joined')) {
+          const beta = p.known.find((c) => c.kind === 'claim' && c.anchor === 'Beta');
+          out.relations.push({ from: beta.id, to: id, e: u.e, quote: u.text, type: 'same_topic' });
+        }
+      }
+      return { model: 'fixture', usage: {}, raw: JSON.stringify(out) };
+    },
+  };
+  let last;
+  t.mock.method(console, 'log', (json) => {
+    last = JSON.parse(json);
+  });
+  const update = async (limit = 2) => {
+    await graphMain('update', args(a, limit), adapter);
+    return last;
+  };
+  const status = async () => {
+    await graphMain('status', args(a).slice(0, 4));
+    return last;
+  };
+  assert.equal((await update()).crystals.scanned_claims, 4);
+  assert.equal((await status()).query_ready, true);
+  const stable = () =>
+    query(
+      a.graph,
+      `SELECT b.rowid,b.*,f.rowid FROM crystal_basis b
+      JOIN graph_fts f ON f.topic=b.topic WHERE b.topic='Archive'`,
+    );
+  const before = stable();
+  assert.equal(before.length, 1);
+  append('2027-01-01', 'Alpha joined Beta');
+  f.sync('A');
+  await assert.rejects(update(0), /budget/);
+  const pending = await status();
+  assert.equal(pending.status, 'current');
+  assert.equal(pending.query_ready, false);
+  assert.equal(pending.crystal_state.current, false);
+  const result = await update();
+  assert.equal(result.append, true);
+  assert.equal(result.crystals.incremental, true);
+  assert.equal(result.crystals.scanned_claims, 3);
+  assert.equal(query(a.graph, 'SELECT count(DISTINCT cluster) n FROM crystal_partition')[0].n, 3);
+  assert.deepEqual(stable(), before);
+  assert.equal(
+    query(a.graph, "SELECT event_time FROM graph_fts WHERE kind='entity' AND name='Alpha'")[0].event_time,
+    '2027-01-01T12:30:00.000Z',
+  );
+  assert.deepEqual((await status()).buckets, [
+    { bucket: '2026-12-31', count: 4 },
+    { bucket: '2027-01-01', count: 1 },
+  ]);
+  assert.equal((await update(0)).crystals.scanned_claims, 0);
+  assert.equal((await status()).query_ready, true);
+});
+
+test('late parent changes source independence without a new claim; lag never publishes stale conclusions', async (t) => {
+  const f = fixture(t);
+  function add(id, text, parent) {
+    const file = join(f.env.OBELISK_PENGUIN_ROOT, id + '.jsonl');
+    writeFileSync(
+      file,
+      line({
+        type: 'session_meta',
+        payload: { session_id: id, workspace: join(f.temp, 'A'), parent_session_id: parent },
+      }),
+    );
+    if (text)
+      appendFileSync(
+        file,
+        line({
+          type: 'model_msg',
+          timestamp: '2026-12-10T12:00:00Z',
+          payload: { type: 'message', role: 'user', text },
+        }),
+      );
+  }
+  add('a', 'Adopt the format in staging.');
+  add('b', 'Use the format in production.');
+  add('c', 'Approve the format for offline work.', 'p');
+  const a = f.sync('A', 'build');
+  const adapter = {
+    recipe: 'late-parent',
+    async run(p) {
+      const claims = p.evidence.map((u, i) => ({
+        id: 'c' + i,
+        e: u.e,
+        quote: u.text,
+        topic: 'format',
+        anchor: 'archive',
+        authority: 'user_decision',
+        stance: 'adopted',
+      }));
+      const syntheses =
+        claims.length === 3
+          ? [{ members: claims.map((c) => c.id), conclusion: 'Approved in staging, production and offline.' }]
+          : [];
+      return { model: 'fixture', usage: {}, raw: JSON.stringify({ ...empty(), claims, syntheses }) };
+    },
+  };
+  let output;
+  t.mock.method(console, 'log', (json) => {
+    output = JSON.parse(json);
+  });
+  const groups = () =>
+    JSON.parse(query(a.graph, "SELECT detail FROM crystal_basis WHERE topic='format'")[0].detail).groups;
+  await graphMain('update', args(a), adapter);
+  assert.equal(groups(), 2);
+  add('p');
+  f.sync('A');
+  await graphMain('update', args(a), adapter);
+  assert.equal(groups(), 3);
+  const [version] = query(a.graph, 'SELECT id,signature FROM crystal_version');
+  const cold = { ...a, graph: join(f.temp, 'clean.sqlite') };
+  await graphMain('update', args(cold), adapter);
+  assert.equal(query(cold.graph, 'SELECT signature FROM crystal_version')[0].signature, version.signature);
+  const flags = args(a).slice(0, 4);
+  const rankScript = join(f.temp, 'rank.mjs');
+  writeFileSync(
+    rankScript,
+    "export default ({graph})=>graph.searchGraph('format',{kind:'crystal'}).items[0].rank",
+  );
+  const rank = () => JSON.parse(execFileSync(process.execPath, [runner, '--graph', a.history, rankScript]));
+  const initialRank = rank();
+  assert.ok(initialRank < 0);
+  await graphMain('crystal', ['confirm', '--id', version.id, ...flags]);
+  assert.equal(rank(), initialRank * 1.1);
+  add('new', 'Review the format.');
+  f.sync('A');
+  await assert.rejects(graphMain('update', args(a, 0), adapter), /budget/);
+  await graphMain('crystal', ['list', ...flags]);
+  assert.deepEqual(output, []);
+  await graphMain('crystal', ['show', '--id', version.id, ...flags]);
+  assert.equal(output.reevaluation.pending, true);
+  await graphMain('crystal', ['list', '--include', 'all', ...flags]);
+  assert.equal(output[0].id, version.id);
+  // A deliberate rebuild of the same file for a different archive must not
+  // disclose any prior-generation material through graphSql or FTS.
+  const writer = new DatabaseSync(a.graph);
+  writer.exec(
+    "CREATE TABLE synthesis_attempt(id INTEGER PRIMARY KEY,recipe TEXT,input TEXT,answer TEXT,error TEXT); INSERT INTO synthesis_attempt VALUES(1,'fixture','old input','old answer',NULL)",
+  );
+  writer.close();
+  const b = f.sync('B', 'build');
+  await graphMain('build', ['--history', b.history, '--graph', a.graph]);
+  for (const table of [
+    'extraction_attempt',
+    'extraction_cache',
+    'extraction_endpoint',
+    'synthesis_attempt',
+    'synthesis_proposal',
+    'crystal_partition',
+    'crystal_version',
+    'crystal_member',
+    'crystal_review',
+    'claim_locator',
+    'graph_fts',
+    'graph_fts_key',
+    'extraction_gap',
+  ]) {
+    assert.equal(query(a.graph, 'SELECT count(*) n FROM ' + table)[0].n, 0, table);
+  }
 });
 
 test('455 numbered MAB facts retain their original spans in at most 20 packets', async (t) => {

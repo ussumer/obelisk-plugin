@@ -65,6 +65,7 @@ test('management CLI binds six exact M0 snapshots; preserves bytes, UTC cutoff a
     assert.equal(missing.status, 'missing');
     assert.ok(!existsSync(graph));
     const status = info('build', ...args);
+    assert.equal(status.query_ready, false);
     assert.equal(status.archive_generation, 'sha256:' + snap.sha256);
     assert.equal(status.processed_seq, H);
     assert.equal(status.phase, phase);
@@ -100,6 +101,19 @@ test('management CLI binds six exact M0 snapshots; preserves bytes, UTC cutoff a
         'week',
       );
       assert.deepEqual(range.buckets, [{ bucket: '2026-W42', count: 4 }]);
+      const partial = info(
+        'status',
+        ...args,
+        '--after',
+        '2026-10-12T00:00:01Z',
+        '--before',
+        '2026-10-20T01:02:03+02:00',
+        '--bucket',
+        'month',
+      );
+      const n = rows.filter((r) => r.event_time >= partial.after && r.event_time < partial.before).length;
+      assert.deepEqual(partial.buckets, [{ bucket: '2026-10', count: n }]);
+      assert.throws(() => info('status', ...args, '--after', '2026-02-30'), /UTC date/);
       assert.equal(range.unknown_time, 3);
     }
     assert.equal(digest(history), snap.sha256);

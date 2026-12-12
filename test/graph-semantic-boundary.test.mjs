@@ -35,6 +35,7 @@ test('model-owned labels, source slices, role checks and partial acceptance', ()
   assert.equal(v.claims.length, 2);
   assert.equal(v.gaps.length, 1);
   assert.match(v.gaps[0], /authority/);
+  assert.match(v.gaps[0], /\be2$/);
   assert.equal(v.claims[0].unit.start - 2, units[0].indexOf('今晚'));
   assert.equal(v.edges.length, 1);
   assert.equal(v.edges[0].additionalSupport[0].ref, 'ref0');
@@ -44,6 +45,30 @@ test('model-owned labels, source slices, role checks and partial acceptance', ()
     () => validate(JSON.stringify({ ...draft, claims: [draft.claims[2]], relations: [] }), packet),
     /No valid proposals/,
   );
+});
+test('a conflicting observation cannot silently retire a user decision or expand its scope', () => {
+  const relation = (speaker, authority, stance, condition = null) => {
+    const p = { ...packet, evidence: [evidence[0], { ...evidence[1], speaker }] };
+    const claims = [draft.claims[0], { ...draft.claims[1], authority, stance, condition }];
+    const v = validate(JSON.stringify({ ...draft, claims }), p);
+    assert.equal(v.edges.length, 1);
+    assert.equal(v.edges[0].unit.text, units[1]);
+    assert.equal(v.edges[0].family, 'EVOLVES');
+    return v.edges[0].type;
+  };
+  for (const [speaker, authority, stance] of [
+    ['tool', 'tool_fact', 'observed'],
+    ['assistant', 'assistant_suggestion', 'proposed'],
+    ['user', 'firsthand_account', 'observed'],
+    ['user', 'attributed_report', 'reported'],
+    ['user', 'user_decision', 'opposed'],
+  ])
+    assert.equal(relation(speaker, authority, stance), 'challenges');
+  assert.equal(relation('user', 'user_decision', 'adopted', 'only on weekdays'), 'challenges');
+  assert.equal(relation('user', 'user_decision', 'adopted'), 'replaces');
+  assert.equal(relation('user', 'user_decision', 'withdrawn'), 'replaces');
+  const third = { ...draft, relations: [{ ...draft.relations[0], e: 'e2', quote: units[2] }] };
+  assert.equal(validate(JSON.stringify(third), packet).edges[0].type, 'challenges');
 });
 test('entity identity crosses recipes and sessions, while mentions keep the original positions', () => {
   const run = (workspace, build, i, label) => {

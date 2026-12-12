@@ -1,0 +1,62 @@
+{
+  "node": "v24.14.0",
+  "encoding": "o200k_base",
+  "phase": "11",
+  "history_sha256": "dcd1f62ef2a619c8e94ce3584c50997c7797e8bd6739ba2490af830e08300c61",
+  "script_sha256": "d7c6f9f5363673629c3b003f3f021f47e7b205cff1c2f0fd453fb4702799f2b2",
+  "control": 441,
+  "registered_graph": 2436,
+  "exact_topic": 282,
+  "calls": [
+    [
+      "graphSql",
+      138
+    ],
+    [
+      "resolve",
+      49
+    ],
+    [
+      "resolve",
+      45
+    ],
+    [
+      "resolve",
+      50
+    ]
+  ],
+  "saving": 0.3605442176870748,
+  "context_tokens": 289,
+  "same_native_records": true,
+  "locators": [
+    "storage:4",
+    "storage:5",
+    "replay:1"
+  ],
+  "context": [
+    {
+      "ref": "obelisk://record/GQAn7Ok8HU8pWjcdWPsjm7FZt6J24flmzjl6E3pZ3eQ",
+      "roles": [
+        "prior"
+      ],
+      "raw": "{\"timestamp\":\"2026-10-12T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Keep SQLite as the archive format for this release.\"}}\r\n"
+    },
+    {
+      "ref": "obelisk://record/5QTe1LEOe_n0oU6eywwxpXMTGXHtOYGGU9J6wH61BaA",
+      "roles": [
+        "dependent",
+        "depends_on"
+      ],
+      "raw": "{\"timestamp\":\"2026-10-20T12:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"Local replay depends on the SQLite archive format.\"}}\r\n"
+    },
+    {
+      "ref": "obelisk://record/4ZsruQFVXoJfgNGS2l5l7BBgXeky6nbG9PdXDk52Puw",
+      "roles": [
+        "current",
+        "replaces"
+      ],
+      "raw": "{\"timestamp\":\"2026-11-03T12:00:00Z\",\"type\":\"model_msg\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"text\":\"Replace SQLite with a segmented journal as the archive format.\"}}\r\n"
+    }
+  ],
+  "provider_calls": 0
+}

@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.08.1
+version: 2026.12.12.1
 description: 用 JS 和 SQLite 检索当前工作区的 Penguin、Codex、Claude Code 和 DSH 原始会话，追溯决策、工具结果和跨月变化。
 ---
 
@@ -38,34 +38,69 @@ export default ({ fts, sessionWindow, resolve }) =>
 
 ## 从图概览下钻到原文
 
-按问题选择入口。精确锚点、具体报错、已知项目或文件名的点查直接使用 Stage 1：用 `fts` 定位命中，用 `resolve` 核对相关原文；需要追踪工具调用时用 `toolChain`。
+默认使用 Stage 1。点查报错、文件名或具体消息时，用 `fts` 定位、`resolve` 核对原文、`toolChain` 追踪工具调用。仅在用户明确选择实验性 Graph View 时使用以下入口。将 `SKILL` 设为已安装的 `history-research` 目录。
 
-默认使用上面的 Stage 1 查询。仅在用户明确选择实验性 Graph View 时使用本节命令。
+### 宿主更新
 
-在图模式下，有具体目标词、实体或主题时，直接用 `searchGraph(query, { limit: 5 })` 定位图节点。用命中的 topicId 或主张 ID 查询 `claimHistory`，用节点 ID 和 `linkedMemories` 追查依赖。仅对需要核实的最终版本、有争议或存在证据缺口的引用调用 `drillDown` 和 `resolve`。全景鸟瞰使用 `graphOverview({ limit: 6 })`，每栏最多 20 项，不支持翻页。
-
-宿主侧使用 `node "$SKILL/scripts/cli.js" graph build` 构建图索引。将 `build` 换成 `refresh` 可刷新索引，`status` 可查看状态，`extract` 可抽取主张和关系，`crystal` 后接子命令可管理结晶。
-
-在当前工作区使用图时运行下列命令。将 SKILL 替换为已安装的 history-research 目录。随包示例默认列出可选主题。将主题名或 ID 放在 -- 后，可追踪其变更和受影响的计划；第二个可选参数是用于原文回退的 FTS 查询。
+查询、安装和提示钩子都不会自动建图或调用模型。以下命令由宿主显式运行。`update`、`extract`、`crystal synthesize` 可能向配置的模型服务发送历史片段。宿主配置 `OBELISK_EXTRACT_BASE_URL`、`OBELISK_EXTRACT_MODEL` 和 `OBELISK_EXTRACT_KEY_FILE` 或 `OBELISK_EXTRACT_KEY`。不要把凭证放进查询脚本。
 
 ~~~sh
+node "$SKILL/scripts/cli.js" graph update --max-calls "$N"
+node "$SKILL/scripts/cli.js" graph status --after 2026-10-01 --before 2026-11-01 --bucket week
+~~~
+
+`update` 执行一次工作区同步、证据建库或刷新、抽取和结晶同步。传 `--history HISTORY` 会跳过工作区同步。N 为非负整数，0 只复用已有结果。预算耗尽时可重试。分步操作时 `graph build`、`graph refresh` 只准备证据，随后运行 `graph extract --max-calls "$N"` 和 `graph crystal sync`。跨包综合另用 `graph crystal synthesize --max-calls "$N"`。
+
+查看 `graph status`。即使 `status` 为 `current`，也要分别检查 `query_ready`、`extraction.current` 和 `crystal_state.current`。证据水位 `processed_seq`、抽取水位 `extraction.H` 和原库头部 `head` 可能不同。检查 `coverage` 和 `extraction.gaps`，区分未扫描、空扫描和抽取缺口。
+
+### 只读查询
+
+~~~sh
+node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/research.mjs" -- "$QUESTION" coverage
+node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "$QUESTION" coverage
 node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs"
 node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs" -- "$TOPIC" "$FTS_QUERY"
 node "$SKILL/scripts/query.mjs" --graph /path/to/history.sqlite ./review.mjs
 node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 ~~~
 
-默认工作区先同步 Stage 1；显式 --graph DATABASE 只读打开已绑定归档，图由宿主选择同目录的 graph.sqlite。--snapshot 从 M3 的 phase.json 固定两库，跳过同步。归档摘要、绑定或截止不可核实时停止；仅图损坏时仍可使用该阶段经过核对的原库。图模式和原文模式均不调用模型。
+- `research.mjs` 返回证据和引用。默认 `auto`，列举、对比和跨月追踪可显式用 `coverage` 保留两轮原文候选的顺序。点查可选 `point`。强命中且无争议、关系探索未截断时，点查可缩小原文召回。查看 `reason`、`rawLimit`、`searchTruncated`、`graphTruncated` 和 `rawMayHaveMore`。实体提及和 `condition_candidate` 只提供查证线索。去掉 `--graph` 可运行原文对照。
+- `downstream.mjs` 不带参数时展示概览。传主题名或 `topic:` 开头的主题 ID，可一次查出明确的单次替代及其下游依赖。用 `context[].roles` 核对变动前后、依赖项和边的原文。多个替代、证据不完整或后继有争议时回退原文。第二个可选参数为回退用的 FTS5 表达式，第三个参数传 `trace` 可查看调用明细。
 
-查询函数接收原有五个原语，以及 graph 和 graphStatus。graphStatus.status 为 ready、lagging 或 fallback。图不可用时 graph 为 null，graphStatus.reason 说明缺图、格式不兼容、绑定不符或前缀分叉等原因。滞后时查看 processed、extracted 和 head，通过 fts 找候选，再用 sessionWindow 和 resolve 查原文。冻结原库的回退仍受同一份物理快照约束。原有查询命令不申请图文件权限。
+默认工作区先同步 Stage 1。显式 `--graph DATABASE` 只读打开归档，图由宿主选择同目录的 `graph.sqlite`。使用 `--snapshot DIR` 从 `phase.json` 固定两库，跳过同步。要复现某阶段，在该阶段完成抽取和结晶同步后运行 `graph freeze --out DIR --phase NAME`，输出目录须为新目录。冻结回放要求按工作区隔离原库。原库摘要、绑定或截止不可核实时停止。仅图不可用时仍可使用该阶段核验过的原库。
+
+图模式的查询函数另接收 `graph` 和 `graphStatus`。检查 `graphStatus.status`。
+
+- `ready` 表示图和原库水位对齐。再看 `crystalsCurrent` 和 `requiresRevalidation`。活动库兼容校验器 v11，旧冻结快照还可读取 v5–v10。需重验时以原文核对旧判断，并在活动库执行 `update`。
+- `lagging` 表示尚有未同步的变更或扫描信息。比较 `processed`、`extracted` 和 `head`，用 `fts`、`sessionWindow`、`resolve` 复核。
+- `fallback` 时 `graph` 为 `null`，`reason` 说明缺图、抽取不可用、格式不兼容、绑定不符或前缀分叉等原因。使用原文原语继续查证。
+
+### 原语和分页
 
 | 原语 | 用法 |
 | --- | --- |
-| graph.searchGraph(query, options) | 使用 graph_fts 检索 topic、subject、statement、实体名和结晶结论。默认返回相关性最高的 5 个节点，最多 20 个，可按 kind、after、before 筛选。旧版冻结快照使用文本匹配。 |
-| graph.graphOverview(options) | topics 列出主题 ID 和计数，confirmed 和 unreviewed 分别列出当前已确认和待审阅的结晶，staleCount 统计已过期的结晶版本，disputes 列出挑战和冲突。概览还报告覆盖缺口、空扫描和水位。指定 after 或 before 时，excludedUnknownTime.evidence 和 excludedUnknownTime.claims 分别统计因时间未知而排除的证据和主张数量。 |
-| graph.claimHistory(id, options) | 输入版本 ID、主题 ID 或主题文字，得到按事件时间排列的 versions 和带理由、证据指针的 relations。replaces、challenges 从旧版本指向新版本。 |
+| graph.searchGraph(query, options) | 按 topic、subject、statement、实体名和结晶结论检索。kind 可取 claim、entity、crystal。默认 5 项，最多 20 项，不翻页。检查 truncated。无全文索引的旧冻结库使用文本匹配。 |
+| graph.graphOverview(options) | topics 列出主题 ID、主张数、时间跨度、会话和证据覆盖。timeline 按 bucket 汇总有日期的证据、主张与结晶，默认 month，也可选 week 或 day。confirmed、unreviewed 展示当前结晶，disputes 列出未解决的挑战和冲突。检查 coverageGaps、scannedEmpty、extractionGapCount 和 excludedUnknownTime。 |
+| graph.claimHistory(id, options) | 用主张 ID、主题 ID 或主题文字查 versions 和 relations。版本按时间排列，新图中同一会话同一时刻的主张按原生分段和记录位置排序。replaces、challenges 从旧版本指向新版本。传 `{ sessions: true }` 另取 sessions，按来源和会话列出证据数、时间范围与一条原文引用 witness。 |
 | graph.linkedMemories(id, options) | type 过滤关系；direction 可取 out、in、both。depends_on 从依赖项指向先决项，所以查下游用 in。hops 默认为 1，最多 6。指定 target 时返回有界子图内的一条最短路径和中间节点；查看 truncated、boundaries 和 edges.nextCursor 判断是否读全。一次搜索最多检查并返回 256 条不同的边。 |
 | graph.drillDown(id, options) | 支持版本、边、实体或结晶 ID。evidence 给出支持、反驳、佐证或测量来源。stable_ref 用 resolve 读取；ref_type 为 record 时可接 sessionWindow，为 workflow 时直接 resolve 精确版本。path 为解码后的 JSON 路径，start/end 是返回摘录在该字段中的 UTF-16 半开区间，field.slice(start, end) 可逐字还原 excerpt。摘录最多 160 个代码单元，并保留完整 Unicode 码点；发生截断时，fullEnd 给出完整证据的右端点。来源调用可以仅指向整条记录。missing 给出缺口。 |
 | graph.graphSql(statement, ...bindings) | 在同一图快照执行参数化只读 SQL，例如 graph.graphSql('SELECT id,subject FROM claim_version WHERE topic=?', topic)。原库 sql 使用另一只读连接。两者均拒绝写入和 ATTACH。 |
 
-时间筛选使用 UTC 半开区间 after、before。恢复某阶段当时的审阅状态使用 --snapshot。概览和搜索仅返回 Top-N。历史、关系和下钻查询默认 10 项，范围 1–100。历史查询按分栏传回游标，例如 {limit: 10, cursors: {versions: nextCursor}}；关系和下钻使用 cursor。翻页时保留其余查询条件。工作区、阶段、水位或审阅已变化时应重新取第一页。图 SQL 面向整个已绑定快照，时间过滤由 SQL 指定。
+主张的 `state` 按窗口内证据区分 `active`、`superseded`、`disputed` 和 `withdrawn`。旧图中需重验的替代判断标记为 `unverified`，不能据此认定争议已解决。即使是 `active`，也要核对 `authority`、`stance` 和 `condition`，区分用户决定、助手建议和工具观测。
+
+概览的每个主题以 `sessions` 和 `evidence` 统计涉及的会话和证据。默认 `readSessions`、`readEvidence` 只统计本次脚本成功 `resolve` 的去重引用所覆盖的会话和证据，关闭查询后不保存。可显式传 `readRefs: [ref, ...]` 替换统计集合。读过会话中的一条证据不代表读过整场会话。
+
+概览每栏默认 6 项，最多 20 项。历史、关系和下钻默认 10 项，最多 100 项。查看各页的 `items`、`truncated` 和 `nextCursor`。概览和历史使用分栏游标，关系和下钻使用 `cursor`。保留翻页条件，工作区、阶段、水位或审阅变化后从第一页重查。
+
+```js
+export default ({ graph, graphStatus }) => {
+  if (!graph || graphStatus.status !== 'ready') return { graphStatus };
+  const options = { bucket: 'month', limit: 6 };
+  const first = graph.graphOverview(options).topics;
+  if (!first.nextCursor) return first;
+  const page = graph.graphOverview({ ...options, cursors: { topics: first.nextCursor } });
+  return { ...page.topics, items: [...first.items, ...page.topics.items] };
+};
+```
+
+`after`、`before` 采用 UTC 左闭右开区间，传日期或带时区的时间戳。指定窗口后，主张和边的支持材料若缺少时间或超出范围，相关结果会被排除。事件时间筛选无法恢复当时的原库、图和审阅状态，阶段回放必须用 `--snapshot`。两库的 SQL 都面向整个已授权快照，须在 SQL 中自行筛选时间。

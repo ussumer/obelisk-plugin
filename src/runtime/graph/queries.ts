@@ -4,8 +4,19 @@ import type { QueryBinding } from './query-binding.js';
 import { hash } from './extractor.js';
 import { has } from './binding.js';
 
-type Range = { after?: string; before?: string };
+import {
+  bucketFormat,
+  claimWindow,
+  evidenceCalendar,
+  predicate,
+  supportedIn,
+  window,
+  type Bucket,
+  type Range,
+  type Window,
+} from './temporal.js';
 type Options = Range & { limit?: number; cursor?: string; cursors?: Record<string, string> };
+type Overview = Options & { bucket?: Bucket; readRefs?: string[] };
 type Row = Record<string, unknown>;
 type LinkOptions = Options & {
   direction?: 'in' | 'out' | 'both';
@@ -17,28 +28,6 @@ function bounded(n: number, min: number, max: number) {
   if (!Number.isSafeInteger(n) || n < min || n > max)
     throw Error('Expected an integer in ' + min + '..' + max);
   return n;
-}
-function utc(value?: string) {
-  if (value === undefined) return null;
-  if (
-    typeof value !== 'string' ||
-    !/^\d{4}-\d\d-\d\d(?:T.*(?:Z|[+-]\d\d:\d\d))?$/i.test(value) ||
-    !Number.isFinite(Date.parse(value))
-  )
-    throw Error('Expected date or timestamp with timezone');
-  return new Date(value).toISOString();
-}
-function window(o: Range) {
-  const after = utc(o.after),
-    before = utc(o.before);
-  if (after && before && after >= before) throw Error('Expected after < before');
-  return { after, before };
-}
-function predicate(col: string, r: ReturnType<typeof window>) {
-  return {
-    sql: [...(r.after ? [col + '>=?'] : []), ...(r.before ? [col + '<?'] : [])].join(' AND ') || '1',
-    args: [r.after, r.before].filter((x): x is string => x !== null),
-  };
 }
 const topicId = (name: string) => 'topic:' + name;
 function clip(text: string): string;
@@ -55,7 +44,7 @@ function evidenceSpan(start: number, text: string) {
   const end = start + excerpt.length;
   return { end, excerpt, ...(excerpt.length < text.length ? { fullEnd: start + text.length } : {}) };
 }
-export function graphQueries(db: DatabaseSync, b: QueryBinding) {
+export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: ReadonlySet<string> = new Set()) {
   const revision = hash(
     JSON.stringify([
       b.workspace,
@@ -67,6 +56,8 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       b.review,
       b.phase,
       b.phaseDigest,
+      b.validator,
+      b.crystals,
     ]),
   );
   const many = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args);
@@ -125,7 +116,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       ...(refs.length > 3 ? { moreWitnesses: true } : {}),
     };
   }
-  const extractionGaps: string[] = JSON.parse(String(one('SELECT gaps FROM extraction_state')?.gaps ?? '[]'));
+  const gapIndex = !b.requiresRevalidation && has(db, 'extraction_gap');
   const pub = {
     workspace: b.workspace,
     phase: b.phase,
@@ -134,8 +125,42 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     head: b.head,
     lagging: b.lagging,
     crystalsCurrent: b.crystals && !b.lagging,
+    ...(b.requiresRevalidation ? { requiresRevalidation: true } : {}),
     ...(b.lagging ? { verify: 'Use fts, sessionWindow and resolve against the pinned history head.' } : {}),
   };
+  function openDispute(range: Window) {
+    if (b.requiresRevalidation) return { sql: "r.type IN ('challenges','contradicts')", args: [] };
+    const proof = supportedIn('newer.id,newer.from_id,newer.to_id', range);
+    return {
+      sql: `r.type IN ('challenges','contradicts') AND NOT EXISTS(
+        SELECT 1 FROM evolution newer WHERE newer.type='replaces'
+        AND newer.from_id IN(r.from_id,r.to_id) AND ${proof.sql})`,
+      args: proof.args,
+    };
+  }
+  function claimState(id: string, stance: unknown, range: Window) {
+    const proof = supportedIn('r.id,r.from_id,r.to_id', range);
+    const replacement = one(
+      `SELECT r.to_id FROM evolution r WHERE r.from_id=? AND r.type='replaces' AND ${proof.sql} LIMIT 1`,
+      id,
+      ...proof.args,
+    );
+    if (replacement) return b.requiresRevalidation ? 'unverified' : 'superseded';
+    if (stance === 'withdrawn') return 'withdrawn';
+    const dispute = openDispute(range);
+    if (
+      one(
+        `SELECT 1 FROM graph_relation r WHERE (r.from_id=? OR r.to_id=?) AND ${proof.sql}
+       AND ${dispute.sql} LIMIT 1`,
+        id,
+        id,
+        ...proof.args,
+        ...dispute.args,
+      )
+    )
+      return 'disputed';
+    return 'active';
+  }
   function searchGraph(query: string, o: Options & { kind?: 'claim' | 'entity' | 'crystal' } = {}) {
     if (typeof query !== 'string') throw Error('Expected a search string');
     if (o.cursor !== undefined || o.cursors !== undefined)
@@ -156,16 +181,19 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       args.push(o.kind);
     }
     const w = predicate('n.event_time', range),
+      proof = supportedIn('n.id', range),
       mention = predicate('e.event_time', range);
     if (w.args.length) {
       filters.push(
         "((kind!='entity' AND " +
           w.sql +
-          ") OR (kind='entity' AND EXISTS(SELECT 1 FROM mention m JOIN evidence e USING(stable_ref) WHERE m.entity=n.id AND " +
+          " AND (kind!='claim' OR " +
+          proof.sql +
+          ")) OR (kind='entity' AND EXISTS(SELECT 1 FROM mention m JOIN evidence e USING(stable_ref) WHERE m.entity=n.id AND " +
           mention.sql +
           ')))',
       );
-      args.push(...w.args, ...mention.args);
+      args.push(...w.args, ...proof.args, ...mention.args);
     }
     const indexed = has(db, 'graph_fts');
     const source = indexed
@@ -173,18 +201,38 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       : 'WITH nodes(id,kind,topic,subject,statement,name,conclusion,event_time) AS (' +
         graphNodeRows(crystals) +
         ') ';
-    // FTS5 weights follow physical column order, including UNINDEXED columns.
-    const score = indexed ? 'bm25(graph_fts,0,0,4,3,1.5,3,2.5,0)' : '0.0';
+    // Global BM25 document frequencies include out-of-window records. In a
+    // bounded view use only local term matches and the last *visible* mention.
+    const scoped = w.args.length > 0;
+    const time = scoped
+      ? `CASE WHEN n.kind='entity' THEN (SELECT max(e.event_time) FROM mention m JOIN evidence e
+          USING(stable_ref) WHERE m.entity=n.id AND ${mention.sql}) ELSE n.event_time END`
+      : 'n.event_time';
+    const score = scoped
+      ? `(SELECT -coalesce(sum(4*(instr(lower(n.topic),value)>0)+3*(instr(lower(n.subject),value)>0)
+          +1.5*(instr(lower(n.statement),value)>0)+2.5*(instr(lower(n.conclusion),value)>0)),0)
+          FROM json_each(?))`
+      : indexed
+        ? 'bm25(graph_fts,0,0,4,3,1.5,3,2.5,0)'
+        : '0.0';
+    const boost = crystals
+      ? "CASE WHEN n.kind='crystal' AND EXISTS(SELECT 1 FROM crystal_version v WHERE v.id=n.id AND v.status='confirmed') THEN 1.1 ELSE 1 END"
+      : '1';
     const run = (match: string, values: string[]) =>
       many(
         source +
           'SELECT n.*, ' +
+          time +
+          ' AS visible_time, ' +
           score +
+          ' * ' +
+          boost +
           ' AS rank FROM ' +
           (indexed ? 'graph_fts' : 'nodes') +
           ' n WHERE ' +
           [match, ...filters].join(' AND ') +
-          ' ORDER BY rank ASC,n.event_time DESC,n.id ASC LIMIT ?',
+          ' ORDER BY rank ASC,visible_time DESC,n.id ASC LIMIT ?',
+        ...(scoped ? [...mention.args, JSON.stringify(terms.slice(0, 32))] : []),
         ...values,
         ...args,
         limit + 1,
@@ -204,7 +252,9 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       } catch (error) {
         if (
           !(error instanceof Error) ||
-          !/fts5:|unterminated string|no such column|malformed MATCH|unknown special query/i.test(error.message)
+          !/fts5:|unterminated string|no such column|malformed MATCH|unknown special query/i.test(
+            error.message,
+          )
         )
           throw error;
       }
@@ -229,29 +279,78 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       topicId: r.topic ? topicId(String(r.topic)) : null,
       subject: r.subject,
       excerpt: clip(r.kind === 'claim' ? r.statement : r.kind === 'entity' ? r.name : r.conclusion),
-      event_time: r.event_time,
+      event_time: r.visible_time,
       rank: r.rank,
-      ...(r.kind === 'claim'
-        ? one('SELECT authority,stance,condition FROM claim_version WHERE id=?', r.id as string)
+      ...(r.kind === 'claim' ? claimDetails(String(r.id), range) : {}),
+      ...(r.kind === 'crystal'
+        ? one('SELECT status,groups_count FROM crystal_version WHERE id=?', r.id as string)
         : {}),
-      ...(r.kind === 'crystal' ? one('SELECT status FROM crystal_version WHERE id=?', r.id as string) : {}),
     }));
     return result;
   }
-  function graphOverview(o: Options = {}) {
-    if (o.cursor !== undefined || o.cursors !== undefined)
-      throw Error(
-        'graphOverview does not support cursor pagination; use searchGraph(query, { limit: 5 }) to locate specific nodes',
-      );
+  function claimDetails(id: string, range: Window) {
+    const details = one('SELECT authority,stance,condition FROM claim_version WHERE id=?', id);
+    return { ...details, state: claimState(id, details?.stance, range) };
+  }
+  function graphOverview(o: Overview = {}) {
+    if (o.cursor !== undefined) throw Error('Use cursors for individual overview sections');
+    const refs = o.readRefs ?? [...opened];
+    if (!Array.isArray(refs) || refs.some((ref) => typeof ref !== 'string'))
+      throw Error('Expected readRefs to contain native reference strings');
+    const read = JSON.stringify([...new Set(refs)].sort());
+    const bucket = o.bucket ?? 'month',
+      format = bucketFormat(bucket);
     o = { ...o, limit: bounded(o.limit ?? 6, 1, 20) };
     const range = window(o),
       w = predicate('event_time', range),
-      scope = ['overview', range];
+      claim = claimWindow('c', range),
+      scope = ['overview', range, bucket];
+    const workspace = b.workspace ?? String(one('SELECT workspace FROM graph_state')!.workspace);
+    const { buckets, counts } = evidenceCalendar(db, workspace, range, format);
+    const timeline = new Map(
+      buckets.map((r) => [
+        String(r.bucket),
+        {
+          bucket: r.bucket,
+          evidence: Number(r.count),
+          claims: 0,
+          crystals: 0,
+        },
+      ]),
+    );
+    for (const row of many(
+      `SELECT strftime(?,c.event_time) bucket,count(*) n
+      FROM claim_version c WHERE c.event_time IS NOT NULL AND ${claim.sql} GROUP BY 1`,
+      format,
+      ...claim.args,
+    )) {
+      const entry = timeline.get(String(row.bucket));
+      if (entry) entry.claims = Number(row.n);
+    }
+    if (b.crystals && !b.lagging) {
+      for (const row of many(
+        `SELECT strftime(?,event_time) bucket,count(*) n
+        FROM crystal_basis b JOIN crystal_version v ON v.id=b.current_id
+        WHERE status IN ('confirmed','unreviewed') AND event_time IS NOT NULL AND ${w.sql} GROUP BY 1`,
+        format,
+        ...w.args,
+      )) {
+        const entry = timeline.get(String(row.bucket));
+        if (entry) entry.crystals = Number(row.n);
+      }
+    }
+    const times = pagination(scope, o, 'timeline');
     const topics = queryPage(
-      "SELECT topic,count(*) AS count FROM claim_version WHERE topic!='' AND " +
-        w.sql +
-        ' GROUP BY topic ORDER BY count DESC, topic ASC',
-      w.args,
+      `WITH seen(ref) AS (SELECT value FROM json_each(?))
+       SELECT c.topic,count(DISTINCT c.id) AS count,min(c.event_time) AS first,max(c.event_time) AS last,
+         count(DISTINCT json_array(e.source,e.session)) AS sessions,
+         count(DISTINCT s.stable_ref) AS evidence,
+         count(DISTINCT s.stable_ref) FILTER (WHERE s.stable_ref IN seen) AS readEvidence,
+         count(DISTINCT json_array(e.source,e.session)) FILTER (WHERE s.stable_ref IN seen) AS readSessions
+       FROM claim_version c JOIN support s ON s.owner=c.id JOIN evidence e USING(stable_ref)
+       WHERE c.topic!='' AND e.workspace=? AND ${claim.sql}
+       GROUP BY c.topic ORDER BY count DESC,c.topic`,
+      [read, workspace, ...claim.args],
       scope,
       o,
       'topics',
@@ -270,28 +369,24 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
             (r) => ({ ...r, excerpt: clip(r.excerpt) }),
           )
         : pagination(scope, o, status).finish([]);
-    const disputes = edgePage(
-      "r.type IN ('challenges','contradicts') AND NOT EXISTS(SELECT 1 FROM evolution newer WHERE newer.type='replaces' AND newer.from_id IN(r.from_id,r.to_id)" +
-        (w.args.length
-          ? ' AND NOT EXISTS(SELECT 1 FROM support s JOIN evidence e USING(stable_ref) WHERE s.owner IN(newer.id,newer.from_id,newer.to_id) AND (e.event_time IS NULL OR NOT (' +
-            w.sql +
-            ')))'
-          : '') +
-        ')',
-      w.args,
-      range,
-      scope,
-      o,
-      'disputes',
-    );
+    const dispute = openDispute(range);
+    const disputes = edgePage(dispute.sql, dispute.args, range, scope, o, 'disputes');
     return {
       ...pub,
       range,
-      topics: { ...topics, nextCursor: null },
-      confirmed: { ...crystalPage('confirmed'), nextCursor: null },
-      unreviewed: { ...crystalPage('unreviewed'), nextCursor: null },
+      bucket,
+      timeline: times.finish(
+        [...timeline.values()].reverse().slice(times.offset, times.offset + times.limit + 1),
+      ),
+      datedEvidence: buckets.reduce((sum, row) => sum + Number(row.count), 0),
+      unknownTime: counts.reduce((sum, row) => sum + Number(row.unknown_time), 0),
+      topics,
+      confirmed: crystalPage('confirmed'),
+      unreviewed: crystalPage('unreviewed'),
       staleCount: has(db, 'crystal_version')
-        ? Number(one("SELECT count(*) AS n FROM crystal_version WHERE status='stale'")!.n)
+        ? Number(
+            one("SELECT count(*) AS n FROM crystal_version WHERE status='stale' AND " + w.sql, ...w.args)!.n,
+          )
         : 0,
       excludedUnknownTime: w.args.length
         ? {
@@ -299,8 +394,17 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
             claims: Number(one('SELECT count(*) AS n FROM claim_version WHERE event_time IS NULL')!.n),
           }
         : { evidence: 0, claims: 0 },
-      disputes: { ...disputes, nextCursor: null },
-      extractionGapCount: extractionGaps.length,
+      disputes,
+      extractionGapCount: !w.args.length
+        ? Number(one('SELECT json_array_length(gaps) n FROM extraction_state')?.n ?? 0)
+        : gapIndex
+          ? Number(
+              one(
+                'SELECT count(*) n FROM extraction_gap JOIN evidence USING(stable_ref) WHERE ' + w.sql,
+                ...w.args,
+              )?.n ?? 0,
+            )
+          : null,
       scannedEmpty: b.coverage.filter((c) => c.status === 'scanned-empty').map((c) => c.source),
       coverageGaps: b.coverage
         .filter((c) => !['scanned', 'scanned-empty'].includes(c.status))
@@ -315,45 +419,45 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     o: Options,
     section: string,
   ) {
-    const w = predicate('e.event_time', range);
-    // Reject undated or out-of-window support for a bounded query.
-    const restricted = w.args.length
-      ? ' AND NOT EXISTS(SELECT 1 FROM support s JOIN evidence e USING(stable_ref) WHERE s.owner IN(r.id,r.from_id,r.to_id) AND (e.event_time IS NULL OR NOT (' +
-        w.sql +
-        ')))'
-      : '';
+    const proof = supportedIn('r.id,r.from_id,r.to_id', range);
     return queryPage(
-      'SELECT r.* FROM graph_relation r WHERE (' + filter + ')' + restricted + ' ORDER BY r.id',
-      [...params, ...w.args],
+      'SELECT r.* FROM graph_relation r WHERE (' + filter + ') AND ' + proof.sql + ' ORDER BY r.id',
+      [...params, ...proof.args],
       scope,
       o,
       section,
       annotated,
     );
   }
-  function claimHistory(id: string, o: Options = {}) {
+  function claimHistory(id: string, o: Options & { sessions?: boolean } = {}) {
+    const range = window(o),
+      w = claimWindow('c', range),
+      scope = ['history', id, range];
     const topic = id.startsWith('topic:')
       ? id.slice(6)
-      : (one('SELECT topic FROM claim_version WHERE id=?', id)?.topic ??
-        one('SELECT topic FROM claim_version WHERE topic=? LIMIT 1', id)?.topic);
-    const range = window(o),
-      w = predicate('event_time', range),
-      scope = ['history', id, range];
-    const filter = topic ? 'topic=?' : 'id=?',
+      : (one('SELECT topic FROM claim_version c WHERE id=? AND ' + w.sql, id, ...w.args)?.topic ??
+        one('SELECT topic FROM claim_version c WHERE topic=? AND ' + w.sql + ' LIMIT 1', id, ...w.args)
+          ?.topic);
+    const filter = topic ? 'c.topic=?' : 'c.id=?',
       value = String(topic || id);
-    const versions = queryPage(
-      'SELECT id,subject,statement AS excerpt,authority,stance,condition,event_time FROM claim_version WHERE ' +
+    const selected = ' FROM claim_version c WHERE ' + filter + ' AND ' + w.sql;
+    const located = !b.requiresRevalidation && has(db, 'claim_locator');
+    const ordered = located
+      ? ' FROM claim_version c LEFT JOIN claim_locator l ON l.owner=c.id LEFT JOIN evidence e ON e.stable_ref=l.stable_ref WHERE ' +
         filter +
         ' AND ' +
         w.sql +
-        ' ORDER BY event_time,id',
+        ' ORDER BY c.event_time,e.source,e.session,e.segment,e.native_start,l.stable_ref,l.ordinal,c.id'
+      : selected + ' ORDER BY c.event_time,c.id';
+    const versions = queryPage(
+      'SELECT c.id,subject,statement AS excerpt,authority,stance,condition,c.event_time' + ordered,
       [value, ...w.args],
       scope,
       o,
       'versions',
-      (r) => ({ ...r, excerpt: clip(r.excerpt) }),
+      (r) => ({ ...r, excerpt: clip(r.excerpt), state: claimState(String(r.id), r.stance, range) }),
     );
-    const ids = 'SELECT id FROM claim_version WHERE ' + filter + ' AND ' + w.sql;
+    const ids = 'SELECT c.id' + selected;
     const relations = edgePage(
       "r.family IN ('EVOLVES','memory_link') AND (r.from_id IN (" + ids + ') OR r.to_id IN (' + ids + '))',
       [value, ...w.args, value, ...w.args],
@@ -362,7 +466,19 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       o,
       'relations',
     );
-    return { topic: topic ?? null, range, versions, relations };
+    const sessions = o.sessions
+      ? queryPage(
+          `SELECT e.source,e.session,count(DISTINCT s.stable_ref) AS evidence,min(e.event_time) AS first,
+        max(e.event_time) AS last,min(s.stable_ref) AS witness
+       FROM support s JOIN evidence e USING(stable_ref) WHERE s.owner IN (${ids})
+       GROUP BY e.source,e.session ORDER BY last DESC,e.source,e.session`,
+          [value, ...w.args],
+          scope,
+          o,
+          'sessions',
+        )
+      : undefined;
+    return { topic: topic ?? null, range, versions, relations, ...(sessions ? { sessions } : {}) };
   }
   function linkedMemories(id: string, o: LinkOptions = {}) {
     const direction = o.direction ?? 'out',
@@ -374,11 +490,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
       page = pagination(scope, o);
     const where =
       direction === 'in' ? 'r.to_id=?' : direction === 'out' ? 'r.from_id=?' : '(r.from_id=? OR r.to_id=?)';
-    const time = w.args.length
-      ? ' AND NOT EXISTS(SELECT 1 FROM (SELECT stable_ref FROM support WHERE owner IN (r.id,r.from_id,r.to_id)) x JOIN evidence e USING(stable_ref) WHERE e.event_time IS NULL OR NOT (' +
-        w.sql +
-        '))'
-      : '';
+    const time = ' AND ' + supportedIn('r.id,r.from_id,r.to_id', range).sql;
     const filter =
       "FROM graph_relation r WHERE r.family IN ('memory_link','RELATES_TO') AND " +
       where +
@@ -388,9 +500,13 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     const probe = db.prepare(
       'SELECT 1 ' + filter + ' AND r.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1',
     );
+    const eligible = claimWindow('c', range);
     const node = one(
-      'SELECT id FROM claim_version WHERE id=? UNION ALL SELECT id FROM entity WHERE id=?',
+      'SELECT id FROM claim_version c WHERE id=? AND ' +
+        eligible.sql +
+        ' UNION ALL SELECT id FROM entity WHERE id=?',
       id,
+      ...eligible.args,
       id,
     );
     const inRange =
@@ -476,6 +592,36 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         return;
       items.push({ ...row, role });
     };
+    const proof = supportedIn('r.id,r.from_id,r.to_id', range);
+    const w = predicate('event_time', range);
+    if (w.args.length) {
+      // A known id is not permission to reveal a later version by asking
+      // only for its old citations. Check the entire object before paging.
+      const claim = claimWindow('c', range);
+      if (
+        !one(
+          `SELECT 1 FROM claim_version c WHERE c.id=? AND ${claim.sql}
+          UNION ALL SELECT 1 FROM graph_relation r WHERE r.id=? AND ${proof.sql}
+          UNION ALL SELECT 1 FROM mention JOIN evidence USING(stable_ref) WHERE entity=? AND ${w.sql}`,
+          id,
+          ...claim.args,
+          id,
+          ...proof.args,
+          id,
+          ...w.args,
+        ) &&
+        !(
+          has(db, 'crystal_version') &&
+          one('SELECT 1 FROM crystal_version WHERE id=? AND ' + w.sql, id, ...w.args)
+        )
+      )
+        return {
+          range,
+          evidence: p.finish([]),
+          missing: ['No published evidence in the requested scope.'],
+          missingTruncated: false,
+        };
+    }
     for (const s of citations(id)) add(s, 'support');
     for (const s of many(
       'SELECT m.stable_ref,m.path,m.start,m.literal AS excerpt,e.ref_type,e.speaker,e.source,e.session,e.event_time FROM mention m JOIN evidence e USING(stable_ref) WHERE entity=? ORDER BY stable_ref,path,start',
@@ -490,16 +636,22 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
         'mention',
       );
     for (const r of many(
-      "SELECT id FROM graph_relation WHERE type IN ('contradicts','challenges') AND (from_id=? OR to_id=?) ORDER BY id",
+      "SELECT id FROM graph_relation r WHERE type IN ('contradicts','challenges') AND (from_id=? OR to_id=?) AND " +
+        proof.sql +
+        ' ORDER BY id',
       id,
       id,
+      ...proof.args,
     ))
       for (const s of citations(String(r.id))) add(s, 'refutation');
     for (const r of many(
-      "SELECT id FROM graph_relation WHERE (type='supports' AND to_id=?) OR (type='confirms' AND (from_id=? OR to_id=?)) ORDER BY id",
+      "SELECT id FROM graph_relation r WHERE ((type='supports' AND to_id=?) OR (type='confirms' AND (from_id=? OR to_id=?))) AND " +
+        proof.sql +
+        ' ORDER BY id',
       id,
       id,
       id,
+      ...proof.args,
     ))
       for (const s of citations(String(r.id))) add(s, 'corroboration');
     if (has(db, 'crystal_member')) {
@@ -536,25 +688,14 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding) {
     }
     // Attribute only validator gaps that actually name one of these native
     // evidence units. A rejected model proposal is not a published refutation.
-    if (items.length && extractionGaps.length && has(db, 'extraction_attempt')) {
-      const locations = new Set(items.map((s) => JSON.stringify([s.stable_ref, s.path, s.start])));
-      const packets = new Map<string, { e: string; ref: string; path: unknown; start: number }[]>();
-      for (const gap of extractionGaps) {
-        const match = /^([a-f0-9]{64}): (.+\b(e\d+))$/.exec(gap);
-        if (!match) continue;
-        if (!packets.has(match[1])) {
-          const input = one(
-            'SELECT input FROM extraction_attempt WHERE key=? AND error IS NULL ORDER BY id DESC LIMIT 1',
-            match[1],
-          )?.input;
-          packets.set(match[1], input ? JSON.parse(String(input)).evidence : []);
-        }
-        if (
-          packets
-            .get(match[1])!
-            .some((u) => u.e === match[3] && locations.has(JSON.stringify([u.ref, u.path, u.start])))
-        )
-          missing.push(match[2]);
+    if (items.length && gapIndex) {
+      const issues = db.prepare(`SELECT message FROM extraction_gap
+        WHERE stable_ref=? AND path=? AND start<=? AND end>? ORDER BY start,message`);
+      for (const s of items) {
+        if (s.start === null) continue;
+        const start = Number(s.start);
+        for (const r of issues.iterate(String(s.stable_ref), JSON.stringify(s.path), start, start))
+          missing.push(String(r.message));
       }
     }
     if (!items.length) missing.push('No published evidence in the requested scope.');

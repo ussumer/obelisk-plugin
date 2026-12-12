@@ -41,12 +41,22 @@ try {
       const { graphBinding } = await import('./graph/query-binding.js');
       const { graphQueries } = await import('./graph/queries.js');
       const bound = graphBinding(db, graphDb, database, options);
-      graph = graphQueries(graphDb, bound);
+      const opened = new Set<string>();
+      const resolve = api.resolve;
+      api.resolve = (ref: string) => {
+        const bytes = resolve(ref);
+        opened.add(ref);
+        return bytes;
+      };
+      graph = graphQueries(graphDb, bound, opened);
       bindingStatus = {
         status: bound.lagging ? 'lagging' : 'ready',
         head: bound.head,
         processed: bound.processed,
         extracted: bound.extracted,
+        validator: bound.validator,
+        requiresRevalidation: bound.requiresRevalidation,
+        crystalsCurrent: bound.crystals && !bound.lagging,
       };
       protect(graphDb);
     } catch (e) {

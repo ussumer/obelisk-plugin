@@ -1,4 +1,4 @@
-import { syncGraphFts } from './graph-fts.js';
+import { refreshCrystalIndex } from './graph-fts.js';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { hash, synthesisPrompt, synthesisRecipe, requestCompletion } from './extractor.js';
@@ -29,8 +29,12 @@ const schema = [
   'CREATE TABLE IF NOT EXISTS crystal_watermark(singleton INTEGER PRIMARY KEY,identity TEXT,H INTEGER,recipe TEXT)',
   'CREATE INDEX IF NOT EXISTS claim_time ON claim_version(event_time)',
   'CREATE TABLE IF NOT EXISTS crystal_basis(cluster TEXT PRIMARY KEY,topic TEXT,subject TEXT,fingerprint TEXT,current_id TEXT,detail TEXT)',
+  'CREATE TABLE IF NOT EXISTS crystal_partition(claim_id TEXT PRIMARY KEY,base TEXT NOT NULL,cluster TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS partition_base ON crystal_partition(base,cluster)',
+  'CREATE INDEX IF NOT EXISTS partition_cluster ON crystal_partition(cluster,claim_id)',
   'CREATE TABLE IF NOT EXISTS crystal_version(id TEXT PRIMARY KEY,cluster TEXT,signature TEXT,previous TEXT,status TEXT,draft TEXT,conclusion TEXT,event_time TEXT,published_seq INTEGER,groups_count INTEGER,relations_json TEXT)',
   'CREATE INDEX IF NOT EXISTS crystal_time ON crystal_version(event_time)',
+  'CREATE INDEX IF NOT EXISTS crystal_current ON crystal_basis(current_id)',
   'CREATE INDEX IF NOT EXISTS crystal_versions ON crystal_version(cluster,signature)',
   'CREATE TABLE IF NOT EXISTS crystal_member(version TEXT,claim_id TEXT,source_group TEXT,contribution TEXT,PRIMARY KEY(version,claim_id))',
   'CREATE TABLE IF NOT EXISTS crystal_ref(cluster TEXT,stable_ref TEXT,PRIMARY KEY(cluster,stable_ref))',
@@ -70,13 +74,16 @@ export function invalidateCrystals(db: DatabaseSync, H: number, priorRefs?: stri
     retire(db, row.current_id as string | null, H, 'Source or provenance witness left the visible archive');
     db.prepare('UPDATE crystal_basis SET current_id=NULL,fingerprint=NULL WHERE cluster=?').run(row.cluster);
   }
-  syncGraphFts(db, 'crystals');
+  refreshCrystalIndex(
+    db,
+    changed.map((r) => r.current_id as string | null),
+  );
   return changed.map((r) => r.cluster);
 }
 
 // Include the evaluator in both incremental shortcuts. A previously published
 // interpretation must be reconsidered at the same archive and extraction H.
-const sourceRules = 'lineage-and-member-synthesis-v5';
+const sourceRules = 'lineage-and-member-synthesis-v6';
 export function currentSourceRules(db: DatabaseSync) {
   return (
     has(db, 'crystal_watermark') &&
@@ -136,7 +143,9 @@ function groupMembers(members: Member[]) {
   return groups.size;
 }
 
-export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: number) {
+type AppendDelta = { from: number; recipe: string; claims: string[] };
+
+export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: number, delta?: AppendDelta) {
   if (!has(db, 'extraction_state') || db.prepare('SELECT H FROM extraction_state').get()?.H !== H)
     throw Error('Current M2 extraction required');
   db.exec(schema);
@@ -166,21 +175,60 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
         }))
     : [];
   const origin = originReader(history, db);
-  const supports = select<Citation & { owner: string }>(
-    db,
-    'SELECT s.*,e.source,e.session,e.segment,e.speaker,e.ref_type,e.event_time FROM support s JOIN evidence e USING(stable_ref) ORDER BY owner,stable_ref,path,start',
-  ).all();
-  const cites = Map.groupBy(supports, (s) => s.owner);
-  const relations = select<Relation>(
-    db,
-    "SELECT * FROM graph_relation WHERE type IN ('replaces','challenges','contradicts') ORDER BY id",
-  ).all();
-  const claims = select<Claim>(db, 'SELECT * FROM claim_version ORDER BY id').all();
-  const byId = new Map(claims.map((c) => [c.id, c]));
+  const locator =
+    has(db, 'claim_locator') && db.prepare('SELECT stable_ref,path,start FROM claim_locator WHERE owner=?');
   const state = db.prepare('SELECT workspace,archive_generation FROM graph_state').get()!;
   const canonical = new Map<string, string>();
   const basisOf = (c: Claim) =>
     digest([state.workspace, state.archive_generation, norm(c.topic), norm(c.subject)]);
+  // An append can join two old components via same_topic. Start with *both*
+  // endpoints and expand through the previous partition before recomputing.
+  // On any withdrawal or recipe/rule change do a clean dependency scan.
+  const incremental =
+    !!delta &&
+    currentSourceRules(db) &&
+    !!db.prepare('SELECT 1 FROM crystal_watermark WHERE H=? AND recipe=?').get(delta.from, delta.recipe) &&
+    !db.prepare('SELECT 1 FROM crystal_basis WHERE fingerprint IS NULL LIMIT 1').get();
+  const affected = new Set<string>();
+  const readClaims = (ids?: Set<string>) =>
+    select<Claim>(
+      db,
+      'SELECT * FROM claim_version' +
+        (ids ? ' WHERE id IN (SELECT value FROM json_each(?))' : '') +
+        ' ORDER BY id',
+    ).all(...(ids ? [JSON.stringify([...ids])] : []));
+  const active = new Set(delta?.claims);
+  if (incremental) {
+    const prior = db.prepare('SELECT cluster FROM crystal_partition WHERE base=? LIMIT 1');
+    for (const c of readClaims(active)) {
+      const base = basisOf(c);
+      affected.add(String(prior.get(base)?.cluster ?? base));
+    }
+    for (const r of db
+      .prepare('SELECT claim_id FROM crystal_partition WHERE cluster IN (SELECT value FROM json_each(?))')
+      .iterate(JSON.stringify([...affected])))
+      active.add(String(r.claim_id));
+  }
+  const claims = readClaims(incremental ? active : undefined);
+  const ids = 'SELECT value FROM json_each(?)',
+    activeIds = JSON.stringify([...active]);
+  const relations = select<Relation>(
+    db,
+    `SELECT * FROM graph_relation WHERE type IN ('replaces','challenges','contradicts','same_topic','enriches','confirms')` +
+      (incremental ? ` AND (from_id IN (${ids}) OR to_id IN (${ids}))` : '') +
+      ' ORDER BY id',
+  ).all(...(incremental ? [activeIds, activeIds] : []));
+  const neighbors = new Set(relations.flatMap((e) => [e.from_id, e.to_id]).filter((id) => !active.has(id)));
+  const nearby = incremental && neighbors.size ? readClaims(neighbors) : [];
+  const byId = new Map([...claims, ...nearby].map((c) => [c.id, c]));
+  const owners = incremental ? JSON.stringify([...byId.keys(), ...relations.map((e) => e.id)]) : undefined;
+  const supports = select<Citation & { owner: string }>(
+    db,
+    'SELECT s.*,e.source,e.session,e.segment,e.speaker,e.ref_type,e.event_time FROM support s JOIN evidence e USING(stable_ref)' +
+      (owners ? ' WHERE owner IN (' + ids + ')' : '') +
+      ' ORDER BY owner,stable_ref,path,start',
+  ).all(...(owners ? [owners] : []));
+  const cites = Map.groupBy(supports, (s) => s.owner);
   function root(id: string): string {
     const next = canonical.get(id);
     if (!next || next === id) return id;
@@ -188,7 +236,8 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     canonical.set(id, key);
     return key;
   }
-  for (const edge of db.prepare("SELECT from_id,to_id FROM memory_link WHERE type='same_topic'").iterate()) {
+  for (const edge of relations) {
+    if (edge.type !== 'same_topic') continue;
     const a = byId.get(String(edge.from_id)),
       b = byId.get(String(edge.to_id));
     if (!a || !b || !a.topic || !b.topic) continue;
@@ -213,11 +262,20 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
   }
   const stored = new Map(
     db
-      .prepare('SELECT * FROM crystal_basis')
-      .all()
+      .prepare(
+        'SELECT cluster,current_id,topic,subject,fingerprint FROM crystal_basis' +
+          (incremental ? ' WHERE cluster IN (' + ids + ')' : ''),
+      )
+      .all(...(incremental ? [JSON.stringify([...affected])] : []))
       .map((b) => [String(b.cluster), b]),
   );
+  if (!incremental) db.exec('DELETE FROM crystal_partition');
+  const save = db.prepare(`INSERT INTO crystal_partition VALUES(?,?,?)
+    ON CONFLICT(claim_id) DO UPDATE SET base=excluded.base,cluster=excluded.cluster
+    WHERE base!=excluded.base OR cluster!=excluded.cluster`);
+  for (const c of claims) save.run(c.id, basisOf(c), clusterOf(c));
   const touched: string[] = [];
+  const indexChanges: (string | null)[] = [];
   for (const key of new Set([...clusters.keys(), ...stored.keys()])) {
     const base = clusters.get(key) ?? [],
       ids = new Set(base.map((c) => c.id));
@@ -227,21 +285,23 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
       for (const id of [e.from_id, e.to_id]) if (byId.has(id)) relevant.set(id, byId.get(id)!);
     const rows = [...relevant.values()];
     const candidates = proposals.filter((p) => p.members.every((id) => relevant.has(id)));
-    const fingerprint = digest([
-      candidates,
-      sourceRules,
-      rows.map((c) => [c, cites.get(c.id)]),
-      edges.map((e) => [e, cites.get(e.id)]),
-    ]);
     const old = stored.get(key);
-    if (old?.fingerprint === fingerprint) continue;
-    touched.push(key);
     const members: Member[] = rows.map((c) => {
       const citations = cites.get(c.id) ?? [];
-      const main = citations.find((s) => s.excerpt === c.statement);
+      const primary = locator && locator.get(c.id);
+      const main = citations.find(
+        (s) =>
+          s.excerpt === c.statement &&
+          (!primary ||
+            (s.stable_ref === primary.stable_ref && s.path === primary.path && s.start === primary.start)),
+      );
       const objection =
         ['opposed', 'withdrawn'].includes(c.stance) ||
-        edges.some((e) => e.from_id === c.id || (e.to_id === c.id && e.type !== 'replaces'));
+        edges.some(
+          (e) =>
+            (e.type === 'replaces' && e.from_id === c.id) ||
+            (['challenges', 'contradicts'].includes(e.type) && (e.from_id === c.id || e.to_id === c.id)),
+        );
       return {
         ...c,
         citations,
@@ -250,6 +310,11 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
         origin: main && ids.has(c.id) ? origin(main, c.authority, c.stance) : null,
       };
     });
+    // A transcript arriving late can change source independence without
+    // changing a single claim, support span or graph edge.
+    const fingerprint = digest([candidates, sourceRules, members, edges.map((e) => [e, cites.get(e.id)])]);
+    if (old?.fingerprint === fingerprint) continue;
+    touched.push(key);
     const groups = groupMembers(members);
     const synthesis = candidates.find((p) => {
       const contributors = members.filter((m) => p.members.includes(m.id));
@@ -358,6 +423,7 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
         }
       }
     }
+    indexChanges.push(prior, id);
     db.prepare('INSERT OR REPLACE INTO crystal_basis VALUES(?,?,?,?,?,?)').run(
       key,
       topic,
@@ -379,8 +445,8 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
     H,
     db.prepare('SELECT recipe FROM extraction_state').get()!.recipe,
   );
-  syncGraphFts(db, 'crystals');
-  return { H, scanned_claims: claims.length, touched };
+  refreshCrystalIndex(db, indexChanges);
+  return { H, scanned_claims: claims.length + nearby.length, incremental, touched };
 }
 
 // An explicit management action can synthesize members that never shared a model packet.
@@ -564,6 +630,6 @@ export function reviewCrystal(
     id,
   );
   audit(db, id, editing ? 'edit-confirm' : action, H, text ?? conclusion);
-  syncGraphFts(db, 'crystals');
+  refreshCrystalIndex(db, [id]);
   return inspectCrystals(db, id);
 }

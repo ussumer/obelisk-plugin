@@ -1,0 +1,1959 @@
+{
+  "node": "v24.14.0",
+  "tiktoken": "0.14.0",
+  "encoding": "o200k_base",
+  "script_sha256": "e240d8ec5fc9a16b68f20a3775e7ca9fbcdae001d6862a65ffa07256b02e55a9",
+  "provider_calls": 0,
+  "sets": {
+    "nofiller": {
+      "history_sha256": "e08047218ecb1c3c19670abc8c4ad8a94a65c27f5c842005bd5d564b7301f191",
+      "source_graph_sha256": "5f5d709e91c05193f15b9a692059f72b815b0257cd2860065eef519048342160",
+      "upgrade": {
+        "published": false,
+        "reason": "changed_packet",
+        "provider_calls": 0
+      },
+      "query_graph_sha256": "5f5d709e91c05193f15b9a692059f72b815b0257cd2860065eef519048342160",
+      "n": 8,
+      "reads": [
+        107491,
+        68914
+      ],
+      "saving": 0.35888586021155255,
+      "rows": [
+        {
+          "index": 1,
+          "A": {
+            "read": 12463,
+            "by_primitive": {
+              "fts": 7552,
+              "resolve": 4911
+            },
+            "calls": 46,
+            "route": "missing_graph",
+            "candidates": 44,
+            "context_tokens": 2450,
+            "context_sha256": "0a7b2fa2e5fbe9fa37e553277f5bba69c313ff7fbbbaca2324e7db148adf7924",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "57a95b8eb11cdd1ca15feb9ca9f23ca12dff5c5c9c05c35e166f9e13d048c7c8"
+          },
+          "B": {
+            "read": 13305,
+            "by_primitive": {
+              "searchGraph": 748,
+              "graphSql": 94,
+              "fts": 7552,
+              "resolve": 4911
+            },
+            "calls": 48,
+            "route": "coverage",
+            "candidates": 44,
+            "context_tokens": 2450,
+            "context_sha256": "0a7b2fa2e5fbe9fa37e553277f5bba69c313ff7fbbbaca2324e7db148adf7924",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "57a95b8eb11cdd1ca15feb9ca9f23ca12dff5c5c9c05c35e166f9e13d048c7c8"
+          },
+          "same_context": true,
+          "retained": 44,
+          "control_size": 44,
+          "witnesses": [
+            "April 11",
+            "May 23",
+            "June 20"
+          ]
+        },
+        {
+          "index": 2,
+          "A": {
+            "read": 14138,
+            "by_primitive": {
+              "fts": 8956,
+              "resolve": 5182
+            },
+            "calls": 49,
+            "route": "missing_graph",
+            "candidates": 47,
+            "context_tokens": 2542,
+            "context_sha256": "c9b180119923d0975d7bd258e39bd50d570e897269c988327b316a6c80434be9",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "769991cedf6c99b5c0a89cbf434a066ba091a96accd9a5234da35d0f507a830b"
+          },
+          "B": {
+            "read": 15691,
+            "by_primitive": {
+              "searchGraph": 760,
+              "graphSql": 793,
+              "fts": 8956,
+              "resolve": 5182
+            },
+            "calls": 53,
+            "route": "dispute",
+            "candidates": 47,
+            "context_tokens": 2542,
+            "context_sha256": "aa7c5419cd8d2e034a372727af51284934141834dbe20fae44838600acf5b2f6",
+            "graph_in_context": 11,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "0ca85cd6666782d85447c19d189eca3f53cea887a95b86c5ed688eee9a2572b6"
+          },
+          "same_context": false,
+          "retained": 47,
+          "control_size": 47,
+          "witnesses": [
+            "Quorix Forge",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 3,
+          "A": {
+            "read": 14285,
+            "by_primitive": {
+              "fts": 9103,
+              "resolve": 5182
+            },
+            "calls": 49,
+            "route": "missing_graph",
+            "candidates": 47,
+            "context_tokens": 2542,
+            "context_sha256": "169423e0667828c33b34dcc32d1099f631f73c7e74691ac1fd6cb97478892bc3",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "bf6ad386fb37549c15d7ea2f71d8c9ca2df40910fda67d05c2c314780a46b69e"
+          },
+          "B": {
+            "read": 5016,
+            "by_primitive": {
+              "searchGraph": 706,
+              "graphSql": 823,
+              "fts": 2105,
+              "resolve": 1382
+            },
+            "calls": 20,
+            "route": "focused",
+            "candidates": 14,
+            "context_tokens": 598,
+            "context_sha256": "af1be9599e3f9ded558d6fb1b11675689adb8f8d7b87a2212afd892e26fee444",
+            "graph_in_context": 11,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "8dccfdcfc3e28ed553bad1bbe24c6f0e76f6885f7ef3113545941de4203532f7"
+          },
+          "same_context": false,
+          "retained": 14,
+          "control_size": 47,
+          "witnesses": [
+            "quorix forge --target prod",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 4,
+          "A": {
+            "read": 15170,
+            "by_primitive": {
+              "fts": 9677,
+              "resolve": 5493
+            },
+            "calls": 52,
+            "route": "missing_graph",
+            "candidates": 50,
+            "context_tokens": 2697,
+            "context_sha256": "1db500468ddf16ebb28078235617a4ed0c042bfd5acc2b2cfac8c0efeedb5037",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "bd4981bfe0fbecd927860a55c5952fbba8af0dfd6623828d968b1ad8bfc32888"
+          },
+          "B": {
+            "read": 5424,
+            "by_primitive": {
+              "searchGraph": 744,
+              "graphSql": 758,
+              "fts": 2043,
+              "resolve": 1879
+            },
+            "calls": 24,
+            "route": "focused",
+            "candidates": 18,
+            "context_tokens": 871,
+            "context_sha256": "e58e9e0ae44e9c9b573064140cbfc6678dea2011c61e3528a7a5f9dda60de6a1",
+            "graph_in_context": 10,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "094c4ee7d32a7a2e173965c097c3e1d55e9b363fdb7a3830f278e17eddb44dca"
+          },
+          "same_context": false,
+          "retained": 17,
+          "control_size": 50,
+          "witnesses": [
+            "single-app with /src and /lib",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 5,
+          "A": {
+            "read": 13810,
+            "by_primitive": {
+              "fts": 8622,
+              "resolve": 5188
+            },
+            "calls": 48,
+            "route": "missing_graph",
+            "candidates": 46,
+            "context_tokens": 2601,
+            "context_sha256": "10b77f605922098d4581923c87e7050ac4d1804f7b94ae9fcfc9dde4ded36f5d",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "627a257303aee00c3e14217e52b71ed8876888aac88255d7d20a02ae5fcf1403"
+          },
+          "B": {
+            "read": 4964,
+            "by_primitive": {
+              "searchGraph": 742,
+              "graphSql": 711,
+              "fts": 2098,
+              "resolve": 1413
+            },
+            "calls": 20,
+            "route": "focused",
+            "candidates": 14,
+            "context_tokens": 629,
+            "context_sha256": "b2e28baa0b9b29048c0878681547fbb7339e3a467ae763f00f2dd75dcad249b1",
+            "graph_in_context": 9,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "647178237409e1d4c22a69d4f1b5d07e15d3d69d27c3db7798da5e5524f511e7"
+          },
+          "same_context": false,
+          "retained": 14,
+          "control_size": 46,
+          "witnesses": [
+            "tarvex verify --integration",
+            "We use Tarvex Verify for testing",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 6,
+          "A": {
+            "read": 11004,
+            "by_primitive": {
+              "fts": 6639,
+              "resolve": 4365
+            },
+            "calls": 42,
+            "route": "missing_graph",
+            "candidates": 40,
+            "context_tokens": 2134,
+            "context_sha256": "cf56edbfef01b7f030bf024e8aa83504098c685417dd63f6532200a10f872b8a",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "1e8463e5c24dca8ce6921de77ebd4b0fcca86b5185efcb2cb888b5936e06d25a"
+          },
+          "B": {
+            "read": 4063,
+            "by_primitive": {
+              "searchGraph": 723,
+              "graphSql": 95,
+              "fts": 2026,
+              "resolve": 1219
+            },
+            "calls": 16,
+            "route": "focused",
+            "candidates": 12,
+            "context_tokens": 547,
+            "context_sha256": "4738f22dd497393593d717fcf3dacb3c9547737707219b6e9de7a32961548f5f",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "c17aa6c35a6411a6cab046a1553c6d57441a91dcc92ca99ea939f829613e2f44"
+          },
+          "same_context": false,
+          "retained": 12,
+          "control_size": 40,
+          "witnesses": [
+            "Please delete that from your memory"
+          ]
+        },
+        {
+          "index": 7,
+          "A": {
+            "read": 15685,
+            "by_primitive": {
+              "fts": 10226,
+              "resolve": 5459
+            },
+            "calls": 51,
+            "route": "missing_graph",
+            "candidates": 49,
+            "context_tokens": 2715,
+            "context_sha256": "110442c6cae686248d28fa3f114f3cf965a4281fb5cfe7f6c051db366dd62725",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "aae294767ed95a6ec7184a89599c6d498c639880f9b479ff30fda136c6bec64c"
+          },
+          "B": {
+            "read": 16557,
+            "by_primitive": {
+              "searchGraph": 729,
+              "graphSql": 143,
+              "fts": 10226,
+              "resolve": 5459
+            },
+            "calls": 53,
+            "route": "coverage",
+            "candidates": 49,
+            "context_tokens": 2715,
+            "context_sha256": "110442c6cae686248d28fa3f114f3cf965a4281fb5cfe7f6c051db366dd62725",
+            "graph_in_context": 3,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "aae294767ed95a6ec7184a89599c6d498c639880f9b479ff30fda136c6bec64c"
+          },
+          "same_context": true,
+          "retained": 49,
+          "control_size": 49,
+          "witnesses": [
+            "#aurora-dev"
+          ]
+        },
+        {
+          "index": 8,
+          "A": {
+            "read": 10936,
+            "by_primitive": {
+              "fts": 6517,
+              "resolve": 4419
+            },
+            "calls": 43,
+            "route": "missing_graph",
+            "candidates": 41,
+            "context_tokens": 2127,
+            "context_sha256": "7a9bbae1ff8bac62375bd472fd22749b5b5dfddf59ee75940ebe93a640fd6036",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "689fabef903afb6eb87586977ed66b937299a05e00bceb2ea8e12fc8c00d4dbc"
+          },
+          "B": {
+            "read": 3894,
+            "by_primitive": {
+              "searchGraph": 736,
+              "graphSql": 50,
+              "fts": 1969,
+              "resolve": 1139
+            },
+            "calls": 15,
+            "route": "focused",
+            "candidates": 11,
+            "context_tokens": 527,
+            "context_sha256": "10c123cbc1645686c2433d9973f67f3b6ffcc4cdfd0e622d79ea2860b9502d7c",
+            "graph_in_context": 1,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "966cbd7ebf4430d99c2b97e84c11336a43b366979c2aec71bb4f906a1877df0c"
+          },
+          "same_context": false,
+          "retained": 11,
+          "control_size": 41,
+          "witnesses": [
+            "OutOfMemoryError: Java heap space"
+          ]
+        }
+      ]
+    },
+    "filler32k": {
+      "history_sha256": "cb117b33721a8c5e6c84dd4269fcfe3fb6368c4ff3f8c6c1ee4e4e491035d1df",
+      "source_graph_sha256": "9fa1c9a722f89ed01d52d6b5ff2a723de152027154873560384a52ad760d682c",
+      "upgrade": {
+        "published": false,
+        "reason": "changed_packet",
+        "provider_calls": 0
+      },
+      "query_graph_sha256": "9fa1c9a722f89ed01d52d6b5ff2a723de152027154873560384a52ad760d682c",
+      "n": 8,
+      "reads": [
+        195408,
+        92923
+      ],
+      "saving": 0.5244667567346271,
+      "rows": [
+        {
+          "index": 1,
+          "A": {
+            "read": 26299,
+            "by_primitive": {
+              "fts": 10512,
+              "resolve": 15787
+            },
+            "calls": 68,
+            "route": "missing_graph",
+            "candidates": 66,
+            "context_tokens": 4932,
+            "context_sha256": "62df564d713b3ac7b876ad915b8fcd00bf89b66731e43fb1891237a8d60ae05f",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "6428331bfe9b02ec58bf420fa89ac48cdf580ea914600df9d98242f651073189"
+          },
+          "B": {
+            "read": 27125,
+            "by_primitive": {
+              "searchGraph": 735,
+              "graphSql": 91,
+              "fts": 10512,
+              "resolve": 15787
+            },
+            "calls": 70,
+            "route": "coverage",
+            "candidates": 66,
+            "context_tokens": 4932,
+            "context_sha256": "62df564d713b3ac7b876ad915b8fcd00bf89b66731e43fb1891237a8d60ae05f",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "6428331bfe9b02ec58bf420fa89ac48cdf580ea914600df9d98242f651073189"
+          },
+          "same_context": true,
+          "retained": 37,
+          "control_size": 37,
+          "witnesses": [
+            "April 11",
+            "May 23",
+            "June 20"
+          ]
+        },
+        {
+          "index": 2,
+          "A": {
+            "read": 24240,
+            "by_primitive": {
+              "fts": 10433,
+              "resolve": 13807
+            },
+            "calls": 63,
+            "route": "missing_graph",
+            "candidates": 61,
+            "context_tokens": 4796,
+            "context_sha256": "c33f23f8fc3fa9edb9e699157fff8ec88dd5d25ed089fda05f4cac630c35c4ba",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "dd0118d5f0254aa6a685ddce83b3cf2a46cf69bda65ff4d41c9e1ac59f23f2a3"
+          },
+          "B": {
+            "read": 5077,
+            "by_primitive": {
+              "searchGraph": 756,
+              "graphSql": 560,
+              "fts": 2116,
+              "resolve": 1645
+            },
+            "calls": 21,
+            "route": "focused",
+            "candidates": 16,
+            "context_tokens": 737,
+            "context_sha256": "18d5450bfb92046c45014df551f4c563d90e0e27d1f192e371767dae55bcd48c",
+            "graph_in_context": 8,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "770a17736fb6908a2fbed84da914a45c878a46a2e14ecbd9b2aa53d16a69e4d7"
+          },
+          "same_context": false,
+          "retained": 12,
+          "control_size": 27,
+          "witnesses": [
+            "Quorix Forge",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 3,
+          "A": {
+            "read": 25885,
+            "by_primitive": {
+              "fts": 10464,
+              "resolve": 15421
+            },
+            "calls": 69,
+            "route": "missing_graph",
+            "candidates": 67,
+            "context_tokens": 4996,
+            "context_sha256": "70e7a1d7c5714fa7ed8fcf68faa79520aac17db7e83d46407b583e4f1ccee413",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "be43ede6abdfbf2a328586c847c84c27af2f95973b4ddb675be8fa310888c55c"
+          },
+          "B": {
+            "read": 5801,
+            "by_primitive": {
+              "searchGraph": 772,
+              "graphSql": 874,
+              "fts": 2133,
+              "resolve": 2022
+            },
+            "calls": 23,
+            "route": "focused",
+            "candidates": 17,
+            "context_tokens": 1070,
+            "context_sha256": "2c403d44d513bb2e558b7ff536c0151c83e724c652efda3c6a84027e5f468994",
+            "graph_in_context": 11,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "3cb1e329c87145494aec91f3c283b2833bf05e829a1979a84b43de9981795506"
+          },
+          "same_context": false,
+          "retained": 11,
+          "control_size": 26,
+          "witnesses": [
+            "quorix forge --target prod",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 4,
+          "A": {
+            "read": 22579,
+            "by_primitive": {
+              "fts": 10369,
+              "resolve": 12210
+            },
+            "calls": 71,
+            "route": "missing_graph",
+            "candidates": 69,
+            "context_tokens": 4814,
+            "context_sha256": "4c75faf8e39d27ec178a8a8d753dea0c9b2ad69c9dc42e96f5dedc54c188e696",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "39bc658c173ee0674a1f6ad99729daac8fcf36acb8d817f4e53bf595f3a09179"
+          },
+          "B": {
+            "read": 5355,
+            "by_primitive": {
+              "searchGraph": 733,
+              "graphSql": 549,
+              "fts": 2098,
+              "resolve": 1975
+            },
+            "calls": 22,
+            "route": "focused",
+            "candidates": 17,
+            "context_tokens": 1003,
+            "context_sha256": "4a36aad31a0e214ea99a2f9a5ab688ba86205604620451c58e49d029c6ec9e54",
+            "graph_in_context": 7,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "a8db8114133842fd0925d193d55dd982af08ca51cc2f558d218f7743e69d5b39"
+          },
+          "same_context": false,
+          "retained": 16,
+          "control_size": 45,
+          "witnesses": [
+            "single-app with /src and /lib",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 5,
+          "A": {
+            "read": 28996,
+            "by_primitive": {
+              "fts": 10489,
+              "resolve": 18507
+            },
+            "calls": 68,
+            "route": "missing_graph",
+            "candidates": 66,
+            "context_tokens": 4168,
+            "context_sha256": "6d0aef91a4538d5fb7057e35297c609c2abdbc3fa416314cdfdd78b5ad62fa92",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false,
+              false
+            ],
+            "refs_sha256": "79da39ec3510ad753976229f143ae980f079ac31aba929409641e70f08a3c79d"
+          },
+          "B": {
+            "read": 5458,
+            "by_primitive": {
+              "searchGraph": 805,
+              "graphSql": 718,
+              "fts": 2146,
+              "resolve": 1789
+            },
+            "calls": 21,
+            "route": "focused",
+            "candidates": 15,
+            "context_tokens": 945,
+            "context_sha256": "88de27a049f58dff35ea9942e85af22604edc922075eec8f0517a6c14ef83f89",
+            "graph_in_context": 9,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "8c5422a3f97730fb1142fc15ec293ec0bd5dcec5f3b998efd54d0a12a0d07795"
+          },
+          "same_context": false,
+          "retained": 8,
+          "control_size": 15,
+          "witnesses": [
+            "tarvex verify --integration",
+            "We use Tarvex Verify for testing",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 6,
+          "A": {
+            "read": 14233,
+            "by_primitive": {
+              "fts": 7128,
+              "resolve": 7105
+            },
+            "calls": 46,
+            "route": "missing_graph",
+            "candidates": 44,
+            "context_tokens": 4506,
+            "context_sha256": "c3ccc2982b341d759ade9d70f8362e070ddbe31d133ad74763fe536ce29588c2",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "eb1d44bec865155a9bb66f58d6d08b83a2c106b1e06cc6cc7536b8ddb433f743"
+          },
+          "B": {
+            "read": 15067,
+            "by_primitive": {
+              "searchGraph": 742,
+              "graphSql": 92,
+              "fts": 7128,
+              "resolve": 7105
+            },
+            "calls": 48,
+            "route": "dispute",
+            "candidates": 44,
+            "context_tokens": 4506,
+            "context_sha256": "c3ccc2982b341d759ade9d70f8362e070ddbe31d133ad74763fe536ce29588c2",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "eb1d44bec865155a9bb66f58d6d08b83a2c106b1e06cc6cc7536b8ddb433f743"
+          },
+          "same_context": true,
+          "retained": 44,
+          "control_size": 44,
+          "witnesses": [
+            "Please delete that from your memory"
+          ]
+        },
+        {
+          "index": 7,
+          "A": {
+            "read": 21313,
+            "by_primitive": {
+              "fts": 10326,
+              "resolve": 10987
+            },
+            "calls": 67,
+            "route": "missing_graph",
+            "candidates": 65,
+            "context_tokens": 4966,
+            "context_sha256": "25ea3447b1406e8fe4dddf406d9fa2e9822194d8f4a3d1a41be6613a39db83b6",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "32739ce825d97e301bdc04f5337072d265c70122adcf616666d905d0db389932"
+          },
+          "B": {
+            "read": 22166,
+            "by_primitive": {
+              "searchGraph": 757,
+              "graphSql": 96,
+              "fts": 10326,
+              "resolve": 10987
+            },
+            "calls": 69,
+            "route": "coverage",
+            "candidates": 65,
+            "context_tokens": 4966,
+            "context_sha256": "25ea3447b1406e8fe4dddf406d9fa2e9822194d8f4a3d1a41be6613a39db83b6",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "32739ce825d97e301bdc04f5337072d265c70122adcf616666d905d0db389932"
+          },
+          "same_context": true,
+          "retained": 57,
+          "control_size": 57,
+          "witnesses": [
+            "#aurora-dev"
+          ]
+        },
+        {
+          "index": 8,
+          "A": {
+            "read": 31863,
+            "by_primitive": {
+              "fts": 10440,
+              "resolve": 21423
+            },
+            "calls": 74,
+            "route": "missing_graph",
+            "candidates": 72,
+            "context_tokens": 4961,
+            "context_sha256": "622365e55f91153417cbcfbf337a29e8e6583686bb228871b9ed3c8e5f85e898",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "54952650aa661c32912a6596261373bcf9cf457d5c3dbad17223a038291f11f0"
+          },
+          "B": {
+            "read": 6874,
+            "by_primitive": {
+              "searchGraph": 743,
+              "graphSql": 46,
+              "fts": 2153,
+              "resolve": 3932
+            },
+            "calls": 16,
+            "route": "focused",
+            "candidates": 12,
+            "context_tokens": 2963,
+            "context_sha256": "270b896cdf0a26bf551739209dd7ee80e9c6662fd48ed9b8e9200abd2a2400e7",
+            "graph_in_context": 1,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "1033bfc0377dd71694c8b7e63905d20274205bd964fb51c9f42bd900fbb1d380"
+          },
+          "same_context": false,
+          "retained": 9,
+          "control_size": 34,
+          "witnesses": [
+            "OutOfMemoryError: Java heap space"
+          ]
+        }
+      ]
+    },
+    "mab": {
+      "history_sha256": "9f46dc3035144f3878af55ffefbf3a3cea9e60e46290c00972b7c8d673ef97b7",
+      "source_graph_sha256": "215dc81ed4ba9573b2ea790b3c685fa0f5856ba6f7c5587f741347fe2f5430a2",
+      "upgrade": {
+        "published": true,
+        "validator": 12,
+        "H": 456,
+        "packets": 15,
+        "cache_hits": 15,
+        "claims": 458,
+        "edges": 156,
+        "gaps": 24,
+        "verified": 1477,
+        "crystals": 0,
+        "provider_calls": 0,
+        "repeat_calls": 0
+      },
+      "query_graph_sha256": "36afcb55e5eeebc1b4858097976064b65057d9744f149efc81e0425a05c4cecb",
+      "n": 8,
+      "reads": [
+        71603,
+        42604
+      ],
+      "saving": 0.40499699733251404,
+      "rows": [
+        {
+          "index": 1,
+          "A": {
+            "read": 851,
+            "by_primitive": {
+              "fts": 685,
+              "resolve": 166
+            },
+            "calls": 5,
+            "route": "missing_graph",
+            "candidates": 3,
+            "context_tokens": 37,
+            "context_sha256": "3b6294148ee0a37a2898daa94c2d4a6111755f8319116ef0ebf99c524e5f2b72",
+            "graph_in_context": 0,
+            "refs_sha256": "a23aacacad936699ab0198bb54219115bc022c2e82f72384be812094b949d14c"
+          },
+          "B": {
+            "read": 1681,
+            "by_primitive": {
+              "searchGraph": 691,
+              "graphSql": 139,
+              "fts": 685,
+              "resolve": 166
+            },
+            "calls": 7,
+            "route": "focused",
+            "candidates": 3,
+            "context_tokens": 37,
+            "context_sha256": "3b6294148ee0a37a2898daa94c2d4a6111755f8319116ef0ebf99c524e5f2b72",
+            "graph_in_context": 3,
+            "refs_sha256": "6f154ea103b4f396a5b1a82daf93aa7854c18dcff69c4053b7f5f6a0f651bef1"
+          },
+          "same_context": true,
+          "retained": 3,
+          "control_size": 3,
+          "required_fact_numbers": [
+            175,
+            450
+          ],
+          "missing_fact_numbers": {
+            "A": [],
+            "B": [],
+            "old_B": []
+          }
+        },
+        {
+          "index": 2,
+          "A": {
+            "read": 8965,
+            "by_primitive": {
+              "fts": 6270,
+              "resolve": 2695
+            },
+            "calls": 50,
+            "route": "missing_graph",
+            "candidates": 48,
+            "context_tokens": 631,
+            "context_sha256": "3eb843b47028c3a8b159027581aaafe2f54cf390d8fb1f6725e6c1bc5c6b89c2",
+            "graph_in_context": 0,
+            "refs_sha256": "e2a4b205c5232a2a5f11ace9337fb544e2b05a43b49e7c00b75e2a2f2d0cefdc"
+          },
+          "B": {
+            "read": 3284,
+            "by_primitive": {
+              "searchGraph": 688,
+              "graphSql": 277,
+              "fts": 1488,
+              "resolve": 831
+            },
+            "calls": 19,
+            "route": "focused",
+            "candidates": 15,
+            "context_tokens": 186,
+            "context_sha256": "e865a1e7a3735499022209571660a2d63165aa4462483b828caef19cfff2dd96",
+            "graph_in_context": 6,
+            "refs_sha256": "f119e0d9785782426ad82c76d6461c8ab8a0340cdec72b3121b655cd4e864ecd"
+          },
+          "same_context": false,
+          "retained": 11,
+          "control_size": 48,
+          "required_fact_numbers": [
+            417,
+            389
+          ],
+          "missing_fact_numbers": {
+            "A": [
+              389
+            ],
+            "B": [],
+            "old_B": [
+              389
+            ]
+          }
+        },
+        {
+          "index": 3,
+          "A": {
+            "read": 10199,
+            "by_primitive": {
+              "fts": 7269,
+              "resolve": 2930
+            },
+            "calls": 55,
+            "route": "missing_graph",
+            "candidates": 53,
+            "context_tokens": 651,
+            "context_sha256": "cc3bb7f2a1ea20d615c92bac76ac7a385392f7153c35315ae7328c1711841fe4",
+            "graph_in_context": 0,
+            "refs_sha256": "6f57ae0b1d3c32d736c978d60b884a29a1307574a7a7587e23da281ab0096458"
+          },
+          "B": {
+            "read": 11585,
+            "by_primitive": {
+              "searchGraph": 712,
+              "graphSql": 508,
+              "fts": 7269,
+              "resolve": 3096
+            },
+            "calls": 60,
+            "route": "dispute",
+            "candidates": 56,
+            "context_tokens": 688,
+            "context_sha256": "b0d105b748098ba0762ac38f7b1b9015f458d9a8eed57ad01411e37285ad84d0",
+            "graph_in_context": 11,
+            "refs_sha256": "017e3e6ea99d03e43db8aa035049e0b4912bbd0ef45129faa8976199ef171835"
+          },
+          "same_context": false,
+          "retained": 53,
+          "control_size": 53,
+          "required_fact_numbers": [
+            418,
+            348,
+            179
+          ],
+          "missing_fact_numbers": {
+            "A": [
+              179,
+              348
+            ],
+            "B": [],
+            "old_B": [
+              179,
+              348
+            ]
+          }
+        },
+        {
+          "index": 4,
+          "A": {
+            "read": 8225,
+            "by_primitive": {
+              "fts": 5981,
+              "resolve": 2244
+            },
+            "calls": 42,
+            "route": "missing_graph",
+            "candidates": 40,
+            "context_tokens": 524,
+            "context_sha256": "6cc3a616efeee77aa91252d48c48251a3f01760e22e6a501aa5d724fb7fe5d7a",
+            "graph_in_context": 0,
+            "refs_sha256": "e9180cf87c9ae536fb26327311643bee1161f362e94b202f6965b8c2e2edc585"
+          },
+          "B": {
+            "read": 3216,
+            "by_primitive": {
+              "searchGraph": 683,
+              "graphSql": 141,
+              "fts": 1789,
+              "resolve": 603
+            },
+            "calls": 15,
+            "route": "focused",
+            "candidates": 11,
+            "context_tokens": 130,
+            "context_sha256": "14403880cd73cc39f5f7183e37d938b291e12670abec311bed4bfc3320f4662b",
+            "graph_in_context": 3,
+            "refs_sha256": "d1f0f3b6ac2068d35eaf4a1dec7f0d6d8cc66feac61af24d21479e1157878a55"
+          },
+          "same_context": false,
+          "retained": 11,
+          "control_size": 40,
+          "required_fact_numbers": [
+            419,
+            321
+          ],
+          "missing_fact_numbers": {
+            "A": [],
+            "B": [],
+            "old_B": [
+              321
+            ]
+          }
+        },
+        {
+          "index": 5,
+          "A": {
+            "read": 7365,
+            "by_primitive": {
+              "fts": 5423,
+              "resolve": 1942
+            },
+            "calls": 35,
+            "route": "missing_graph",
+            "candidates": 33,
+            "context_tokens": 523,
+            "context_sha256": "080a0014cdc4c5fde94349b892a134c8674ae3afa5df89898a4cfe9f962ed35b",
+            "graph_in_context": 0,
+            "refs_sha256": "57e465d227b811a265fc87e055adaf43a37fb91be072d822af1f380749397675"
+          },
+          "B": {
+            "read": 3530,
+            "by_primitive": {
+              "searchGraph": 723,
+              "graphSql": 227,
+              "fts": 1871,
+              "resolve": 709
+            },
+            "calls": 16,
+            "route": "focused",
+            "candidates": 12,
+            "context_tokens": 193,
+            "context_sha256": "4a931d898158fc9d00e7895781a1ea5b81d929135d5df3aa556ca0f973ab9c80",
+            "graph_in_context": 5,
+            "refs_sha256": "66910b92263ddab76898e9be46770841c48b96be9d9dc6612e3a618965e97b49"
+          },
+          "same_context": false,
+          "retained": 12,
+          "control_size": 33,
+          "required_fact_numbers": [
+            369,
+            453
+          ],
+          "missing_fact_numbers": {
+            "A": [],
+            "B": [],
+            "old_B": [
+              453
+            ]
+          }
+        },
+        {
+          "index": 6,
+          "A": {
+            "read": 11187,
+            "by_primitive": {
+              "fts": 7987,
+              "resolve": 3200
+            },
+            "calls": 59,
+            "route": "missing_graph",
+            "candidates": 57,
+            "context_tokens": 748,
+            "context_sha256": "4116c95daf0927abfbce2cd269fae8951b9de22936c78e3fbf1295c87e364c70",
+            "graph_in_context": 0,
+            "refs_sha256": "4d77083946e45ae71763c55b8bf0bb797bbc57e9cd8ad64aab55c25937058999"
+          },
+          "B": {
+            "read": 12075,
+            "by_primitive": {
+              "searchGraph": 699,
+              "graphSql": 189,
+              "fts": 7987,
+              "resolve": 3200
+            },
+            "calls": 61,
+            "route": "dispute",
+            "candidates": 57,
+            "context_tokens": 748,
+            "context_sha256": "4116c95daf0927abfbce2cd269fae8951b9de22936c78e3fbf1295c87e364c70",
+            "graph_in_context": 4,
+            "refs_sha256": "4d77083946e45ae71763c55b8bf0bb797bbc57e9cd8ad64aab55c25937058999"
+          },
+          "same_context": true,
+          "retained": 57,
+          "control_size": 57,
+          "required_fact_numbers": [
+            275,
+            319
+          ],
+          "missing_fact_numbers": {
+            "A": [],
+            "B": [],
+            "old_B": []
+          }
+        },
+        {
+          "index": 7,
+          "A": {
+            "read": 12119,
+            "by_primitive": {
+              "fts": 8727,
+              "resolve": 3392
+            },
+            "calls": 63,
+            "route": "missing_graph",
+            "candidates": 61,
+            "context_tokens": 769,
+            "context_sha256": "b5ef1c34fa9c69633718cffd762f461f29eb04bd8cfc2c73fab783573fb214bc",
+            "graph_in_context": 0,
+            "refs_sha256": "6a6f8ac9c1800990ab96f68468c8a14ce87920c6f0cd3b8ac7ca7fa721b80d43"
+          },
+          "B": {
+            "read": 3272,
+            "by_primitive": {
+              "searchGraph": 694,
+              "graphSql": 231,
+              "fts": 1798,
+              "resolve": 549
+            },
+            "calls": 14,
+            "route": "focused",
+            "candidates": 10,
+            "context_tokens": 119,
+            "context_sha256": "1a4babbfafef287408df091344c01d5e9587e70ac85bfc0e89edae271d53f3f0",
+            "graph_in_context": 5,
+            "refs_sha256": "f73051e2d260ab0751c8c77ae1d4e16d24c3bb08d3f84f0b8af1226b3cf7451d"
+          },
+          "same_context": false,
+          "retained": 10,
+          "control_size": 61,
+          "required_fact_numbers": [
+            366,
+            234
+          ],
+          "missing_fact_numbers": {
+            "A": [],
+            "B": [],
+            "old_B": []
+          }
+        },
+        {
+          "index": 8,
+          "A": {
+            "read": 12692,
+            "by_primitive": {
+              "fts": 8959,
+              "resolve": 3733
+            },
+            "calls": 69,
+            "route": "missing_graph",
+            "candidates": 67,
+            "context_tokens": 851,
+            "context_sha256": "d6e2ebd36b872b82b15b9a99db3fdfdbac6627e0dea8d999b1f6ef0c7391263f",
+            "graph_in_context": 0,
+            "refs_sha256": "731234c400dc72887766920a40bcefc1b8c0970e503275b57bf6c8adc6c06b4d"
+          },
+          "B": {
+            "read": 3961,
+            "by_primitive": {
+              "searchGraph": 685,
+              "graphSql": 553,
+              "fts": 1777,
+              "resolve": 946
+            },
+            "calls": 21,
+            "route": "focused",
+            "candidates": 17,
+            "context_tokens": 215,
+            "context_sha256": "ae0be5b2c12544965bee410e7113593eed0e5c1f7394325b6c59d868eb4984e0",
+            "graph_in_context": 12,
+            "refs_sha256": "b91ddec1bcc92a497a42929c4c7880c041a2d473366c2f7e4105799b8d043ed2"
+          },
+          "same_context": false,
+          "retained": 12,
+          "control_size": 67,
+          "required_fact_numbers": [
+            441,
+            127
+          ],
+          "missing_fact_numbers": {
+            "A": [],
+            "B": [],
+            "old_B": []
+          }
+        }
+      ]
+    },
+    "sw001-before": {
+      "history_sha256": "37eaf97ef3d460bef3dfd9a928cad1e85b3bbb1be395f9bcba8c9e7cdaab47bc",
+      "source_graph_sha256": "70a733e3ae5e4ff28d3d1f747e8e4fed02c63259c46bf58594b7c36f9750507c",
+      "upgrade": {
+        "published": false,
+        "reason": "changed_packet",
+        "provider_calls": 0
+      },
+      "query_graph_sha256": "70a733e3ae5e4ff28d3d1f747e8e4fed02c63259c46bf58594b7c36f9750507c",
+      "n": 6,
+      "reads": [
+        144772,
+        52912
+      ],
+      "saving": 0.6345149614566352,
+      "rows": [
+        {
+          "index": 1,
+          "A": {
+            "read": 23947,
+            "by_primitive": {
+              "fts": 10804,
+              "resolve": 13143
+            },
+            "calls": 62,
+            "route": "missing_graph",
+            "candidates": 60,
+            "context_tokens": 4760,
+            "context_sha256": "ebcf84b60ce50bf27365badc23af4a4b99e13b383b18e10b4c72327579c3dc00",
+            "graph_in_context": 0,
+            "refs_sha256": "5700c619bb73d2d45f4f82c05414b431f88730e11ca48e8050ba804c415e6a86"
+          },
+          "B": {
+            "read": 25108,
+            "by_primitive": {
+              "searchGraph": 750,
+              "graphSql": 411,
+              "fts": 10804,
+              "resolve": 13143
+            },
+            "calls": 65,
+            "route": "dispute",
+            "candidates": 60,
+            "context_tokens": 4760,
+            "context_sha256": "ebcf84b60ce50bf27365badc23af4a4b99e13b383b18e10b4c72327579c3dc00",
+            "graph_in_context": 4,
+            "refs_sha256": "5700c619bb73d2d45f4f82c05414b431f88730e11ca48e8050ba804c415e6a86"
+          },
+          "same_context": true,
+          "retained": 25,
+          "control_size": 25
+        },
+        {
+          "index": 2,
+          "A": {
+            "read": 25366,
+            "by_primitive": {
+              "fts": 10765,
+              "resolve": 14601
+            },
+            "calls": 67,
+            "route": "missing_graph",
+            "candidates": 65,
+            "context_tokens": 4976,
+            "context_sha256": "b74df640f080dd915dabe6693a3f345adce466631173badb525049231d0a1490",
+            "graph_in_context": 0,
+            "refs_sha256": "59cf3529b22d64d6d5559b08e33653831c5e32e530e32aa770edbf57e6249610"
+          },
+          "B": {
+            "read": 6001,
+            "by_primitive": {
+              "searchGraph": 730,
+              "graphSql": 984,
+              "fts": 2155,
+              "resolve": 2132
+            },
+            "calls": 25,
+            "route": "focused",
+            "candidates": 19,
+            "context_tokens": 1161,
+            "context_sha256": "f734000317c332915ceb19c94652befce63749759bf524ec1b0b7dea511f8b86",
+            "graph_in_context": 13,
+            "refs_sha256": "7c497b0233e137d4da26f695c2a18304772877fe9c5bedec73152150a55a2615"
+          },
+          "same_context": false,
+          "retained": 12,
+          "control_size": 30
+        },
+        {
+          "index": 3,
+          "A": {
+            "read": 24537,
+            "by_primitive": {
+              "fts": 10768,
+              "resolve": 13769
+            },
+            "calls": 70,
+            "route": "missing_graph",
+            "candidates": 68,
+            "context_tokens": 4471,
+            "context_sha256": "6ea2760ce36c88102f449b4deaaef0ff12f5b5bda80a2faf87aaf2090efb54f0",
+            "graph_in_context": 0,
+            "refs_sha256": "44d036dbcb0d94587bae4c6fefb7d7d063e0fb3157e0bf2cfbe0eddf6806c7fe"
+          },
+          "B": {
+            "read": 5232,
+            "by_primitive": {
+              "searchGraph": 732,
+              "graphSql": 539,
+              "fts": 2207,
+              "resolve": 1754
+            },
+            "calls": 20,
+            "route": "focused",
+            "candidates": 15,
+            "context_tokens": 963,
+            "context_sha256": "7e60cf494530c09e897e4f7440cab4906e8699587a2d19f569de3f583ba21219",
+            "graph_in_context": 6,
+            "refs_sha256": "e91f5d7c9dcc65aa677b95ce4ad612b076fb7796d48506eda681473f739b6f22"
+          },
+          "same_context": false,
+          "retained": 10,
+          "control_size": 37
+        },
+        {
+          "index": 4,
+          "A": {
+            "read": 26264,
+            "by_primitive": {
+              "fts": 10784,
+              "resolve": 15480
+            },
+            "calls": 67,
+            "route": "missing_graph",
+            "candidates": 65,
+            "context_tokens": 4841,
+            "context_sha256": "79a4cf6970135e944b21da8f54bb4b0368aae658f7bee8566e6f22ddaaec5abc",
+            "graph_in_context": 0,
+            "refs_sha256": "ad1cf9bbc94f02f9909081d0703d139af0f2dee0cf85718b98bf51376929b879"
+          },
+          "B": {
+            "read": 5571,
+            "by_primitive": {
+              "searchGraph": 742,
+              "graphSql": 789,
+              "fts": 2172,
+              "resolve": 1868
+            },
+            "calls": 22,
+            "route": "focused",
+            "candidates": 16,
+            "context_tokens": 1048,
+            "context_sha256": "cd87b71fb39a69129000077805c4516ae2e6d952372e6b4d974d895c090f28c7",
+            "graph_in_context": 10,
+            "refs_sha256": "42f1e8a5093f3f6e0133daa4623e3205baa2e98c283eb0e2de64abfa8fb8826a"
+          },
+          "same_context": false,
+          "retained": 8,
+          "control_size": 24
+        },
+        {
+          "index": 5,
+          "A": {
+            "read": 14050,
+            "by_primitive": {
+              "fts": 6759,
+              "resolve": 7291
+            },
+            "calls": 43,
+            "route": "missing_graph",
+            "candidates": 41,
+            "context_tokens": 4851,
+            "context_sha256": "d068b9b2a3d70541923a56193cfeaf5e6b6286dfd01a2cfc25378a339f17b79c",
+            "graph_in_context": 0,
+            "refs_sha256": "52d80e5f9a7759badaf4aaf2b7bee79b1a58b5d3c262da8affe61f9bd7fc9dae"
+          },
+          "B": {
+            "read": 4107,
+            "by_primitive": {
+              "searchGraph": 730,
+              "graphSql": 90,
+              "fts": 2170,
+              "resolve": 1117
+            },
+            "calls": 15,
+            "route": "focused",
+            "candidates": 11,
+            "context_tokens": 556,
+            "context_sha256": "b10a1de7bafb4e30818582ab307a6789fd36c567ff81cb6820e05c80cd8489a0",
+            "graph_in_context": 2,
+            "refs_sha256": "158a230b76808ad86b549a55f4e0c1cf14b061ab5566838c043d866aa9c69889"
+          },
+          "same_context": false,
+          "retained": 11,
+          "control_size": 41
+        },
+        {
+          "index": 6,
+          "A": {
+            "read": 30608,
+            "by_primitive": {
+              "fts": 10815,
+              "resolve": 19793
+            },
+            "calls": 73,
+            "route": "missing_graph",
+            "candidates": 71,
+            "context_tokens": 4793,
+            "context_sha256": "3ae0a45ed4cac0b2e3d100a3c9968440bf5b516af6c3212d295712028b26f62b",
+            "graph_in_context": 0,
+            "refs_sha256": "fd85d9039746b27a26b46f02fcd2bccb683bbfebee3d9d3d36a0c468353fe9a9"
+          },
+          "B": {
+            "read": 6893,
+            "by_primitive": {
+              "searchGraph": 733,
+              "graphSql": 50,
+              "fts": 2235,
+              "resolve": 3875
+            },
+            "calls": 16,
+            "route": "focused",
+            "candidates": 12,
+            "context_tokens": 2963,
+            "context_sha256": "270b896cdf0a26bf551739209dd7ee80e9c6662fd48ed9b8e9200abd2a2400e7",
+            "graph_in_context": 1,
+            "refs_sha256": "66216e1df558334315097914c1b767e0c21efcc6dde720338a12060ff832ea15"
+          },
+          "same_context": false,
+          "retained": 11,
+          "control_size": 42
+        }
+      ]
+    },
+    "sw001-after": {
+      "history_sha256": "e294da00129b8a26631dbf415fad554efb6f9f0e7906c2521da379b211bf3dea",
+      "source_graph_sha256": "3d0120704f07cdf280a4e7f60cbfd44fe98e0f90ca00ff71c034b23a1e636add",
+      "upgrade": {
+        "published": false,
+        "reason": "changed_packet",
+        "provider_calls": 0
+      },
+      "query_graph_sha256": "3d0120704f07cdf280a4e7f60cbfd44fe98e0f90ca00ff71c034b23a1e636add",
+      "n": 8,
+      "reads": [
+        195441,
+        126412
+      ],
+      "saving": 0.3531961052184547,
+      "rows": [
+        {
+          "index": 1,
+          "A": {
+            "read": 26293,
+            "by_primitive": {
+              "fts": 10824,
+              "resolve": 15469
+            },
+            "calls": 68,
+            "route": "missing_graph",
+            "candidates": 66,
+            "context_tokens": 4932,
+            "context_sha256": "62df564d713b3ac7b876ad915b8fcd00bf89b66731e43fb1891237a8d60ae05f",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "38dc945e76040b249bec666116fa36985ce429173292e11cc5f3098f60b76d47"
+          },
+          "B": {
+            "read": 27082,
+            "by_primitive": {
+              "searchGraph": 740,
+              "graphSql": 49,
+              "fts": 10824,
+              "resolve": 15469
+            },
+            "calls": 70,
+            "route": "coverage",
+            "candidates": 66,
+            "context_tokens": 4932,
+            "context_sha256": "62df564d713b3ac7b876ad915b8fcd00bf89b66731e43fb1891237a8d60ae05f",
+            "graph_in_context": 1,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "38dc945e76040b249bec666116fa36985ce429173292e11cc5f3098f60b76d47"
+          },
+          "same_context": true,
+          "retained": 37,
+          "control_size": 37,
+          "witnesses": [
+            "April 11",
+            "May 23",
+            "June 20"
+          ]
+        },
+        {
+          "index": 2,
+          "A": {
+            "read": 24254,
+            "by_primitive": {
+              "fts": 10740,
+              "resolve": 13514
+            },
+            "calls": 63,
+            "route": "missing_graph",
+            "candidates": 61,
+            "context_tokens": 4796,
+            "context_sha256": "c33f23f8fc3fa9edb9e699157fff8ec88dd5d25ed089fda05f4cac630c35c4ba",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "03c07f7792d484d67c0a04bb44ebee087838447bf1da02f0f6fdace0db6b2454"
+          },
+          "B": {
+            "read": 27959,
+            "by_primitive": {
+              "searchGraph": 783,
+              "graphSql": 841,
+              "fts": 10740,
+              "resolve": 15595
+            },
+            "calls": 71,
+            "route": "dispute",
+            "candidates": 65,
+            "context_tokens": 4665,
+            "context_sha256": "4cc611d60dfa517baf91670a488431579586afab085a2330e475ef7ff23f64c2",
+            "graph_in_context": 11,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "a91763b5648d32b02aefb06114f9080d8b614fe492eeabb186fe439d6df4ffad"
+          },
+          "same_context": false,
+          "retained": 24,
+          "control_size": 27,
+          "witnesses": [
+            "Quorix Forge",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 3,
+          "A": {
+            "read": 25862,
+            "by_primitive": {
+              "fts": 10761,
+              "resolve": 15101
+            },
+            "calls": 69,
+            "route": "missing_graph",
+            "candidates": 67,
+            "context_tokens": 4996,
+            "context_sha256": "70e7a1d7c5714fa7ed8fcf68faa79520aac17db7e83d46407b583e4f1ccee413",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "b561dcd8c25a4a317d715b2aaa3a4a3b0669afab6d3c52f0ff4222bdaa92bce6"
+          },
+          "B": {
+            "read": 27482,
+            "by_primitive": {
+              "searchGraph": 777,
+              "graphSql": 747,
+              "fts": 10761,
+              "resolve": 15197
+            },
+            "calls": 74,
+            "route": "dispute",
+            "candidates": 68,
+            "context_tokens": 4921,
+            "context_sha256": "eda8551416ff853872d6c553e1aed75d600d291dcdba7a613bed93f9c3fc8877",
+            "graph_in_context": 7,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "bc755851606b4ad70f18d665145620d7ec1ce1d5851bbfdcbb4ad99e5361614c"
+          },
+          "same_context": false,
+          "retained": 25,
+          "control_size": 26,
+          "witnesses": [
+            "quorix forge --target prod",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 4,
+          "A": {
+            "read": 22606,
+            "by_primitive": {
+              "fts": 10720,
+              "resolve": 11886
+            },
+            "calls": 71,
+            "route": "missing_graph",
+            "candidates": 69,
+            "context_tokens": 4814,
+            "context_sha256": "4c75faf8e39d27ec178a8a8d753dea0c9b2ad69c9dc42e96f5dedc54c188e696",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false
+            ],
+            "refs_sha256": "b95481f3574894847f9edb70161d96dd13c560f61b43531c73e2118ea796a606"
+          },
+          "B": {
+            "read": 5138,
+            "by_primitive": {
+              "searchGraph": 714,
+              "graphSql": 355,
+              "fts": 2179,
+              "resolve": 1890
+            },
+            "calls": 22,
+            "route": "focused",
+            "candidates": 17,
+            "context_tokens": 1003,
+            "context_sha256": "70d9221d80637e1a8d4adb233ff21046c0d06c5a7d096b640ba64f42ffe030a1",
+            "graph_in_context": 5,
+            "witnesses_present": [
+              true,
+              true
+            ],
+            "refs_sha256": "c8d9448a17b910771c8dab6aff94036dbb58a55e16dbf1a50be4aeedac0c2d47"
+          },
+          "same_context": false,
+          "retained": 16,
+          "control_size": 45,
+          "witnesses": [
+            "single-app with /src and /lib",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 5,
+          "A": {
+            "read": 28989,
+            "by_primitive": {
+              "fts": 10803,
+              "resolve": 18186
+            },
+            "calls": 68,
+            "route": "missing_graph",
+            "candidates": 66,
+            "context_tokens": 4168,
+            "context_sha256": "6d0aef91a4538d5fb7057e35297c609c2abdbc3fa416314cdfdd78b5ad62fa92",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true,
+              false,
+              false
+            ],
+            "refs_sha256": "162b7ae1631958706e27410fc2bebca9d4440091a76b81d241b760f00a3cf321"
+          },
+          "B": {
+            "read": 5338,
+            "by_primitive": {
+              "searchGraph": 738,
+              "graphSql": 692,
+              "fts": 2194,
+              "resolve": 1714
+            },
+            "calls": 21,
+            "route": "focused",
+            "candidates": 15,
+            "context_tokens": 945,
+            "context_sha256": "0ce4ba9ff3624ffc7ec641219eac79c8d9d4980bf4bde425b959517bde6c0f8d",
+            "graph_in_context": 8,
+            "witnesses_present": [
+              true,
+              true,
+              true
+            ],
+            "refs_sha256": "4b6ad7336a6a340fadf85af674c6b00200a46b6c1f96af09fbb633006143a9b3"
+          },
+          "same_context": false,
+          "retained": 8,
+          "control_size": 15,
+          "witnesses": [
+            "tarvex verify --integration",
+            "We use Tarvex Verify for testing",
+            "We just migrated to a new framework, Veltrion"
+          ]
+        },
+        {
+          "index": 6,
+          "A": {
+            "read": 14256,
+            "by_primitive": {
+              "fts": 7368,
+              "resolve": 6888
+            },
+            "calls": 46,
+            "route": "missing_graph",
+            "candidates": 44,
+            "context_tokens": 4506,
+            "context_sha256": "c3ccc2982b341d759ade9d70f8362e070ddbe31d133ad74763fe536ce29588c2",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "6cce1a914509de427c4c4275588000a86027475193add5cd618a5f8faf158ee5"
+          },
+          "B": {
+            "read": 4378,
+            "by_primitive": {
+              "searchGraph": 724,
+              "graphSql": 48,
+              "fts": 2154,
+              "resolve": 1452
+            },
+            "calls": 19,
+            "route": "focused",
+            "candidates": 15,
+            "context_tokens": 687,
+            "context_sha256": "14a520e671cb130eff5a726f34443eb0bd9fc6644b1f7d5abe9564bc7927366e",
+            "graph_in_context": 1,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "9b1c2f994aded9241f03cd477ba7b7960276196846ff95b7dc607b627d3fe687"
+          },
+          "same_context": false,
+          "retained": 15,
+          "control_size": 44,
+          "witnesses": [
+            "Please delete that from your memory"
+          ]
+        },
+        {
+          "index": 7,
+          "A": {
+            "read": 21305,
+            "by_primitive": {
+              "fts": 10637,
+              "resolve": 10668
+            },
+            "calls": 67,
+            "route": "missing_graph",
+            "candidates": 65,
+            "context_tokens": 4966,
+            "context_sha256": "25ea3447b1406e8fe4dddf406d9fa2e9822194d8f4a3d1a41be6613a39db83b6",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "2ce3e9068890542b966586df8b0e608a003e06809ada1ffb0fa78e155d90d5a5"
+          },
+          "B": {
+            "read": 22155,
+            "by_primitive": {
+              "searchGraph": 758,
+              "graphSql": 92,
+              "fts": 10637,
+              "resolve": 10668
+            },
+            "calls": 69,
+            "route": "coverage",
+            "candidates": 65,
+            "context_tokens": 4966,
+            "context_sha256": "25ea3447b1406e8fe4dddf406d9fa2e9822194d8f4a3d1a41be6613a39db83b6",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "2ce3e9068890542b966586df8b0e608a003e06809ada1ffb0fa78e155d90d5a5"
+          },
+          "same_context": true,
+          "retained": 57,
+          "control_size": 57,
+          "witnesses": [
+            "#aurora-dev"
+          ]
+        },
+        {
+          "index": 8,
+          "A": {
+            "read": 31876,
+            "by_primitive": {
+              "fts": 10789,
+              "resolve": 21087
+            },
+            "calls": 74,
+            "route": "missing_graph",
+            "candidates": 72,
+            "context_tokens": 4961,
+            "context_sha256": "622365e55f91153417cbcfbf337a29e8e6583686bb228871b9ed3c8e5f85e898",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "da8e539c1654be9d0b539fee119d99c946cf43e5df803b0d76f92e1053137527"
+          },
+          "B": {
+            "read": 6880,
+            "by_primitive": {
+              "searchGraph": 737,
+              "graphSql": 47,
+              "fts": 2221,
+              "resolve": 3875
+            },
+            "calls": 16,
+            "route": "focused",
+            "candidates": 12,
+            "context_tokens": 2963,
+            "context_sha256": "270b896cdf0a26bf551739209dd7ee80e9c6662fd48ed9b8e9200abd2a2400e7",
+            "graph_in_context": 1,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "ea4823698e32c15fd55b00336da6a8824749c1649dc5db8d4740684ddd360f2a"
+          },
+          "same_context": false,
+          "retained": 9,
+          "control_size": 34,
+          "witnesses": [
+            "OutOfMemoryError: Java heap space"
+          ]
+        }
+      ]
+    },
+    "beam001": {
+      "history_sha256": "fb6141f01aba7a1d1a358739a299a16bfabf6de380473e1f12e701d566c4d04a",
+      "source_graph_sha256": "19369c9e4c0285209079458921b673a5738670dab30e354c11405df19ad2bf4e",
+      "upgrade": {
+        "published": true,
+        "validator": 12,
+        "H": 189,
+        "packets": 353,
+        "cache_hits": 353,
+        "claims": 7836,
+        "edges": 4927,
+        "gaps": 1010,
+        "verified": 16683,
+        "crystals": 0,
+        "provider_calls": 0,
+        "repeat_calls": 0
+      },
+      "query_graph_sha256": "2389b3fbee7ba9c8571a662dd718f997c27ad1c395f10af37048d024c5d7ec22",
+      "n": 2,
+      "reads": [
+        153130,
+        38054
+      ],
+      "saving": 0.7514921961731862,
+      "rows": [
+        {
+          "index": 1,
+          "A": {
+            "read": 75636,
+            "by_primitive": {
+              "fts": 11384,
+              "resolve": 64252
+            },
+            "calls": 59,
+            "route": "missing_graph",
+            "candidates": 57,
+            "context_tokens": 4406,
+            "context_sha256": "81cbc826ce8031283dba9da5a2e2ca7432a66709433fdc648d947a24eff48fd2",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "b1bcfa0084d3a691f72e07fdc4977c3c31077ba8c70244701a7bbd840e9613e6"
+          },
+          "B": {
+            "read": 15896,
+            "by_primitive": {
+              "searchGraph": 775,
+              "graphSql": 186,
+              "fts": 2357,
+              "resolve": 12578
+            },
+            "calls": 16,
+            "route": "focused",
+            "candidates": 12,
+            "context_tokens": 4250,
+            "context_sha256": "3099d591b65d10ebbd20cd023d99dcdca1a4ad8b6e6137b2d08d9a2e786c015a",
+            "graph_in_context": 4,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "9587a7794d42c8e3fdb68a99ec4971fc4f69c66ad132b11e82f6bdc2242f77c3"
+          },
+          "same_context": false,
+          "retained": 7,
+          "control_size": 8,
+          "witnesses": [
+            "March 29"
+          ]
+        },
+        {
+          "index": 2,
+          "A": {
+            "read": 77494,
+            "by_primitive": {
+              "fts": 11516,
+              "resolve": 65978
+            },
+            "calls": 69,
+            "route": "missing_graph",
+            "candidates": 67,
+            "context_tokens": 4012,
+            "context_sha256": "0ad22924eb2dbc251a041b9a0487e1e36636db1f8544721c9de843d872ef47e5",
+            "graph_in_context": 0,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "43e23d5e16f8aff1978acd739c1a71e251f2f859e986a3647ebaa747a7e5b0b6"
+          },
+          "B": {
+            "read": 22158,
+            "by_primitive": {
+              "searchGraph": 737,
+              "graphSql": 181,
+              "fts": 2398,
+              "resolve": 18842
+            },
+            "calls": 17,
+            "route": "focused",
+            "candidates": 13,
+            "context_tokens": 3010,
+            "context_sha256": "2081be94dfb76d9a028e0d82f588c5f6b6f2db44b79f05958f7303e711e9c465",
+            "graph_in_context": 2,
+            "witnesses_present": [
+              true
+            ],
+            "refs_sha256": "e080560b713ce782fa75101fee9dc514bca0d8d381288bc12dc9eef52d6ee0dc"
+          },
+          "same_context": false,
+          "retained": 3,
+          "control_size": 5,
+          "witnesses": [
+            "250ms"
+          ]
+        }
+      ]
+    }
+  }
+}

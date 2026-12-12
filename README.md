@@ -2,7 +2,9 @@
 
 默认使用 Stage 1。插件读取当前工作区可归属的 Penguin、Codex、Claude Code 和 DSH 本地会话，通过 SQLite、全文检索和只读 JavaScript 查询返回可逐字核对的原文引用。安装、提示钩子和普通查询均不建图，也不调用模型。
 
-随包提供实验性 Graph View。显式运行 `graph build` 后可用 `--graph` 查询；运行 `graph extract` 会将所选历史片段发送至操作者配置的模型服务。在同一个 MEME 场景的 8 个配对问题上，无填充时 Stage 1 与图查询分别答对 5 和 4 题，32K 时分别答对 4 和 3 题。两档均完整建图，尚无证据支持将图作为默认问答路径。[逐题评测记录](https://github.com/ussumer/obelisk-plugin/tree/7d98b4b/eval/graph-m5/schema-sw001/paired-qa)
+随包提供实验性 [Graph View](GRAPH_VIEW_DESIGN.zh.md)。成功运行 `graph update --max-calls N` 后可用 `--graph` 查询。单独执行 `graph build` 只准备证据索引。允许调用模型时，`update`、`extract` 和 `crystal synthesize` 会把所需的历史片段发给操作者配置的服务。
+
+[旧版 MEME 配对实验](eval/graph-m5/schema-sw001/paired-qa/README.md)在同一场景的 8 道题上，无填充时 Stage 1 与图查询分别答对 5 和 4 题，32K 时分别答对 4 和 3 题。两档均完整建图。新版取证策略的答案质量仍需独立评测。
 
 插件原创代码采用 MIT 许可证。仓库收录的第三方资料和评测数据沿用各自的许可。
 
@@ -82,9 +84,31 @@ Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话�
 
 图的跨库证据键采用工作区与 `stable_ref` 的组合。若显式归档遇到同一来源、同一原生会话 ID 指向不同工作区，导入会报告冲突并保留先前提交的数据。为第二个工作区使用独立索引即可保留双方的证据。
 
-### Graph View 证据管理
+## Graph View
 
-在已有 Stage 1 工作区索引的项目目录运行：
+### 显式更新与检查
+
+在目标工作区根目录运行。以下示例用 `SKILL_DIR` 指向已安装的 `history-research` 目录。先配置受信任的模型服务并选定本次调用上限。示例最多调用 8 次。
+
+```sh
+node "$SKILL_DIR/scripts/cli.js" graph update --max-calls 8
+node "$SKILL_DIR/scripts/cli.js" graph status
+node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/downstream.mjs"
+```
+
+`update` 先同步工作区的 Stage 1 日志，再创建或刷新证据索引、抽取主张和关系、同步结晶候选。它只运行一次。指定 `--history HISTORY` 时直接读取已有归档，跳过工作区同步。需要跨包综合时再显式执行 `crystal synthesize`。
+
+检查 `graph status` 的三层进度。
+
+| 字段 | 判断方法 |
+| --- | --- |
+| `status`、`processed_seq`、`head` | `missing` 表示无图。只有证据水位追上原库并且扫描信息一致，才显示 `current`。用 `coverage` 核对每个来源是否实际扫过。 |
+| `query_ready`、`extraction` | `query_ready` 检查抽取水位、前缀和校验器兼容性。活动库的旧校验器 v11 可读，但 `extraction.current` 仍为假。`extraction.H` 是抽取水位，`gaps` 是提案缺口数。遇到 `requires-revalidation` 时，在活动库运行 `update` 重新校验。 |
+| `crystal_state.current` | 结晶水位和配方是否与当前抽取匹配。未同步过结晶时 `crystal_state` 为 `null`。 |
+
+### 分步管理证据
+
+已有 Stage 1 工作区索引时，也可分步运行。单独构建或刷新证据无需模型。
 
 ```sh
 node /path/to/plugin/trace.mjs graph build
@@ -92,25 +116,25 @@ node /path/to/plugin/trace.mjs graph refresh
 node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-01 --bucket week
 ```
 
-`build` 从当前原库完整重建同目录的 `graph.sqlite`；`refresh` 消费新变更，代际或工作区不匹配时报告错误。命令只读历史库。可写旧工作区库可先运行一次默认 Skill 同步，或显式执行 `node trace.mjs migrate HISTORY` 完成代际迁移。状态返回图水位、原库头部、每来源的归档证据数与扫描观测、UTC 半开时间窗的日/ISO 周/月计数，以及时间未知的条数。来源的记录总数按整个图快照统计，时间桶按所选范围统计。
+`build` 从当前原库完整重建同目录 `graph.sqlite` 的证据层。`refresh` 消费新变更，代际或工作区不匹配时报告错误。这两条命令只读历史库。可写旧工作区库可先运行一次默认 Skill 同步，或显式执行 `node trace.mjs migrate HISTORY` 完成代际迁移。来源记录总数按整个图快照统计，时间桶按所选范围统计。
 
-可用 `--history HISTORY --graph GRAPH` 指定文件。对 M0 的只读历史另传 `--manifest summary.json`，图输出选择可写目录；命令校验整库 SHA-256 和 H。显式多项目单文件快照还须提供 `--workspace PATH`。缺失图的工作区照常使用 Stage 1 的 Skill。当前图保存引用与证据元数据，按 stable_ref 可用 `node trace.mjs resolve HISTORY REF` 获取原文字节。
+管理命令可用 `--history HISTORY --graph GRAPH` 指定文件。对 M0 的只读历史另传 `--manifest summary.json`，图输出选择可写目录。命令校验整库 SHA-256 和 H。显式多项目单文件快照还须提供 `--workspace PATH`。Skill 的 `--graph` 查询只认已绑定原库同目录的 `graph.sqlite`。按 `stable_ref` 执行 `node trace.mjs resolve HISTORY REF` 可获取原文字节。
 
 图数据库 v2 会在 status 和 refresh 时核验已消费的变更前缀。恢复备份后若出现 `History prefix mismatch`，在确认当前 history 为目标历史后执行 `graph build`，重新生成证据和水位。v1 图也需要一次显式 build 才能取得该校验值。正常复制的历史库可继续刷新。
 
-### Graph View 抽取
+### 配置模型与抽取
 
-在已完成 `graph build` 或 `graph refresh` 的工作区执行 `node /path/to/plugin/trace.mjs graph extract --max-calls N`。宿主通过 `OBELISK_EXTRACT_BASE_URL` 和 `OBELISK_EXTRACT_MODEL` 明确指定兼容 Chat Completions 的服务和模型。凭证由宿主的 `OBELISK_EXTRACT_KEY_FILE` 文件或 `OBELISK_EXTRACT_KEY` 环境变量提供。N 是本次命令的调用上限；设为 0 可只复用已核验结果。管理命令可沿用 `--history`、`--graph`、`--workspace` 和冻结清单。日常 Skill 查询和 hook 不会触发模型。
+宿主通过 `OBELISK_EXTRACT_BASE_URL` 和 `OBELISK_EXTRACT_MODEL` 指定兼容 Chat Completions 的服务和模型。凭证由宿主的 `OBELISK_EXTRACT_KEY_FILE` 文件或 `OBELISK_EXTRACT_KEY` 环境变量提供。单次输出上限 `OBELISK_EXTRACT_MAX_TOKENS` 默认 4096，参与配方身份。
 
-`graph extract` 使用 Chat Completions 的严格 `response_format.type=json_schema`，服务须支持该格式。模型没有依赖提案时也应返回 `dependencies: []`。宿主随后逐项核对角色、引文和端点；结构约束参与抽取缓存的配方标识。
+分步执行时，在 `build` 或 `refresh` 后运行 `node /path/to/plugin/trace.mjs graph extract --max-calls N`。与 `update` 相同，N 是本次命令允许的新请求上限。设为 0 时只复用已有结果。预算不足会报错，已成功的包可供重试复用。证据层可能已前进，抽取结果须等全部包处理成功才发布。重试前可用 `status` 核对各层进度。
 
-普通主张和实体提及沿用原抽取配方。含显式操作前提的短消息可触发一次补充请求，两类请求共用命令的调用上限。达到上限时保存成功响应，下次可继续；两类证据都完成后才替换已发布的图。操作前提以 `claim_version.stance = 'prerequisite_state'` 表示目标或动作的就绪条件。边从依赖项指向先决项，每一跳及作用范围的原句保存在 `support` 中。
+抽取使用严格的 `response_format.type=json_schema`，服务须支持该格式。每个证据包一次请求同时给出 `claims`、`entities`、`relations`、`dependencies` 和 `syntheses` 五组提案，无提案的组返回空数组。宿主逐项核对角色、引文、端点和演化时序，拒绝的条目留下缺口。工具观测不能取代用户决定，这类替代提案降级为 `challenges`。条件保存在主张的 `condition` 字段。`depends_on` 从依赖项指向先决项，`blocks` 从阻塞项指向受阻项。
 
-`graph status` 的 `processed_seq` 是可见证据水位，`extraction.H` 是已完成抽取的水位。查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 resolve；在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。真实样例的无网络复验步骤见 [0013](changes/0013-graph-extractor.md)。
+查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 的 `resolve`，在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。真实样例的无网络复验步骤见 [0013](changes/0013-graph-extractor.md)。
 
 ### 审阅综合结论与冻结阶段
 
-在完成 M2 抽取的工作区运行以下管理命令。首次 sync 建立候选，后续 extract 在同一发布事务内更新相关主题。日常 Skill 查询、审阅与冻结不发模型请求。
+分步执行时，首次 `crystal sync` 建立候选，后续 `extract` 在同一发布事务内更新相关主题。日常 Skill 查询、审阅与冻结不发模型请求。
 
 ~~~sh
 node trace.mjs graph crystal sync
@@ -121,7 +145,9 @@ node trace.mjs graph crystal dismiss --id "$version" --text "$reason"
 node trace.mjs graph crystal reevaluate --id "$stale_version"
 ~~~
 
-三个有独立来源依据的组才能形成 unreviewed 提案。show 返回每组贡献、说话者、条件、异议、原生测量调用和结果引用，以及审阅历史。省略 confirm 的 --text 即接受原提案。依据变更会使原版本变为 stale；从 reevaluate 的 reevaluation.current 取得新提案 ID，确认后才发布新的确认结论。组数不足时该字段为 null。默认列表优先显示 confirmed，并列出 unreviewed；--include all 可查已驳回和过期版本。
+至少三个独立来源组及合格的综合草案才能形成 `unreviewed` 提案。模型可以在抽取时提交草案。跨包综合可显式运行 `graph crystal synthesize --max-calls N`，由同一宿主配置的模型读取待综合组的贡献和原文引文。
+
+`show` 返回每组贡献、说话者、条件、异议、原生测量调用和结果引用，以及审阅历史。省略 `confirm` 的 `--text` 即接受原提案。依据变更会使原版本变为 `stale`。用 `reevaluate` 的 `reevaluation.current` 找新提案 ID，无合格结论时为 `null`。默认列表只展示当前的 `confirmed` 和 `unreviewed`。证据已刷新而结晶尚未同步时，默认列表为空。用 `--include all` 可查已驳回和过期版本。
 
 ~~~sh
 node trace.mjs graph status --after 2026-10-01 --before 2026-11-01 --bucket week
@@ -130,10 +156,16 @@ node trace.mjs graph status --snapshot ./october-before
 node trace.mjs graph crystal list --snapshot ./october-before
 ~~~
 
-日期区间采用 UTC 左闭右开边界，周按 ISO 周年计算。status 的 buckets、claims.buckets、crystals.buckets 分别计算证据、主张和当前可展示结论，unknown_time 单列。版本记录中的 published_seq 和审阅事件中的 H 指归档水位。历史阶段查询使用配对快照，--before 仅筛选事件时间。freeze 要求全新的输出目录和当前的证据、抽取与结晶水位；在固定读事务下通过 SQLite backup 生成两个独立文件及 phase.json。快照读取会核对两库摘要及绑定，后续工作区写入不改变它。
+日期区间采用 UTC 左闭右开边界。`status` 的 `buckets`、`claims.buckets`、`crystals.buckets` 分别计算证据、主张和当前可展示结论，`unknown_time` 单列。证据按日增量计数，ISO 周和自然月分别从日计数汇总。非整日区间按事件时间精确过滤。版本记录中的 `published_seq` 和审阅事件中的 `H` 指归档水位。
+
+**回放历史阶段要在该阶段结束时冻结。** `--before` 只筛选事件时间，无法恢复当时的抽取、审阅和原库状态。`freeze` 要求全新的输出目录和当前的证据、抽取与结晶水位。它在固定读事务下通过 SQLite backup 生成独立的 `history.sqlite`、`graph.sqlite` 和 `phase.json`。Skill 回放要求原库按工作区隔离。原库摘要、绑定或水位不符时停止。仅图不可用时，保留该阶段原库供查证。
 
 ### 在已安装 Skill 内读图
 
-在工作区运行 node "$SKILL/scripts/query.mjs" --graph "$SKILL/examples/downstream.mjs" 可以从概览追踪归档格式的修订、下游计划和所依据的原文。查询冻结阶段使用 --snapshot DIR 替代 --graph。两库分别固定只读事务，验证绑定、前缀和阶段后再加载脚本；图缺失或不兼容时保留原文原语和回退原因。选项、分页和证据位置见 [Skill 使用说明](skills/history-research/SKILL.md)。
+```sh
+node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/research.mjs" -- "$QUESTION" coverage
+node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/downstream.mjs" -- "$TOPIC" "$FTS_QUERY"
+node "$SKILL_DIR/scripts/query.mjs" --snapshot ./october-before ./review.mjs
+```
 
-模型可在抽取时提交带成员引用的综合草案。跨批次的成员也可在完成抽取后，显式运行 `graph crystal synthesize --max-calls N`。该管理命令使用同一宿主模型配置，仅向服务提供待综合组的贡献和原文引文；只有覆盖三组独立来源的草案才进入待审阅状态。普通 Skill 查询及 `graph crystal sync` 不调用服务。服务需要较大输出预算时可设置 `OBELISK_EXTRACT_MAX_TOKENS`，默认 4096，预算值参与配方身份。
+`research.mjs` 联合图与原文查证，默认 `auto`，跨月复盘和列举任务可显式选 `coverage` 保留两轮原文召回。去掉 `--graph` 可运行原文对照。`downstream.mjs` 不带参数时展示概览，传入主题时追踪替代前后版本、依赖计划及原文。概览可按栏翻页、统计读过的证据和会话，主张历史可列出逐会话引用。图滞后时优先用原文核验。参数、回退原因与状态解释见 [Skill 使用说明](skills/history-research/SKILL.md)。

@@ -26,6 +26,7 @@ export interface Projection {
   mentions: Mention[];
   edges: Edge[];
   gaps: string[];
+  rejected: { message: string; unit: Unit }[];
   syntheses: { conclusion: string; members: string[] }[];
 }
 function string(row: Draft, key: string) {
@@ -79,7 +80,7 @@ export function validate(raw: string, p: Packet): Projection {
     groups.some((k) => !Array.isArray(draft[k]) || draft[k].length > 100)
   )
     throw Error('Invalid extraction object');
-  const out: Projection = { claims: [], mentions: [], edges: [], gaps: [], syntheses: [] };
+  const out: Projection = { claims: [], mentions: [], edges: [], gaps: [], rejected: [], syntheses: [] };
   const known = new Map(p.known.map((c) => [c.id, c]));
   const local = new Set<string>();
   const units = new Map(p.evidence.map((u) => [u.e, u]));
@@ -106,7 +107,11 @@ export function validate(raw: string, p: Packet): Projection {
         if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('Expected proposal object');
         cb(row);
       } catch (error) {
-        out.gaps.push(group + '[' + i + ']: ' + String(error));
+        // Only an id supplied in this packet can be used to attribute a rejection.
+        const u = typeof row?.e === 'string' ? units.get(row.e) : undefined;
+        const message = group + '[' + i + ']: ' + String(error) + (u ? ' at ' + u.e : '');
+        out.gaps.push(message);
+        if (u) out.rejected.push({ message, unit: u });
       }
     });
   }
@@ -176,8 +181,8 @@ export function validate(raw: string, p: Packet): Projection {
     accept(group, (row) => {
       const a = known.get(string(row, 'from')),
         b = known.get(string(row, 'to'));
-      const type = string(row, 'type'),
-        u = quoted(unit(row.e), row);
+      let type = string(row, 'type');
+      const u = quoted(unit(row.e), row);
       const additionalSupport = supports(row);
       if (!a || !b || a.id === b.id || a.kind !== b.kind) throw Error('Invalid edge endpoints');
       const valid =
@@ -192,6 +197,17 @@ export function validate(raw: string, p: Packet): Projection {
         (!a.time || !b.time || a.time > b.time || (a.time === b.time && !precedes(a, b)))
       )
         throw Error('Invalid evolution chronology');
+      // Observing a failure is evidence against a decision, not authority to undo
+      // it. A narrower exception also leaves the general rule in force.
+      if (
+        type === 'replaces' &&
+        ((a.authority === 'user_decision' &&
+          (u.speaker !== 'user' ||
+            b.authority !== 'user_decision' ||
+            !['adopted', 'withdrawn'].includes(b.stance ?? ''))) ||
+          (b.condition && b.condition !== a.condition))
+      )
+        type = 'challenges';
       const family = a.kind === 'entity' ? 'RELATES_TO' : evolution.has(type) ? 'EVOLVES' : 'memory_link';
       out.edges.push({
         id: stable(family, type, a.id, b.id, u.ref, u.path, u.start),

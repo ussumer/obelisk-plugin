@@ -30,8 +30,14 @@ export function* evidenceUnits(
     FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
     JOIN sessions s ON s.source=w.source AND s.id=w.session WHERE f.stable_ref=?`);
   const filter = refs ? ' WHERE stable_ref IN (SELECT value FROM json_each(?))' : '';
+  const order = graph
+    .prepare('PRAGMA table_info(evidence)')
+    .all()
+    .some((c) => c.name === 'native_start')
+    ? 'native_start,stable_ref'
+    : 'stable_ref';
   const rows = graph
-    .prepare('SELECT * FROM evidence' + filter + ' ORDER BY event_time,source,session,segment,stable_ref')
+    .prepare('SELECT * FROM evidence' + filter + ' ORDER BY event_time,source,session,segment,' + order)
     .iterate(...(refs ? [JSON.stringify(refs)] : []));
   for (const row of rows) {
     read?.();

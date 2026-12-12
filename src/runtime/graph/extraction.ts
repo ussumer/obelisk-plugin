@@ -1,4 +1,4 @@
-import { dropGraphFtsTriggers, syncGraphFts } from './graph-fts.js';
+import { dropGraphFtsTriggers, refreshEntityTimes, syncGraphFts } from './graph-fts.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { has } from './binding.js';
 import { evidenceUnits } from './packet.js';
@@ -13,7 +13,7 @@ import {
 } from './extractor.js';
 import { validate, type Projection } from './validate.js';
 
-export const validatorVersion = 11;
+export const validatorVersion = 12;
 const maxInputBytes = 18000;
 
 const schema = [
@@ -23,6 +23,9 @@ const schema = [
   'CREATE TABLE IF NOT EXISTS extraction_cache(key TEXT PRIMARY KEY,answer TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS extraction_attempt(id INTEGER PRIMARY KEY,key TEXT,input TEXT,model TEXT,raw_output TEXT,usage TEXT,elapsed_ms INTEGER,error TEXT)',
   'CREATE TABLE IF NOT EXISTS claim_version(id TEXT PRIMARY KEY,topic TEXT,subject TEXT,statement TEXT,condition TEXT,authority TEXT,stance TEXT,event_time TEXT)',
+  'CREATE TABLE IF NOT EXISTS claim_locator(owner TEXT PRIMARY KEY,stable_ref TEXT,path TEXT,start INTEGER,ordinal INTEGER)',
+  'CREATE TABLE IF NOT EXISTS extraction_gap(stable_ref TEXT,path TEXT,start INTEGER,end INTEGER,message TEXT)',
+  'CREATE INDEX IF NOT EXISTS gap_ref ON extraction_gap(stable_ref,path,start)',
   'CREATE TABLE IF NOT EXISTS entity(id TEXT PRIMARY KEY,name TEXT)',
   'CREATE TABLE IF NOT EXISTS mention(entity TEXT,stable_ref TEXT,path TEXT,start INTEGER,literal TEXT,PRIMARY KEY(entity,stable_ref,path,start))',
   'CREATE TABLE IF NOT EXISTS graph_relation(id TEXT PRIMARY KEY,family TEXT,type TEXT,from_id TEXT,to_id TEXT,reason TEXT)',
@@ -30,19 +33,68 @@ const schema = [
   'CREATE INDEX IF NOT EXISTS relation_out ON graph_relation(from_id,type,id)',
   'CREATE INDEX IF NOT EXISTS relation_in ON graph_relation(to_id,type,id)',
   'CREATE INDEX IF NOT EXISTS claim_topic_time ON claim_version(topic,event_time,id)',
+  'CREATE INDEX IF NOT EXISTS claim_subject ON claim_version(subject COLLATE NOCASE,topic)',
+  'CREATE INDEX IF NOT EXISTS support_ref ON support(stable_ref,owner)',
+  'CREATE INDEX IF NOT EXISTS mention_ref ON mention(stable_ref,entity)',
   "CREATE VIEW IF NOT EXISTS evolution AS SELECT * FROM graph_relation WHERE family='EVOLVES'",
   "CREATE VIEW IF NOT EXISTS memory_link AS SELECT * FROM graph_relation WHERE family='memory_link'",
   "CREATE VIEW IF NOT EXISTS entity_relation AS SELECT * FROM graph_relation WHERE family='RELATES_TO'",
 ].join(';');
-export function clearExtraction(db: DatabaseSync, forget: boolean) {
+export function clearExtraction(db: DatabaseSync) {
   if (!has(db, 'extraction_state')) return;
   db.exec(
     'DELETE FROM extraction_state; DELETE FROM claim_version; DELETE FROM entity; DELETE FROM mention; DELETE FROM graph_relation; DELETE FROM support',
   );
-  if (forget && has(db, 'synthesis_proposal')) db.exec('DELETE FROM synthesis_proposal');
+  if (has(db, 'synthesis_proposal')) db.exec('DELETE FROM synthesis_proposal');
+  if (has(db, 'claim_locator')) db.exec('DELETE FROM claim_locator');
+  if (has(db, 'extraction_gap')) db.exec('DELETE FROM extraction_gap');
   if (has(db, 'extraction_endpoint')) db.exec('DELETE FROM extraction_endpoint');
-  if (forget) db.exec('DELETE FROM extraction_cache; DELETE FROM extraction_attempt');
+  db.exec('DELETE FROM extraction_cache; DELETE FROM extraction_attempt');
   syncGraphFts(db);
+}
+
+// A lost witness invalidates the whole dependent proposition, even if another
+// quote survives. Leave unrelated rows intact, but fence publication until a
+// complete re-projection (with packet cache reuse) succeeds.
+export function withdrawEvidence(db: DatabaseSync, refs?: string[]) {
+  if (!has(db, 'extraction_state') || refs?.length === 0) return;
+  db.exec('CREATE TEMP TABLE lost_ref(stable_ref TEXT PRIMARY KEY)');
+  if (refs) db.prepare('INSERT INTO lost_ref SELECT value FROM json_each(?)').run(JSON.stringify(refs));
+  else
+    db.exec(`INSERT INTO lost_ref SELECT stable_ref FROM support UNION SELECT stable_ref FROM mention
+    EXCEPT SELECT stable_ref FROM evidence`);
+  if (
+    !db
+      .prepare(
+        `SELECT 1 FROM lost_ref r WHERE EXISTS(SELECT 1 FROM support s WHERE s.stable_ref=r.stable_ref)
+    OR EXISTS(SELECT 1 FROM mention m WHERE m.stable_ref=r.stable_ref) LIMIT 1`,
+      )
+      .get()
+  )
+    return;
+  db.exec(`DELETE FROM extraction_state;
+    CREATE TEMP TABLE withdrawn(id TEXT PRIMARY KEY);
+    INSERT OR IGNORE INTO withdrawn SELECT owner FROM support WHERE stable_ref IN lost_ref;
+    CREATE TEMP TABLE changed_entity AS SELECT DISTINCT entity FROM mention WHERE stable_ref IN lost_ref;
+    DELETE FROM mention WHERE stable_ref IN lost_ref;
+    INSERT OR IGNORE INTO withdrawn SELECT entity FROM changed_entity c
+      WHERE NOT EXISTS(SELECT 1 FROM mention m WHERE m.entity=c.entity);
+    INSERT OR IGNORE INTO withdrawn SELECT id FROM graph_relation WHERE from_id IN withdrawn OR to_id IN withdrawn;
+    DELETE FROM support WHERE owner IN withdrawn;
+    DELETE FROM graph_relation WHERE id IN withdrawn;
+    DELETE FROM claim_version WHERE id IN withdrawn;
+    DELETE FROM entity WHERE id IN withdrawn;
+    UPDATE entity SET name=(SELECT literal FROM mention m WHERE m.entity=entity.id ORDER BY stable_ref,path,start LIMIT 1)
+      WHERE id IN changed_entity;`);
+  if (has(db, 'claim_locator')) db.exec('DELETE FROM claim_locator WHERE owner IN withdrawn');
+  if (has(db, 'extraction_gap')) db.exec('DELETE FROM extraction_gap WHERE stable_ref IN lost_ref');
+  if (has(db, 'crystal_partition')) db.exec('DELETE FROM crystal_partition WHERE claim_id IN withdrawn');
+  if (has(db, 'extraction_endpoint'))
+    db.exec('DELETE FROM extraction_endpoint WHERE id IN withdrawn OR id IN changed_entity');
+  if (has(db, 'synthesis_proposal'))
+    db.exec(
+      'DELETE FROM synthesis_proposal WHERE EXISTS(SELECT 1 FROM json_each(members) WHERE value IN withdrawn)',
+    );
 }
 
 function endpointOf({
@@ -64,6 +116,7 @@ function endpointOf({
 function publish(db: DatabaseSync, parts: Projection[], append: boolean, mentions: Map<string, Unit>) {
   const keys: Record<string, string[]> = {
     claim_version: ['id'],
+    claim_locator: ['owner'],
     entity: ['id'],
     mention: ['entity', 'stable_ref', 'path', 'start'],
     graph_relation: ['id'],
@@ -76,13 +129,24 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
     );
   }
   const claim = db.prepare('INSERT OR IGNORE INTO next_claim_version VALUES(?,?,?,?,?,?,?,?)'),
+    locate = db.prepare('INSERT OR IGNORE INTO next_claim_locator VALUES(?,?,?,?,?)'),
     support = db.prepare('INSERT OR IGNORE INTO next_support VALUES(?,?,?,?,?)'),
     entity = db.prepare('INSERT OR IGNORE INTO next_entity VALUES(?,?)'),
     mention = db.prepare('INSERT OR IGNORE INTO next_mention VALUES(?,?,?,?,?)'),
     edge = db.prepare('INSERT OR IGNORE INTO next_graph_relation VALUES(?,?,?,?,?,?)');
   const cite = (id: string, u: Unit) => support.run(id, u.ref, JSON.stringify(u.path), u.start, u.text);
+  const positions = new Map<string, number>();
+  if (!append) db.exec('DELETE FROM extraction_gap');
+  const gap = db.prepare('INSERT INTO extraction_gap VALUES(?,?,?,?,?)');
   for (const part of parts) {
-    for (const c of part.claims) {
+    for (const { unit: u, message } of part.rejected)
+      gap.run(u.ref, JSON.stringify(u.path), u.start, u.start + u.text.length, message);
+    // Each native record is offered once, possibly in several consecutive
+    // packets. Proposal order and the stable id hash do not encode chronology.
+    const ordered = [...part.claims].sort(
+      (a, b) => Number(a.unit.e.slice(1)) - Number(b.unit.e.slice(1)) || a.unit.start - b.unit.start,
+    );
+    for (const c of ordered) {
       claim.run(
         c.id,
         c.topic,
@@ -94,6 +158,9 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
         c.time,
       );
       cite(c.id, c.unit);
+      const ordinal = positions.get(c.unit.ref) ?? 0;
+      locate.run(c.id, c.unit.ref, JSON.stringify(c.unit.path), c.unit.start, ordinal);
+      positions.set(c.unit.ref, ordinal + 1);
       for (const u of c.additionalSupport ?? []) cite(c.id, u);
     }
     for (const { entity: n, unit: u } of part.mentions) {
@@ -113,8 +180,8 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
       }
     }
   }
-  // The publication transaction rebuilds the index and restores these triggers below.
-  dropGraphFtsTriggers(db);
+  const incremental = append && has(db, 'graph_fts_key');
+  if (!incremental) dropGraphFtsTriggers(db);
   const touched: Record<string, number> = {};
   for (const [table, columns] of Object.entries(keys)) {
     const next = 'next_' + table;
@@ -134,9 +201,10 @@ function publish(db: DatabaseSync, parts: Projection[], append: boolean, mention
           )
           .run();
     touched[table] = Number(removed.changes) + Number(inserted.changes);
+    if (incremental && table === 'mention' && inserted.changes) refreshEntityTimes(db);
     db.exec('DROP TABLE ' + next);
   }
-  syncGraphFts(db);
+  if (!incremental) syncGraphFts(db);
   return touched;
 }
 
@@ -168,7 +236,7 @@ export async function extract(
     existing.H === initial.processed_seq &&
     existing.prefix === initial.processed_prefix
   )
-    return { recipe: adapter.recipe, H: initial.processed_seq, calls: 0, unchanged: true };
+    return { recipe: adapter.recipe, H: initial.processed_seq, calls: 0, unchanged: true, delta: undefined };
   const parts: Projection[] = [],
     known = new Map<string, Endpoint>(),
     gaps: string[] = [];
@@ -248,8 +316,14 @@ export async function extract(
       for (const token of tokens) if (body.includes(token)) score++;
       return score;
     };
+    const latest = p.evidence
+      .map((u) => u.time)
+      .filter((x): x is string => !!x)
+      .sort()
+      .at(-1);
     const candidates = [...known.values()]
       .reverse()
+      .filter((endpoint) => !latest || !endpoint.time || endpoint.time <= latest)
       .map((endpoint) => ({ endpoint, score: relevance(endpoint) }));
     for (const { endpoint } of candidates.sort((a, b) => b.score - a.score)) {
       if (p.known.length >= 16) break;
@@ -330,28 +404,25 @@ export async function extract(
         await flush();
         offer();
         if (inputBytes(p) > maxInputBytes) {
-          const offered = p.evidence[0];
+          // Walk the string once. Packet limits are JSON UTF-8 bytes, whereas
+          // the published locator counts UTF-16 code units in the original field.
+          let offered = p.evidence[0];
           offered.text = '';
-          let remaining = maxInputBytes - inputBytes(p),
-            length = 0;
+          let remaining = maxInputBytes - inputBytes(p);
           for (const point of unit.text) {
             const bytes = Buffer.byteLength(JSON.stringify(point)) - 2;
-            if (bytes > remaining) break;
+            if (bytes > remaining && offered.text) {
+              const start = offered.start + offered.text.length;
+              await flush();
+              offered = { ...unit, e: 'e1', start, text: '' };
+              p.evidence.push(offered);
+              remaining = maxInputBytes - inputBytes(p);
+            }
+            if (bytes > remaining)
+              throw Error('Evidence locator exceeds extraction packet budget: ' + unit.ref);
             remaining -= bytes;
-            length += point.length;
+            offered.text += point;
           }
-          offered.text = unit.text.slice(0, length);
-          if (!length) p.evidence.pop();
-          gaps.push(
-            'Oversized sentence: ' +
-              unit.ref +
-              ' ' +
-              JSON.stringify(unit.path) +
-              '@' +
-              unit.start +
-              '; omitted tail at ' +
-              (unit.start + length),
-          );
         }
       }
     }
@@ -359,6 +430,36 @@ export async function extract(
   }
   beginWrite();
   const touched = publish(graph, parts, !!refs, mentions);
+  // M3 consumes the exact append set in this same transaction. Rebuilds and
+  // validation upgrades deliberately carry no shortcut.
+  // A new transcript can resolve a formerly missing parent, or make a parent
+  // id ambiguous. Even an empty packet then requires a fresh lineage check.
+  const newSegment =
+    refs &&
+    graph
+      .prepare(
+        `WITH added(ref) AS (SELECT value FROM json_each(?))
+    SELECT 1 FROM evidence e WHERE stable_ref IN added AND NOT EXISTS(
+      SELECT 1 FROM evidence old WHERE old.source=e.source AND old.session=e.session AND old.segment=e.segment
+        AND old.stable_ref NOT IN added) LIMIT 1`,
+      )
+      .get(JSON.stringify(refs));
+  const changed =
+    refs && !newSegment
+      ? {
+          from: Number(existing!.H),
+          recipe: adapter.recipe,
+          claims: [
+            ...new Set(
+              parts.flatMap((part) => [
+                ...part.claims.map((c) => c.id),
+                ...part.edges.filter((e) => e.family !== 'RELATES_TO').flatMap((e) => [e.from, e.to]),
+                ...part.syntheses.flatMap((s) => s.members),
+              ]),
+            ),
+          ],
+        }
+      : undefined;
   if (!refs) graph.exec('DELETE FROM extraction_endpoint');
   const addSynthesis = graph.prepare('INSERT OR IGNORE INTO synthesis_proposal VALUES(?,?,?)');
   for (const part of parts)
@@ -386,6 +487,7 @@ export async function extract(
       validatorVersion,
     );
   return {
+    delta: changed,
     recipe: adapter.recipe,
     H: initial.processed_seq,
     packets: parts.length,

@@ -35,9 +35,14 @@ function fixture(t) {
     mkdirSync(join(dir, src));
   }
   const q = join(dir, 'query.mjs');
-  const run = (opts, script) =>
+  const run = (opts, script, params = []) =>
     JSON.parse(
-      execFileSync(process.execPath, [runner, ...opts, script], { cwd, env, stdio: 'pipe', timeout: 30000 }),
+      execFileSync(process.execPath, [runner, ...opts, script, '--', ...params], {
+        cwd,
+        env,
+        stdio: 'pipe',
+        timeout: 30000,
+      }),
     );
   const query = (opts, body) => {
     writeFileSync(q, 'export default ' + body);
@@ -67,6 +72,17 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
   assert.equal(report.phase, '11');
   assert.equal(report.context.length, 3);
   assert.ok(report.context.every((x) => x.raw.endsWith('\r\n')));
+  const installed = run(flags, join(dirname(runner), '../examples/downstream.mjs'), ['archive format']);
+  assert.equal(installed.mode, 'graph');
+  assert.deepEqual([...new Set(installed.context.flatMap((r) => r.roles))].sort(), [
+    'current',
+    'dependent',
+    'depends_on',
+    'prior',
+    'replaces',
+  ]);
+  assert.deepEqual(installed.context.map((r) => r.ref).sort(), report.context.map((r) => r.ref).sort());
+  assert.ok(installed.context.every((r) => r.raw.endsWith('\r\n')));
   assert.equal(report.calls[0].tool, 'searchGraph');
   const overview = query(flags, '({graph:g})=>g.graphOverview()');
   assert.equal(overview.processed, overview.head);
@@ -78,9 +94,35 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
   const top = query(flags, '({graph:g})=>g.graphOverview({limit:1}).topics');
   assert.equal(top.items.length, 1);
   assert.ok(top.truncated);
-  assert.equal(top.nextCursor, null);
+  assert.ok(top.nextCursor);
+  const second = query(
+    flags,
+    '({graph:g})=>g.graphOverview({limit:1,cursors:{topics:' + JSON.stringify(top.nextCursor) + '}}).topics',
+  );
+  assert.notEqual(top.items[0].id, second.items[0].id);
   assert.equal(top.items[0].count, Math.max(...overview.topics.items.map((t) => t.count)));
-  assert.throws(() => query(flags, '({graph:g})=>g.graphOverview({cursors:{}})'), /does not support cursor/);
+  assert.throws(() => query(flags, '({graph:g})=>g.graphOverview({cursor:"x"})'), /individual overview/);
+  const coverage = query(
+    flags,
+    `({graph:g,resolve})=>{
+    const history=g.claimHistory('archive format',{sessions:true});
+    const refs=history.sessions.items.map(s=>s.witness);
+    const opened=()=>g.graphOverview().topics.items.find(t=>t.topic==='archive format').readSessions;
+    const page=g.graphOverview({limit:1}).topics;
+    const before=opened(); resolve(refs[0]); resolve(refs[0]);
+    if (!g.graphOverview({limit:1,cursors:{topics:page.nextCursor}}).topics.items.length) throw Error('missing page');
+    const seen=g.graphOverview({bucket:'week',readRefs:refs.concat(refs)});
+    return [history,seen.topics.items.find(t=>t.topic==='archive format'),seen.timeline,before,opened()];
+  }`,
+  );
+  assert.deepEqual(coverage.slice(3), [0, 1]);
+  assert.equal(coverage[1].sessions, coverage[0].sessions.items.length);
+  assert.equal(coverage[1].readSessions, coverage[1].sessions);
+  assert.equal(coverage[1].readEvidence, coverage[1].sessions);
+  assert.ok(coverage[2].items.every((r) => /^\d{4}-W\d\d$/.test(r.bucket)));
+  assert.ok(coverage[0].versions.items.some((v) => v.state === 'superseded'));
+  assert.ok(coverage[0].versions.items.some((v) => v.state === 'active'));
+  assert.ok(pages[3].versions.items.every((v) => v.state !== 'superseded'));
   const hits = query(
     flags,
     `({graph:g}) => {
@@ -209,6 +251,99 @@ test('a directional two-hop route preserves its intermediate ID, cap and exact r
   );
 });
 
+test('one explicit workspace update, condition search, attribution of partial gaps and raw fallback', (t) => {
+  const { cwd, env, dir, query, run } = fixture(t);
+  const file = join(env.OBELISK_PENGUIN_ROOT, 'native.jsonl');
+  writeFileSync(file, line({ type: 'session_meta', payload: { session_id: 'native', workspace: cwd } }));
+  const add = (date, text) =>
+    appendFileSync(
+      file,
+      line({
+        type: 'model_msg',
+        timestamp: date + 'T11:00:00Z',
+        payload: { type: 'message', role: 'user', text },
+      }),
+    );
+  add('2026-10-01', 'For the export format, choose Nook.');
+  for (let i = 0; i < 11; i++) add('2026-10-01', 'Export format checklist ' + i);
+  add('2026-11-15', 'Our adapter was changed yesterday.');
+  const stub = join(dir, 'model.mjs');
+  writeFileSync(
+    stub,
+    `globalThis.fetch=async (_,opts)=>{
+    const p=JSON.parse(JSON.parse(opts.body).messages[1].content);
+    const claims=p.evidence.map((u,i)=>{
+      const main=u.text.startsWith('For the');
+      return {id:'c'+i,e:u.e,quote:main?'choose Nook.':u.text,anchor:main?'export format':'change',
+        topic:main?'format':'notes',authority:'user_decision',stance:'adopted',
+        condition:main?'if adapter changes':null};
+    });
+    const broken=claims[0]?.condition?[{id:'n1',e:claims[0].e,name:'name not in source'}]:[];
+    const content=JSON.stringify({claims,entities:broken,relations:[],dependencies:[],syntheses:[]});
+    return Response.json({model:'fixture',choices:[{finish_reason:'stop',message:{content}}]});
+  };`,
+  );
+  const update = (...params) =>
+    JSON.parse(
+      execFileSync(
+        process.execPath,
+        ['--import', stub, join(dirname(runner), 'cli.js'), 'graph', 'update', ...params],
+        {
+          cwd,
+          env: {
+            ...env,
+            OBELISK_EXTRACT_MODEL: 'fixture',
+            OBELISK_EXTRACT_BASE_URL: 'http://localhost',
+            OBELISK_EXTRACT_KEY: 'offline',
+          },
+          stdio: 'pipe',
+        },
+      ),
+    );
+  assert.throws(() => update(), /max-calls/);
+  assert.throws(() => update('--max-calls', '2', '--before', '2026-10-12'), /Invalid --before/);
+  const build = update('--max-calls', '2');
+  assert.equal(build.calls, 2);
+  assert.equal(build.H, build.crystals.H);
+  assert.equal(update('--max-calls', '0').calls, 0);
+  const item = query(
+    ['--graph'],
+    `({graph:g})=>{
+    const hit=g.searchGraph('Nook').items[0];
+    return g.drillDown(hit.id);
+  }`,
+  );
+  assert.ok(item.evidence.items[0].start > 0);
+  assert.match(item.missing[0], /Entity name outside mention/);
+  assert.deepEqual(
+    query(
+      ['--graph'],
+      `({graph:g})=>[g.graphOverview().extractionGapCount,
+    g.graphOverview({before:'2026-11-01'}).extractionGapCount,
+    g.graphOverview({after:'2026-11-01'}).extractionGapCount]`,
+    ),
+    [1, 1, 0],
+  );
+  const script = join(dirname(runner), '../examples/research.mjs');
+  const point = run(['--graph'], script, ['Which export format?']);
+  assert.equal(point.reason, 'focused');
+  assert.ok(point.evidence.some((r) => r.link === 'condition_candidate' && r.text.includes('adapter')));
+  const all = run(['--graph'], script, ['List all export format entries']);
+  const control = run([], script, ['List all export format entries']);
+  assert.equal(all.reason, 'coverage');
+  assert.equal(all.rawLimit, 40);
+  assert.deepEqual(
+    all.evidence.slice(0, control.evidence.length).map((r) => r.ref),
+    control.evidence.map((r) => r.ref),
+  );
+  add('2026-12-10', 'One more export format');
+  const late = run(['--graph'], script, ['Which export format?']);
+  assert.equal(late.mode, 'raw');
+  assert.equal(late.reason, 'lagging');
+  assert.ok(late.evidence.some((r) => r.text.startsWith('One more')));
+  assert.equal(update('--max-calls', '1').evidence_reads, 1);
+});
+
 test('default bound WAL pair stays pinned while a later workflow revision and history head are published', async (t) => {
   const { dir, cwd, env, query } = fixture(t),
     src = env.OBELISK_CLAUDE_ROOT,
@@ -299,7 +434,7 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     );
   const baseline = status();
   writer.exec(
-    "INSERT INTO evidence SELECT 'foreign','foreign-ref',source,session,segment,speaker,NULL,ref_type FROM evidence LIMIT 1",
+    "INSERT INTO evidence SELECT 'foreign','foreign-ref',source,session,segment,speaker,NULL,ref_type,NULL FROM evidence LIMIT 1",
   );
   try {
     const scoped = status();
@@ -335,7 +470,7 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     mention.run(refs[0].stable_ref);
     mention.run(refs.at(-1).stable_ref);
     writer.exec("UPDATE entity SET name='Atlas II' WHERE id='atlas-node'");
-    assert.equal(entityHits({ before: '2026-10-01' })[0].event_time, refs.at(-1).event_time);
+    assert.equal(entityHits({ before: '2026-10-01' })[0].event_time, refs[0].event_time);
     assert.deepEqual(entityHits({ after: '2027-01-01' }), []);
     writer.exec("UPDATE entity SET name='Orion' WHERE id='atlas-node'");
     assert.deepEqual(entityHits(), []);
@@ -350,6 +485,20 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     );
     writer.exec('ROLLBACK TO legacy; RELEASE legacy');
     const edge = api.graphOverview().disputes.items[0];
+    assert.equal(api.claimHistory('release').versions.items[0].state, 'disputed');
+    const early = { before: '2026-10-01' };
+    assert.equal(api.claimHistory('release', early).versions.items[0].state, 'active');
+    assert.equal(api.drillDown(edge.id, early).evidence.items.length, 0);
+    writer.exec('SAVEPOINT extra');
+    writer
+      .prepare('INSERT INTO support SELECT ?,stable_ref,path,start,excerpt FROM support WHERE owner=?')
+      .run(edge.from_id, edge.to_id);
+    assert.equal(api.claimHistory('release', early).versions.items.length, 0);
+    assert.equal(api.graphOverview(early).topics.items.length, 0);
+    assert.equal(api.searchGraph('bundle', early).items.length, 0);
+    assert.equal(api.drillDown(edge.from_id, early).evidence.items.length, 0);
+    assert.equal(api.linkedMemories(edge.from_id, { ...early, target: edge.from_id }).reachable, false);
+    writer.exec('ROLLBACK TO extra; RELEASE extra');
     for (const [type, role] of [
       ['challenges', 'refutation'],
       ['confirms', 'corroboration'],

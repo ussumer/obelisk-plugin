@@ -96,9 +96,12 @@ export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: stri
   const x = db.prepare('SELECT * FROM extraction_state').get();
   if (
     !x ||
-    (x.validator !== validatorVersion && !(phase && [5, 6, 7, 8, 9, 10].includes(Number(x.validator))))
+    (x.validator !== validatorVersion &&
+      x.validator !== 11 &&
+      !(phase && [5, 6, 7, 8, 9, 10].includes(Number(x.validator))))
   )
     throw Error('extraction_unavailable');
+  if (x.validator === validatorVersion && !has(db, 'claim_locator')) throw Error('schema_incompatible');
   if (!phase || Number(x.validator) >= 11) {
     try {
       db.prepare(
@@ -141,13 +144,15 @@ export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: stri
       JSON.stringify(raw.coverage.sort((a, b) => a.source.localeCompare(b.source)));
   const crystals =
     has(db, 'crystal_basis') &&
-    (phase || currentSourceRules(db)) &&
+    (phase || (x.validator === validatorVersion && currentSourceRules(db))) &&
     !!db.prepare('SELECT 1 FROM crystal_watermark WHERE H=? AND recipe=?').get(x.H, x.recipe);
   return {
     workspace: raw.workspace,
     generation: raw.generation,
     processed: H,
     extracted: Number(x.H),
+    validator: Number(x.validator),
+    requiresRevalidation: x.validator !== validatorVersion,
     head: raw.head,
     lagging,
     crystals: !!crystals,
