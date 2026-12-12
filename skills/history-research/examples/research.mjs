@@ -59,22 +59,51 @@ export default function research(api, [question, intent = 'auto'] = []) {
         (s) => s.subject.length > 2 && normalize(question).includes(normalize(s.subject)),
       );
       const chosen = named.length ? named : seeds;
+      // Use indexed prefix lookups on short, quoted claims. Require a complete
+      // name (including internal punctuation), never a substring of a longer
+      // token or of the source subject. No inferred relationship is published.
+      const separators = ' \t\r\n.,;:!?()[]{}"\'“”‘’«»，。；：！？（）【】、';
+      // Read up to four links and probe once more to distinguish a terminal
+      // from an unfinished chain. A cycle revisiting an old id is not a gap.
+      const depth = 4,
+        maxRefs = 24;
+      // Prioritize newer paths without asserting that recency settles a dispute.
+      const olderBranch = `p.secondary OR EXISTS (
+        SELECT 1 FROM claim_version v WHERE v.subject=c.subject COLLATE NOCASE
+          AND v.topic=c.topic AND v.event_time>c.event_time)`;
+      // CROSS JOIN keeps bounded frontiers on the left of index lookups. A
+      // regular join here can scan every claim and support for a single seed.
       const rows = graph.graphSql(
         `WITH RECURSIVE
         seed(id) AS (SELECT value FROM json_each(?)),
         start(id) AS (
           SELECT id FROM seed UNION
           SELECT v.id FROM seed JOIN claim_version c USING(id)
-            JOIN claim_version v ON v.subject=c.subject AND v.topic=c.topic WHERE ?
+            JOIN claim_version v ON v.subject=c.subject COLLATE NOCASE AND v.topic=c.topic WHERE ?
         ),
-        path(id,depth) AS (
-          SELECT id,0 FROM start UNION
-          SELECT next.id,p.depth+1 FROM path p JOIN claim_version c ON c.id=p.id
+        positions(pos) AS (SELECT 1 UNION ALL SELECT pos+1 FROM positions WHERE pos<240),
+        path(id,depth,inferred,secondary) AS (
+          SELECT id,0,0,0 FROM start UNION
+          SELECT next.id,p.depth+1,p.inferred,${olderBranch}
+          FROM path p JOIN claim_version c ON c.id=p.id
             JOIN support s ON s.owner=c.id JOIN mention m ON m.stable_ref=s.stable_ref AND m.path=s.path
             JOIN claim_version next ON next.subject=m.literal COLLATE NOCASE
-          WHERE ? AND p.depth<2 AND c.subject!=m.literal COLLATE NOCASE AND instr(c.statement,m.literal)>0
-            AND (p.depth=0 OR EXISTS (SELECT 1 FROM json_each(?) WHERE length(value)>=3
-              AND (instr(lower(next.topic),value)>0 OR instr(lower(next.statement),value)>0)))
+          WHERE ? AND p.depth<=${depth} AND c.subject!=m.literal COLLATE NOCASE AND instr(c.statement,m.literal)>0
+          UNION
+          SELECT next.id,p.depth+1,1,${olderBranch}
+          FROM path p JOIN claim_version c ON c.id=p.id CROSS JOIN positions
+            CROSS JOIN claim_version next
+          WHERE ? AND p.depth<=${depth} AND length(c.statement)<=240 AND pos<=length(c.statement)-2
+            AND instr(?,substr(' '||c.statement,pos,1))>0
+            AND next.subject COLLATE NOCASE >= substr(c.statement,pos,3)
+            AND next.subject COLLATE NOCASE < substr(c.statement,pos,3)||char(1114111)
+            AND next.subject=substr(c.statement,pos,length(next.subject)) COLLATE NOCASE
+            AND instr(?,substr(c.statement,pos+length(next.subject),1))>0
+            AND instr(lower(c.subject),lower(next.subject))=0
+            AND instr(lower(next.statement),lower(next.subject))>0
+            AND NOT EXISTS (SELECT 1 FROM support s
+              JOIN mention m ON m.stable_ref=s.stable_ref AND m.path=s.path
+              WHERE s.owner=c.id AND m.literal=next.subject COLLATE NOCASE AND instr(c.statement,m.literal)>0)
           LIMIT 65
         ),
         incident AS (
@@ -82,21 +111,29 @@ export default function research(api, [question, intent = 'auto'] = []) {
           FROM start JOIN graph_relation r ON r.from_id=start.id OR r.to_id=start.id
           WHERE r.type IN ('replaces','challenges','contradicts','depends_on','blocks','enriches')
         ), owners(id,priority,via) AS (
-          SELECT id,depth*2,CASE WHEN depth=0 THEN 'claim' ELSE 'mention' END FROM path UNION ALL
+          SELECT p.id,CASE WHEN p.depth=0 THEN 0 ELSE 1+p.depth+8*p.secondary+
+            CASE WHEN EXISTS (SELECT 1 FROM json_each(?) WHERE length(value)>=3
+              AND instr(lower(c.topic),value)>0) THEN 0 ELSE 2 END END,
+            CASE WHEN p.depth=0 THEN 'claim' WHEN p.inferred THEN 'subject_candidate' ELSE 'mention' END
+          FROM path p CROSS JOIN claim_version c ON c.id=p.id WHERE p.depth<=${depth} UNION ALL
           SELECT peer,1,type FROM incident UNION ALL SELECT id,1,type FROM incident
         ), pointers AS (
           SELECT s.stable_ref,o.priority,o.via,e.event_time,
             row_number() OVER (PARTITION BY s.stable_ref ORDER BY o.priority,o.via) AS position
-          FROM owners o JOIN support s ON s.owner=o.id JOIN evidence e USING(stable_ref)
-        ) SELECT stable_ref,via,(SELECT count(*)>=65 FROM path) AS bounded FROM pointers
-          WHERE position=1 ORDER BY priority,event_time DESC,stable_ref LIMIT 13`,
+          FROM owners o CROSS JOIN support s ON s.owner=o.id CROSS JOIN evidence e USING(stable_ref)
+        ) SELECT stable_ref,via,((SELECT count(*)>=65 FROM path) OR
+            EXISTS (SELECT id FROM path GROUP BY id HAVING min(depth)>${depth})) AS bounded FROM pointers
+          WHERE position=1 ORDER BY priority,event_time DESC,stable_ref LIMIT ${maxRefs + 1}`,
         JSON.stringify(chosen.map((r) => r.id)),
         Number(!!named.length),
         Number(!!named.length),
+        Number(!!named.length && !extensive && status.validator >= 12),
+        separators,
+        separators,
         JSON.stringify([...keys]),
       );
-      truncated = rows.length > 12 || !!rows[0]?.bounded;
-      for (const row of rows.slice(0, 12)) refs.set(row.stable_ref, row.via);
+      truncated = rows.length > maxRefs || !!rows[0]?.bounded;
+      for (const row of rows.slice(0, maxRefs)) refs.set(row.stable_ref, row.via);
       // A later change to a prerequisite may use a different subject. Treat
       // condition words as search hints, never as proof that a change happened.
       // Reuse other conditions grounded in the same message, for up to two hops.
@@ -107,6 +144,45 @@ export default function research(api, [question, intent = 'auto'] = []) {
         .sort()
         .at(0);
       let conditions = chosen.map((r) => r.condition).filter(Boolean);
+      // Conditions can name the old product while the later decision names only
+      // the new one. Follow explicit prerequisites through versions of the same
+      // subject AND topic, then look for later user evidence on that topic.
+      // Keep the connecting statement. A shared topic does not prove a switch.
+      if (conditions.length && anchorTime && !extensive && status.validator >= 12) {
+        const changes = graph.graphSql(
+          `WITH RECURSIVE dependency(owner,id,depth) AS (
+            SELECT r.from_id,r.to_id,1 FROM json_each(?) seed
+              JOIN graph_relation r ON r.from_id=seed.value AND r.type='depends_on'
+            UNION
+            SELECT r.from_id,r.to_id,d.depth+1 FROM dependency d
+              JOIN claim_version p ON p.id=d.id
+              JOIN claim_version v ON v.subject=p.subject COLLATE NOCASE AND v.topic=p.topic
+              JOIN graph_relation r ON r.from_id=v.id AND r.type='depends_on'
+              WHERE d.depth<2 AND v.condition IS NOT NULL LIMIT 33
+          ), updates AS (
+            SELECT DISTINCT l.stable_ref,bridge.stable_ref AS via,e.event_time
+            FROM dependency d CROSS JOIN claim_version p ON p.id=d.id
+              CROSS JOIN claim_locator bridge ON bridge.owner=d.owner
+              CROSS JOIN claim_version n ON n.topic=p.topic AND n.event_time>p.event_time AND n.event_time>?
+              CROSS JOIN claim_locator l ON l.owner=n.id CROSS JOIN evidence e ON e.stable_ref=l.stable_ref
+            WHERE e.speaker='user' AND length(trim(p.topic))>0
+            ORDER BY e.event_time DESC,l.stable_ref,via LIMIT 5
+          )
+          SELECT stable_ref,via,event_time FROM updates
+          UNION ALL SELECT NULL,NULL,NULL WHERE (SELECT count(*) FROM dependency)>=33
+          ORDER BY event_time DESC,stable_ref,via`,
+          JSON.stringify(chosen.filter((r) => r.condition).map((r) => r.id)),
+          anchorTime,
+        );
+        if (changes.length > 4 || changes.some((r) => !r.stable_ref)) truncated = true;
+        for (const change of changes.slice(0, 4)) {
+          if (!change.stable_ref) continue;
+          for (const ref of [change.stable_ref, change.via]) {
+            if (!refs.has(ref)) refs.set(ref, 'condition_candidate');
+            later.add(ref);
+          }
+        }
+      }
       for (let hop = 0; hop < 2 && conditions.length && status.validator >= 11; hop++) {
         const hints = new Set();
         for (const word of words(conditions.join(' ').toLowerCase())) {
@@ -197,7 +273,9 @@ export default function research(api, [question, intent = 'auto'] = []) {
   // hit for point lookups and expose later condition witnesses before a cap
   // can crowd them out, even when the graph contains an open dispute.
   for (const ref of new Set([...later, ...refs.keys()])) {
-    if (!focused && context.size >= 90) {
+    // Reserve up to seven calls for FTS (2), search (1), pointers (1),
+    // dependency checks (1) and condition expansion (2) within 96 calls.
+    if (!focused && context.size >= 89 && !context.has(ref)) {
       truncated = true;
       break;
     }

@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.12.1
+version: 2026.12.12.2
 description: 用 JS 和 SQLite 检索当前工作区的 Penguin、Codex、Claude Code 和 DSH 原始会话，追溯决策、工具结果和跨月变化。
 ---
 
@@ -64,7 +64,8 @@ node "$SKILL/scripts/query.mjs" --graph /path/to/history.sqlite ./review.mjs
 node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 ~~~
 
-- `research.mjs` 返回证据和引用。默认 `auto`，列举、对比和跨月追踪可显式用 `coverage` 保留两轮原文候选的顺序。点查可选 `point`。强命中且无争议、关系探索未截断时，点查可缩小原文召回。查看 `reason`、`rawLimit`、`searchTruncated`、`graphTruncated` 和 `rawMayHaveMore`。实体提及和 `condition_candidate` 只提供查证线索。去掉 `--graph` 可运行原文对照。
+- `research.mjs` 返回证据和引用。默认 `auto`，列举、对比和跨月追踪可显式用 `coverage` 保留两轮原文候选的顺序。点查可选 `point`。强命中且无争议、关系探索未截断时，点查可缩小原文召回。查看 `reason`、`rawLimit`、`searchTruncated`、`graphTruncated` 和 `rawMayHaveMore`。去掉 `--graph` 可运行原文对照。
+- 命名主体可沿提及最多查四跳。v12 点查还会在短引文中按完整名称补查漏提及的主体（`subject_candidate`），并从依赖主题找后续用户声明（`condition_candidate`）。两者都是查证线索。先核对各步原文、时间、条件和异议，再判断是否同一实体、条件是否生效。先后出现不代表自动替代，遇到同名、多义或证据缺口可追加 `coverage`。
 - `downstream.mjs` 不带参数时展示概览。传主题名或 `topic:` 开头的主题 ID，可一次查出明确的单次替代及其下游依赖。用 `context[].roles` 核对变动前后、依赖项和边的原文。多个替代、证据不完整或后继有争议时回退原文。第二个可选参数为回退用的 FTS5 表达式，第三个参数传 `trace` 可查看调用明细。
 
 默认工作区先同步 Stage 1。显式 `--graph DATABASE` 只读打开归档，图由宿主选择同目录的 `graph.sqlite`。使用 `--snapshot DIR` 从 `phase.json` 固定两库，跳过同步。要复现某阶段，在该阶段完成抽取和结晶同步后运行 `graph freeze --out DIR --phase NAME`，输出目录须为新目录。冻结回放要求按工作区隔离原库。原库摘要、绑定或截止不可核实时停止。仅图不可用时仍可使用该阶段核验过的原库。

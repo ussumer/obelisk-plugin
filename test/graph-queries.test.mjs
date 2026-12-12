@@ -251,6 +251,142 @@ test('a directional two-hop route preserves its intermediate ID, cap and exact r
   );
 });
 
+// Exercise the installed example against a real published graph. Only the
+// extraction proposals are controlled. Both readers still use native FTS.
+async function researchFixture(t, rows) {
+  const { cwd, env, query, run } = fixture(t);
+  const file = join(env.OBELISK_PENGUIN_ROOT, 'chain.jsonl');
+  writeFileSync(file, line({ type: 'session_meta', payload: { session_id: 'chain', workspace: cwd } }));
+  for (const [index, [, , text, opts]] of rows.entries())
+    appendFileSync(
+      file,
+      line({
+        type: 'model_msg',
+        timestamp: new Date(Date.UTC(2026, 0, 1, 1, index)).toISOString(),
+        payload: { type: 'message', role: opts?.role ?? 'user', text },
+      }),
+    );
+  query([], "({sql})=>sql('select count(*) from records')");
+  const history = join(
+    env.OBELISK_DATA_HOME,
+    'projects',
+    createHash('sha256').update(cwd).digest('hex'),
+    'history.sqlite',
+  );
+  const graph = join(dirname(history), 'graph.sqlite');
+  const adapter = {
+    recipe: 'query-paths',
+    async run(p) {
+      const claims = [],
+        entities = [],
+        dependencies = [];
+      for (const u of p.evidence) {
+        const pos = rows.findIndex(([, , text]) => text === u.text);
+        assert.notEqual(pos, -1, u.text);
+        const [anchor, topic, quote, opts = {}] = rows[pos];
+        const id = 'c' + pos;
+        claims.push({
+          id,
+          e: u.e,
+          anchor,
+          topic,
+          quote,
+          condition: opts.condition ?? null,
+          authority: 'attributed_report',
+          stance: 'reported',
+        });
+        if (opts.mention) entities.push({ id: 'n' + pos, e: u.e, name: opts.mention });
+        if (opts.needs !== undefined)
+          dependencies.push({ from: id, to: 'c' + opts.needs, type: 'depends_on', e: u.e, quote });
+      }
+      return {
+        model: 'fixture',
+        usage: {},
+        raw: JSON.stringify({ claims, entities, dependencies, relations: [] }),
+      };
+    },
+  };
+  await graphMain('update', ['--history', history, '--graph', graph, '--max-calls', '10'], adapter);
+  const script = join(dirname(runner), '../examples/research.mjs');
+  const verify = () =>
+    query(
+      ['--graph', history],
+      "({graph:g})=>[g.graphOverview().extractionGapCount,g.graphSql('SELECT count(*) AS n FROM graph_relation')[0].n]",
+    );
+  const before = verify();
+  assert.deepEqual(before, [0, rows.filter((r) => r[3]?.needs !== undefined).length]);
+  return (question, intent = 'auto') => {
+    const result = run(['--graph', history], script, [question, intent]);
+    assert.deepEqual(verify(), before);
+    return result;
+  };
+}
+
+test('research: follow missing mentions, preserve both versions, reject partial names and break cycles', async (t) => {
+  const search = await researchFixture(t, [
+    [
+      'OrbitRelease',
+      'bundle',
+      'OrbitRelease uses Copper Yard and Skylark without Missing.',
+      { mention: 'Copper Yard' },
+    ],
+    ['Copper Yard', 'line', 'Copper Yard relies on violet ferry.'],
+    ['violet ferry', 'departure', 'The violet ferry leaves Old Pier.'],
+    ['Old Pier', 'dock', 'Old Pier is staffed by Station Omega.'],
+    ['Station Omega', 'code', 'Station Omega used code Birch.'],
+    ['Station Omega', 'code', 'Station Omega now uses code Iris.'],
+    ['Station Omega', 'link', 'Station Omega sends reports to OrbitRelease.'],
+    ['Sky', 'code', 'Sky uses code FalsePrefix.'],
+    ['lark', 'code', 'lark uses code FalseSuffix.'],
+    ['Missing', 'label', 'No name here.'],
+  ]);
+  const result = search('OrbitRelease');
+  assert.equal(result.reason, 'focused');
+  assert.equal(result.graphTruncated, false);
+  const linked = result.evidence.filter((r) => r.link);
+  assert.ok(linked.some((r) => r.link === 'mention' && r.text.startsWith('Copper Yard')));
+  assert.ok(linked.some((r) => r.link === 'subject_candidate' && r.text.includes('Old Pier')));
+  for (const value of ['Birch', 'Iris']) assert.ok(linked.some((r) => r.text.includes(value)));
+  assert.ok(!linked.some((r) => r.text.includes('False') || r.text.includes('No name')));
+  assert.equal(new Set(result.evidence.map((r) => r.ref)).size, result.evidence.length);
+});
+
+test('research: truncated depth and high fanout preserve both full raw passes', async (t) => {
+  const search = await researchFixture(t, [
+    ['Trailroot', 'map', 'Trailroot goes to Alder.'],
+    ['Alder', 'path', 'Alder points to Silver.'],
+    ['Silver', 'path', 'Silver meets Indigo.'],
+    ['Indigo', 'path', 'Indigo continues to Russet.'],
+    ['Russet', 'path', 'Russet ends at Castle.'],
+    ['Castle', 'hours', 'Castle opens late.'],
+    ['Wideanchor', 'map', 'Wideanchor uses Wharf.'],
+    ...Array.from({ length: 26 }, (_, i) => ['Wharf', 'slots', 'Wharf reservation ' + i + '.']),
+  ]);
+  for (const q of ['Trailroot', 'Wideanchor']) {
+    const result = search(q);
+    assert.equal(result.reason, 'incomplete_links', q);
+    assert.equal(result.graphTruncated, true);
+    assert.equal(result.rawLimit, 40);
+  }
+});
+
+test('research: follow a change of prerequisite name through a second conditional version', async (t) => {
+  const search = await researchFixture(t, [
+    ['Amber', 'engine', 'Amber runs here.'],
+    ['Northdock', 'driver', 'Northdock uses that engine.', { condition: 'during Amber', needs: 0 }],
+    ['Northdock', 'driver', 'Northdock was installed.'],
+    ['Packaging', 'tool', 'Packaging takes one step.', { condition: 'during Northdock', needs: 2 }],
+    ['Citrine', 'engine', 'We migrated to Citrine.'],
+    ['Nightfall', 'engine', 'Consider trying Nightfall.', { role: 'assistant' }],
+    ['Citrine', 'locale', 'My copy uses a foreign layout.'],
+  ]);
+  const result = search('Packaging');
+  const hints = result.evidence.filter((r) => r.link === 'condition_candidate');
+  assert.ok(hints.some((r) => r.text === 'We migrated to Citrine.'));
+  assert.ok(result.evidence.some((r) => r.link && r.text === 'Northdock uses that engine.'));
+  assert.ok(!hints.some((r) => r.text.includes('Nightfall') || r.text.includes('foreign')));
+});
+
 test('one explicit workspace update, condition search, attribution of partial gaps and raw fallback', (t) => {
   const { cwd, env, dir, query, run } = fixture(t);
   const file = join(env.OBELISK_PENGUIN_ROOT, 'native.jsonl');
