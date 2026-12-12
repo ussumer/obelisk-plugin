@@ -2,11 +2,14 @@
 
 import json
 import sys
-from pathlib import Path
+
+from jobs import retest
+from jobs import root as baseline
 
 sys.stdout.reconfigure(encoding="utf-8")
-root = Path("outputs/graph-quality-20261212")
 name = sys.argv[1]
+assert name.isalnum()
+root = retest if name.startswith(("r2", "jr2")) else baseline
 job = json.loads((root / "jobs" / f"{name}.json").read_text(encoding="utf-8"))
 dest = root / "answers" / f"{name}.json"
 if len(sys.argv) == 2:

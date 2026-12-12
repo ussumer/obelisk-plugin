@@ -13,7 +13,7 @@ def data(path):
     return json.loads(path.read_text())
 
 
-def audit(runner, root, phase):
+def audit(runner, root, phase, *, candidate=None):
     name = "sw001-" + phase
     work = root / "fresh" / name
     snap = root / "fresh/frozen" / name
@@ -23,7 +23,7 @@ def audit(runner, root, phase):
     files = [snap / "history.sqlite", snap / "graph.sqlite", snap / "phase.json"]
     hashes = [digest(f.read_bytes()) for f in files]
     assert hashes[:2] == [pair["history_sha256"], pair["graph_sha256"]]
-    manifest = data(root / "private" / (name + "-fresh-B.manifest.json"))
+    manifest = data(candidate or root / "private" / (name + "-fresh-B.manifest.json"))
     for k in ["history_sha256", "graph_sha256"]:
         assert manifest[k] == proof[k]
     db = sqlite3.connect(files[0].as_uri() + "?mode=ro", uri=True)

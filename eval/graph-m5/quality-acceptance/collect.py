@@ -19,9 +19,9 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def join():
-    replies = answers()
-    grades = answers(True)
+def join(*, root=root, trial=None):
+    replies = answers(root=root)
+    grades = answers(True, root)
     expected = set()
     judged = set()
     records = []
@@ -29,7 +29,9 @@ def join():
     for name in ("mab", "beam001", "sw001-before", "sw001-after"):
         key = read(root / "private" / f"{name}.gold.json")
         sources = [("previous", "A"), ("previous", "B")]
-        if name.startswith("sw"):
+        if trial is not None:
+            sources = [(trial, arm) for arm in "AB"]
+        elif name.startswith("sw"):
             sources.append(("fresh", "B"))
         for tag, arm in sources:
             meta = read(root / "private" / f"{name}-{tag}-{arm}.manifest.json")
@@ -72,7 +74,7 @@ def join():
                 records.append(r)
                 prompt_archive.append(dict(prompt, selected_support=audit))
     assert expected == set(replies) and judged == set(grades)
-    assert len(records) == 282
+    assert len(records) == (282 if trial is None else 268)
     (root / "evidence.json.gz").write_bytes(
         gzip.compress(json.dumps(prompt_archive, ensure_ascii=False).encode(), mtime=0)
     )
@@ -87,6 +89,10 @@ def compute(records):
     pilot = [r for r in main if r["pilot"]]
     assert [len(v) for v in [main, previous, holdout, pilot]] == [268, 28, 220, 48]
     sections = {"main": main, "extra": holdout, "pilot": pilot, "previous": previous}
+    return summarize(sections)
+
+
+def summarize(sections):
     report = {}
     flat = []
     for label, rows in sections.items():
@@ -138,25 +144,25 @@ def compute(records):
     return report, flat
 
 
-def main():
+def main(directory=HERE, *, assemble=join, evaluate=compute):
     if "--collect" in sys.argv:
-        records = join()
+        records = assemble()
         raw = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        (HERE / "receipts.json.gz").write_bytes(gzip.compress(raw, mtime=0))
+        (directory / "receipts.json.gz").write_bytes(gzip.compress(raw, mtime=0))
     else:
-        records = json.loads(gzip.decompress((HERE / "receipts.json.gz").read_bytes()))
-    report, flat = compute(records)
+        records = json.loads(gzip.decompress((directory / "receipts.json.gz").read_bytes()))
+    report, flat = evaluate(records)
     data = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     out = io.StringIO()
     writer = csv.DictWriter(out, fieldnames=list(flat[0]))
     writer.writeheader()
     writer.writerows(flat)
     if "--collect" in sys.argv:
-        (HERE / "summary.json").write_bytes(data.encode())
-        (HERE / "paired.csv").write_bytes(out.getvalue().encode("utf-8-sig"))
+        (directory / "summary.json").write_bytes(data.encode())
+        (directory / "paired.csv").write_bytes(out.getvalue().encode("utf-8-sig"))
     else:
-        assert json.loads(data) == read(HERE / "summary.json")
-        assert (HERE / "paired.csv").read_text(encoding="utf-8-sig") == out.getvalue().replace(
+        assert json.loads(data) == read(directory / "summary.json")
+        assert (directory / "paired.csv").read_text(encoding="utf-8-sig") == out.getvalue().replace(
             "\r\n", "\n"
         )
     for label, res in report.items():

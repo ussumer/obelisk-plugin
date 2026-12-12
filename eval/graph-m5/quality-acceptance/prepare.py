@@ -24,7 +24,7 @@ QA = (
 )
 
 
-def main(runner, source, out, name, tag, arm):
+def main(runner, source, out, name, tag, arm, *, candidate_sha256=None):
     records = json.loads((out / "private" / f"{name}.public.json").read_text())
     baseline = json.loads((HERE.parent / "view-iteration/results.json").read_text())["sets"][name]
     history = source / "history.sqlite"
@@ -33,10 +33,11 @@ def main(runner, source, out, name, tag, arm):
     assert h == baseline["history_sha256"], (name, h)
     g = digest(graph.read_bytes()) if arm == "B" else None
     script = (runner.parents[1] / "examples/research.mjs").read_text()
-    assert (
-        digest(script.encode())
-        == json.loads((HERE.parent / "view-iteration/results.json").read_text())["script_sha256"]
+    expected = (
+        candidate_sha256
+        or json.loads((HERE.parent / "view-iteration/results.json").read_text())["script_sha256"]
     )
+    assert digest(script.encode()) == expected
     stem = f"{name}-{tag}-{arm}"
     results = []
     with tempfile.TemporaryDirectory() as temp:
@@ -58,7 +59,9 @@ def main(runner, source, out, name, tag, arm):
             )
             for row, result in zip(batch, retrieved, strict=True):
                 meta = measure(result, db, name == "mab")
-                repeat = tag == "previous" or arm == "A" or name in ["mab", "beam001"]
+                repeat = arm == "A" or (
+                    candidate_sha256 is None and (tag == "previous" or name in ["mab", "beam001"])
+                )
                 if repeat and row["index"] <= baseline["n"]:
                     old = baseline["rows"][row["index"] - 1][arm]
                     assert (meta["read"], meta["context_sha256"]) == (

@@ -24,7 +24,7 @@ Save via a single quoted PowerShell here-string piped to python eval/graph-m5/qu
 """
 
 
-def answers(judges=False):
+def answers(judges=False, root=root):
     result = {}
     for file in sorted((root / "answers").glob("*.json")):
         if file.stem.startswith("j") != judges:
@@ -35,12 +35,14 @@ def answers(judges=False):
     return result
 
 
-def judge(name, tags, prefix, chunk=10):
+def judge(name, tags, prefix, chunk=10, *, root=root):
     rng = random.Random("judge1-" + name)
-    raw = answers()
+    raw = answers(root=root)
     references = read(root / "private" / f"{name}.gold.json")
     batches = [[] for _ in tags]
-    for ref, *replies in zip(references, *(load(name, tag, arm) for tag, arm in tags), strict=True):
+    for ref, *replies in zip(
+        references, *(load(name, tag, arm, root) for tag, arm in tags), strict=True
+    ):
         g = ref["gold"]
         if g.get("task_type", "").startswith("ER"):
             continue

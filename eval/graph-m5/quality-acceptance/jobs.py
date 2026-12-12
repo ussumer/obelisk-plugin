@@ -6,17 +6,18 @@ import sys
 from pathlib import Path
 
 root = Path("outputs/graph-quality-20261212")
+retest = Path("outputs/graph-quality-retest-20261212")
 
 
 def read(p):
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-def load(name, tag, arm):
+def load(name, tag, arm, root=root):
     return read(root / "private" / f"{name}-{tag}-{arm}.manifest.json")["rows"]
 
 
-def issue(job, group):
+def issue(job, group, root=root):
     (root / "jobs").mkdir(parents=True, exist_ok=True)
     rows = [read(root / "reader" / f"{r['uid']}.json") for r in group]
     rule = rows[0]["instruction"]
@@ -39,10 +40,10 @@ def issue(job, group):
         path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
-def make(name, tag, prefix, n, arms, size):
+def make(name, tag, prefix, n, arms, size, *, root=root):
     rng = random.Random(831720 + n)
     batches = [[] for _ in arms]
-    for pair in zip(*(load(name, tag, a) for a in arms), strict=True):
+    for pair in zip(*(load(name, tag, a, root) for a in arms), strict=True):
         items = list(pair)
         rng.shuffle(items)
         for i, r in enumerate(items):
@@ -53,7 +54,7 @@ def make(name, tag, prefix, n, arms, size):
         chunks.extend([batch[i : i + size] for i in range(0, len(batch), size)])
     rng.shuffle(chunks)
     for j, chunk in enumerate(chunks):
-        issue(prefix + str(j + 1).zfill(2), chunk)
+        issue(prefix + str(j + 1).zfill(2), chunk, root)
     print(prefix, len(chunks))
 
 
