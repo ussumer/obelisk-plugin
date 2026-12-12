@@ -354,6 +354,8 @@ python3 eval/graph-m5/view-iteration/replay.py "$SKILL/scripts/query.mjs" ./retr
 
 ### 如何判定是否达到 #91
 
+2026-12-12 补充了[独立读者和评判的质量验收](eval/graph-m5/quality-acceptance/README.md)。基线 `7df644c` 的 134 对样本中，三个历史的 Native 读取均达到迁移目标。MAB 9 题退步均有取证缺口，BEAM 3 题退步发生在相同上下文，仍不能主张逐题无损。
+
 [原始 38% 口径](IMPLEMENTATION_PLAN.md) 统计特定 FRAMES 实验的总查询 token。本仓库把迁移目标定义为同题 Native 读取节省 `1 − Σread_B / Σread_A`，逐次计入图查询、原文回退和取证的实际返回。另列最终上下文、API 总输入输出、建图开销和时延。读取得少可能伴随漏证据，应按问题并排查看。
 
 正式验收固定同一历史、阶段、Reader、Judge、提示和预算，保留 Native 与 `o200k_base` 的 5,000-token 控制。按 [M5 门禁](GRAPH_VIEW_PLAN.zh.md) 分开报告跨月集、MEME Software Project、MAB Conflict Resolution、BEAM 写入和 QA。逐项复核跨阶段泄露、引用可解析性、冻结摘要、必要证据覆盖、答案正确率、引用正确率及 A 对 B 错。把同一 episode、source 或对话作为共享历史单位做配对统计。只有达到预登记的不劣界值，才支持相应范围的质量不劣。单次取证成功、合成测试或未做独立评分的小样本不能证明普遍零负收益。

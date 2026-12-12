@@ -1,0 +1,94 @@
+[
+  {
+    "phase": "before",
+    "hashes": {
+      "history_sha256": "37eaf97ef3d460bef3dfd9a928cad1e85b3bbb1be395f9bcba8c9e7cdaab47bc",
+      "frozen_history_sha256": "6253058c992899f565a25d6cfeddbeb9c3d46fcf5d0e731d4fa947c7eaaeac14",
+      "graph_sha256": "346e2cd83732114b4ac2324c0a11356f5329982d3cc318b8358888379a2a66c2",
+      "frozen_graph_sha256": "4c8484a457e8472a294b861f6de50a1f4ca29bdd9d85309608460a3b1efec8c0",
+      "changed_header_offsets": [
+        27,
+        95,
+        98,
+        99
+      ]
+    },
+    "model": "codex-gpt-6-offline-annotations",
+    "annotations": "f222f48f38b8d5ba3b2a73e6263835a8a31ce3a54fc854be206667c127848135",
+    "recipe": "e88d838926747fae5d294e16da07e63544dccb4f6bab441256d44fb8cca5a297",
+    "H": 237,
+    "packets": 27,
+    "messages": 236,
+    "units": 684,
+    "verified_spans": 1947,
+    "counts": {
+      "evidence": 237,
+      "claim_version": 740,
+      "entity": 183,
+      "mention": 302,
+      "graph_relation": 476,
+      "crystal_basis": 74,
+      "crystal_version": 0
+    },
+    "edges": {
+      "challenges": 11,
+      "confirms": 59,
+      "contradicts": 1,
+      "depends_on": 68,
+      "enriches": 250,
+      "example_of": 28,
+      "replaces": 7,
+      "same_topic": 20,
+      "supports": 32
+    },
+    "unavailable": 5,
+    "unchanged": true,
+    "matched_reader_inputs": 6
+  },
+  {
+    "phase": "after",
+    "hashes": {
+      "history_sha256": "e294da00129b8a26631dbf415fad554efb6f9f0e7906c2521da379b211bf3dea",
+      "frozen_history_sha256": "5a40234255231f4b640bbbc73b69f499052829cdbaf6d569a8de490928552f3f",
+      "graph_sha256": "509da39f6f891f95fafddf1bfca6b3046949e158c58c851695bc81e6baf70ce9",
+      "frozen_graph_sha256": "cf5859068b7022434a664538a24f30497b7b9d92d098afebf9d34d9954e93b83",
+      "changed_header_offsets": [
+        27,
+        95,
+        98,
+        99
+      ]
+    },
+    "model": "codex-gpt-6-offline-annotations",
+    "annotations": "2f5f6d1690ba559e3e04039bca7daa030afc1a7b75d24fba50384ce33d051731",
+    "recipe": "e88d838926747fae5d294e16da07e63544dccb4f6bab441256d44fb8cca5a297",
+    "H": 269,
+    "packets": 36,
+    "messages": 268,
+    "units": 939,
+    "verified_spans": 2536,
+    "counts": {
+      "evidence": 269,
+      "claim_version": 947,
+      "entity": 227,
+      "mention": 385,
+      "graph_relation": 599,
+      "crystal_basis": 92,
+      "crystal_version": 0
+    },
+    "edges": {
+      "challenges": 14,
+      "confirms": 62,
+      "contradicts": 1,
+      "depends_on": 86,
+      "enriches": 334,
+      "example_of": 28,
+      "replaces": 16,
+      "same_topic": 26,
+      "supports": 32
+    },
+    "unavailable": 13,
+    "unchanged": true,
+    "matched_reader_inputs": 8
+  }
+]

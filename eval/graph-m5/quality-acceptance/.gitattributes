@@ -1,0 +1,4 @@
+# The offline recipe hashes the exact adapter and annotation bytes.
+extract.mjs text eol=lf
+*.dsl text eol=lf
+*.gz binary
