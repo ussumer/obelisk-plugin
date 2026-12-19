@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict';
 import { agentStateDir, installPlugin, readLibraryPackage } from '@prismshadow/penguin-core';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export async function checkInstallation(bundle, home) {
   const plugin = readLibraryPackage(realpathSync(bundle));
@@ -36,9 +37,13 @@ export async function checkInstallation(bundle, home) {
   mkdirSync(cwd);
   const env = { ...process.env, OBELISK_DATA_HOME: join(home, 'data'), PENGUIN_SESSION_ID: 'current' };
   for (const id of ['PENGUIN', 'CODEX', 'CLAUDE', 'DSH']) {
+    delete env['OBELISK_' + id + '_ROOTS'];
     env['OBELISK_' + id + '_ROOT'] = join(home, id);
   }
   const run = (args, input) => execFileSync(process.execPath, args, { cwd, env, input, encoding: 'utf8' });
+  const status = () => JSON.parse(run([join(skill, 'scripts', 'cli.js'), 'graph', 'status']));
+  assert.equal(status().reason, 'missing_history');
+  assert.ok(!existsSync(env.OBELISK_DATA_HOME));
   const log = join(env.OBELISK_PENGUIN_ROOT, '2026-12-01', 'history.jsonl');
   mkdirSync(dirname(log), { recursive: true });
   const request = 'Why did we keep SQLite?';
@@ -75,5 +80,26 @@ export async function checkInstallation(bundle, home) {
   const files = readdirSync(env.OBELISK_DATA_HOME, { recursive: true });
   assert.ok(files.some((name) => name.endsWith('history.sqlite')));
   assert.ok(!files.some((name) => name.endsWith('graph.sqlite')));
-  console.log(`Verified ${plugin.packageName}@${plugin.version} — card, icons, hook, CodeAct, recent sessions and cited search`);
+  assert.equal(status().reason, 'missing_graph');
+  // Run the installed graph builder with a deterministic proposal, without a model or network.
+  const { graphMain } = await import(pathToFileURL(join(skill, 'scripts', 'graph', 'cli.js')));
+  const history = join(env.OBELISK_DATA_HOME, files.find(name => name.endsWith('history.sqlite')));
+  await graphMain('update', ['--history', history, '--max-calls', '1'], {
+    recipe: 'installed-package',
+    async run(packet) {
+      const unit = packet.evidence.find(u => u.text === request);
+      const claim = { id: 'c1', e: unit.e, quote: request, anchor: 'SQLite', topic: 'storage',
+        authority: 'attributed_report', stance: 'reported' };
+      return { model: 'fixture', usage: {}, raw: JSON.stringify({
+        claims: [claim], entities: [], relations: [], dependencies: [],
+      }) };
+    },
+  });
+  assert.equal(status().query_ready, true);
+  writeFileSync(lookup, `const [hit] = graph.searchGraph('SQLite').items;
+    const [proof] = graph.drillDown(hit.id).evidence.items;
+    return [graphStatus.status, proof.stable_ref, JSON.parse(raw(proof.stable_ref).text).payload.text,
+      graph.overview().topics.items[0].readEvidence];`);
+  assert.deepEqual(JSON.parse(run([query, '--graph', lookup])), ['ready', recent.sessions[0].stable_ref, request, 1]);
+  console.log(`Verified ${plugin.packageName}@${plugin.version} — card, icons, hook, CodeAct, cited search and Graph View`);
 }

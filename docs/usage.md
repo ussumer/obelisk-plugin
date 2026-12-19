@@ -184,7 +184,9 @@ node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/downstream.mjs"
 
 `update` 先同步工作区的 Stage 1 日志，再创建或刷新证据索引、抽取主张和关系、同步结晶候选。它只运行一次。指定 `--history HISTORY` 时直接读取已有归档，跳过工作区同步。需要跨包综合时再显式执行 `crystal synthesize`。
 
-检查 `graph status` 的三层进度。
+可以先运行 `graph status`。这条命令不创建索引，也不调用模型。`missing_history` 表示当前工作区还没有历史库，先做一次本地查询即可。`missing_graph` 表示已有历史库，仍可直接用原文检索。需要图谱时再配置服务并执行 `graph update --max-calls N`。
+
+已有图谱时，检查 `graph status` 的三层进度。
 
 | 字段 | 判断方法 |
 | --- | --- |

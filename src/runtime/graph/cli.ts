@@ -112,11 +112,18 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
     throw new Error('graph ' + command + ' requires --max-calls N');
   if (update && !flags.has('--history') && (flags.has('--manifest') || flags.has('--workspace')))
     throw Error('Use --history for an explicit workspace or manifest');
-  const historyFile = realpathSync(
-    (directory ? join(directory, 'history.sqlite') : undefined) ??
-      flags.get('--history') ??
-      (update ? syncWorkspace() : workspaceDatabase(realpathSync(process.cwd()))),
-  );
+  const range = window({ after: flags.get('--after'), before: flags.get('--before') });
+  const { after, before } = range;
+  const bucket = flags.get('--bucket') ?? 'day';
+  const format = bucketFormat(bucket);
+  const explicit = directory ? join(directory, 'history.sqlite') : flags.get('--history');
+  const workspace = realpathSync(process.cwd());
+  const historyPath = explicit ?? (update ? syncWorkspace(workspace) : workspaceDatabase(workspace));
+  if (command === 'status' && !explicit && !statSync(historyPath, { throwIfNoEntry: false })) {
+    console.log(JSON.stringify({ status: 'missing', reason: 'missing_history', query_ready: false, workspace }));
+    return;
+  }
+  const historyFile = realpathSync(historyPath);
   const graphFile = resolve(
     (directory ? join(directory, 'graph.sqlite') : undefined) ??
       flags.get('--graph') ??
@@ -135,10 +142,6 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
     (target && original.dev === target.dev && original.ino === target.ino)
   )
     throw new Error('Graph must be separate from history and its SQLite sidecars');
-  const range = window({ after: flags.get('--after'), before: flags.get('--before') });
-  const { after, before } = range;
-  const bucket = flags.get('--bucket') ?? 'day';
-  const format = bucketFormat(bucket);
   if (update) command = target ? 'refresh' : 'build';
   const writing = ['refresh', 'build', 'extract'].includes(command) || crystalWrite;
   if (!target && command === 'refresh') throw new Error('Missing graph: run graph build');
@@ -154,13 +157,15 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
       const selected =
         pair?.workspace ??
         flags.get('--workspace') ??
-        (flags.has('--history') ? undefined : realpathSync(process.cwd()));
+        (flags.has('--history') ? undefined : workspace);
       const raw = binding(history, historyFile, selected, flags.get('--manifest'), pair);
       if (!graph) {
         if (command !== 'status') throw Error('Missing graph: run graph build');
         console.log(
           JSON.stringify({
             status: 'missing',
+            reason: 'missing_graph',
+            query_ready: false,
             workspace: raw.workspace,
             archive_generation: raw.generation,
             head: raw.head,

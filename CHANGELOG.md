@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- Graph View now distinguishes a fresh workspace from a missing graph. Chinese questions can recover linked evidence after an exact search misses. Complete `raw()` reads count toward topic coverage, while previews stay uncounted.
+- Multi-hop results load witnesses for the requested page. Evidence pages and extraction packets avoid repeated full-record processing.
 - Run trusted JavaScript query bodies with `node trace.mjs --query review.js`. Use `return search("SQLite")` directly, or combine session, message, tool and workflow helpers. Existing `.mjs` exports still work.
 
 - Queries can read visible messages, tool calls, approvals, results, subagents and workflows directly. Tool outputs marked as user messages by a harness now appear as `role = 'tool'` in the message view and research example.

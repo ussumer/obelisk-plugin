@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.20.3
+version: 2026.12.20.4
 description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results. 在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
 ---
 
@@ -66,7 +66,7 @@ node "$SKILL/scripts/cli.js" graph status --after 2026-10-01 --before 2026-11-01
 
 `update` 执行一次工作区同步、证据建库或刷新、抽取和结晶同步。传 `--history HISTORY` 会跳过工作区同步。N 为非负整数，0 只复用已有结果。预算耗尽时可重试。分步操作时 `graph build`、`graph refresh` 只准备证据，随后运行 `graph extract --max-calls "$N"` 和 `graph crystal sync`。跨包综合另用 `graph crystal synthesize --max-calls "$N"`。
 
-查看 `graph status`。即使 `status` 为 `current`，也要分别检查 `query_ready`、`extraction.current` 和 `crystal_state.current`。证据水位 `processed_seq`、抽取水位 `extraction.H` 和原库头部 `head` 可能不同。检查 `coverage` 和 `extraction.gaps`，区分未扫描、空扫描和抽取缺口。
+先用 `graph status` 检查。`missing_history` 表示尚未同步工作区，`missing_graph` 表示可继续使用原文检索。即使 `status` 为 `current`，也要分别检查 `query_ready`、`extraction.current` 和 `crystal_state.current`。证据水位 `processed_seq`、抽取水位 `extraction.H` 和原库头部 `head` 可能不同。检查 `coverage` 和 `extraction.gaps`，区分未扫描、空扫描和抽取缺口。
 
 ### 只读查询
 
@@ -95,7 +95,7 @@ node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 
 | 原语 | 用法 |
 | --- | --- |
-| graph.searchGraph(query, options) | 按 topic、subject、statement、实体名和结晶结论检索。kind 可取 claim、entity、crystal。默认 5 项，最多 20 项，不翻页。检查 truncated。无全文索引的旧冻结库使用文本匹配。 |
+| graph.searchGraph(query, options) | 按 topic、subject、statement、实体名和结晶结论检索。kind 可取 claim、entity、crystal。默认 5 项，最多 20 项，不翻页。检查 truncated。中文整句未命中时会尝试多个分词匹配，核实原文后再引用。 |
 | graph.overview(options) 或 graph.graphOverview(options) | topics 列出主题 ID、主张数、时间跨度、会话和证据覆盖。timeline 按 bucket 汇总有日期的证据、主张与结晶，默认 month，也可选 week 或 day。confirmed、unreviewed 展示当前结晶，disputes 列出未解决的挑战和冲突。检查 coverageGaps、scannedEmpty、extractionGapCount 和 excludedUnknownTime。 |
 | graph.claimHistory(id, options) | 用主张 ID、主题 ID 或主题文字查 versions 和 relations。版本按时间排列，新图中同一会话同一时刻的主张按原生分段和记录位置排序。replaces、challenges 从旧版本指向新版本。传 `{ sessions: true }` 另取 sessions，按来源和会话列出证据数、时间范围与一条原文引用 witness。 |
 | graph.linkedMemories(id, options) | type 过滤关系；direction 可取 out、in、both。depends_on 从依赖项指向先决项，所以查下游用 in。hops 默认为 1，最多 6。指定 target 时返回有界子图内的一条最短路径和中间节点；查看 truncated、boundaries 和 edges.nextCursor 判断是否读全。一次搜索最多检查并返回 256 条不同的边。 |
@@ -104,7 +104,7 @@ node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 
 主张的 `state` 按窗口内证据区分 `active`、`superseded`、`disputed` 和 `withdrawn`。旧图中需重验的替代判断标记为 `unverified`，不能据此认定争议已解决。即使是 `active`，也要核对 `authority`、`stance` 和 `condition`，区分用户决定、助手建议和工具观测。
 
-概览的每个主题以 `sessions` 和 `evidence` 统计涉及的会话和证据。默认 `readSessions`、`readEvidence` 只统计本次脚本成功 `resolve` 的去重引用所覆盖的会话和证据，关闭查询后不保存。可显式传 `readRefs: [ref, ...]` 替换统计集合。读过会话中的一条证据不代表读过整场会话。
+概览的每个主题以 `sessions` 和 `evidence` 统计涉及的会话和证据。`readSessions`、`readEvidence` 按本次脚本中 `resolve` 或单次 `raw` 完整返回的原文去重。预览和分页片段不计入，关闭查询后不保存。可显式传 `readRefs: [ref, ...]` 替换统计集合。读过会话中的一条证据不代表读过整场会话。
 
 概览每栏默认 6 项，最多 20 项。历史、关系和下钻默认 10 项，最多 100 项。查看各页的 `items`、`truncated` 和 `nextCursor`。概览和历史使用分栏游标，关系和下钻使用 `cursor`。保留翻页条件，工作区、阶段、水位或审阅变化后从第一页重查。
 
