@@ -145,10 +145,10 @@ def summarize(sections):
 
 
 def main(directory=HERE, *, assemble=join, evaluate=compute):
+    if not __debug__:
+        raise SystemExit("Receipt verification requires assertions. Disable -O and PYTHONOPTIMIZE.")
     if "--collect" in sys.argv:
         records = assemble()
-        raw = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        (directory / "receipts.json.gz").write_bytes(gzip.compress(raw, mtime=0))
     else:
         records = json.loads(gzip.decompress((directory / "receipts.json.gz").read_bytes()))
     report, flat = evaluate(records)
@@ -158,6 +158,8 @@ def main(directory=HERE, *, assemble=join, evaluate=compute):
     writer.writeheader()
     writer.writerows(flat)
     if "--collect" in sys.argv:
+        raw = json.dumps(records, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        (directory / "receipts.json.gz").write_bytes(gzip.compress(raw, mtime=0))
         (directory / "summary.json").write_bytes(data.encode())
         (directory / "paired.csv").write_bytes(out.getvalue().encode("utf-8-sig"))
     else:

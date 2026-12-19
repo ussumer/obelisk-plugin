@@ -1,10 +1,12 @@
-# 本地会话记忆检索
+# Obelisk · 本地会话记忆检索
 
 默认使用 Stage 1。插件读取当前工作区可归属的 Penguin、Codex、Claude Code 和 DSH 本地会话，通过 SQLite、全文检索和只读 JavaScript 查询返回可逐字核对的原文引用。安装、提示钩子和普通查询均不建图，也不调用模型。
 
 随包提供实验性 [Graph View](GRAPH_VIEW_DESIGN.zh.md)。成功运行 `graph update --max-calls N` 后可用 `--graph` 查询。单独执行 `graph build` 只准备证据索引。允许调用模型时，`update`、`extract` 和 `crystal synthesize` 会把所需的历史片段发给操作者配置的服务。
 
-[旧版 MEME 配对实验](eval/graph-m5/schema-sw001/paired-qa/README.md)在同一场景的 8 道题上，无填充时 Stage 1 与图查询分别答对 5 和 4 题，32K 时分别答对 4 和 3 题。两档均完整建图。新版取证策略的答案质量仍需独立评测。
+[2026-12-12 配对复测](eval/graph-m5/quality-retest/README.md)覆盖 134 对开发题，每个基准使用一份历史。加入 Graph View 后，MAB 从 70% 提高到 94%，MEME 六任务宏平均从 66.67% 提高到 100%，BEAM 从 58.67% 提高到 60.92%，其中两题退步。只统计检索工具返回内容，三个样本分别少读 46.09%、64.74%、45.01%。这些数字不包含建图和推理开销。部分题目用于调试，跨项目效果仍待验证。
+
+复测固定在 [`1c0078d`](https://github.com/ussumer/obelisk-plugin/tree/1c0078dc0ce997454c81e08a89b6c01c78eff3d7) 所含的 Skill 版本。当前代码增加了中文补查，并在图搜索候选截断且没有精确命名主体时保留完整原文预算。历史分数只适用于当时的版本。[早期 MEME 退步记录](eval/graph-m5/schema-sw001/paired-qa/README.md)保留供对照。
 
 插件原创代码采用 MIT 许可证。仓库收录的第三方资料和评测数据沿用各自的许可。
 
@@ -40,6 +42,10 @@ npm test
 字节范围采用左闭右开区间，包含行尾。压缩输入以解压后的 JSONL 字节计算位置和摘要。当前入口针对本地会话日志做批量导入，每次重新扫描目录，按已结束的行入库。本入口处理会话日志。
 
 格式对照使用本仓库归档的 Obelisk 提交 ae94d182 中的样例与版本说明。参见[资料目录](references/README.md)、[Codex rollout 写入器](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs)及 [DSH 存储和迁移说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/README.md)。
+
+### 中文检索
+
+`node trace.mjs search history.db 数据库` 会在可见正文中查找连续片段。Skill 中的 `fts("数据库")` 仍按 FTS5 分词匹配。遇到连续中文漏查时，用 `fts(["数据库", "本地文件"], {limit: 10})` 按字面片段补查，再用 `resolve` 核对原文。示例脚本 `research.mjs` 在首轮索引零命中时自动尝试中文分词补查。补查需要扫描正文，结果上限不限制扫描行数。
 
 ## Agent 自写 JS 查询
 

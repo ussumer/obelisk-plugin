@@ -203,6 +203,8 @@ def explain(a, b, case):
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Diagnosis verification requires assertions. Disable -O and PYTHONOPTIMIZE.")
     path = HERE / "diagnosis.json"
     create = len(sys.argv) > 1 and sys.argv[1] == "--extract"
     cases = extract(*(Path(p).resolve() for p in sys.argv[2:])) if create else read(path)["cases"]
