@@ -1,4 +1,4 @@
-import {message,expand,resolve} from '../../../src/runtime/archive.js';
+import {message,expand} from '../../../src/runtime/archive.js';
 import {primitives} from '../../../src/runtime/primitives.js';
 import {
   type Locator,

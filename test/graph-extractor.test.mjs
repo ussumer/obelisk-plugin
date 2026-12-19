@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { graphMain } from '../skills/history-research/scripts/graph/cli.js';
 import { validate } from '../skills/history-research/scripts/graph/validate.js';
 
@@ -316,7 +316,7 @@ test('the real adapter entry only sends its selected packet; model failures leav
     CAPTURE: capture,
   };
   const invoke = () =>
-    execFileSync(process.execPath, ['--import', stub, cli, 'graph', 'extract', ...args(a, 2)], {
+    execFileSync(process.execPath, ['--import', pathToFileURL(stub).href, cli, 'graph', 'extract', ...args(a, 2)], {
       env,
       stdio: 'pipe',
     });

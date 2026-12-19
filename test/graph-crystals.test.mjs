@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 const cli = fileURLToPath(new URL('../trace.mjs', import.meta.url));
@@ -100,7 +100,7 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
     const offline = join(root, 'offline.mjs');
     writeFileSync(offline, "globalThis.fetch=()=>{throw Error('unexpected network request')}");
     const invoke = (args, model = false) =>
-      execFileSync(process.execPath, ['--import', model ? stub : offline, cli, ...args], {
+      execFileSync(process.execPath, ['--import', pathToFileURL(model ? stub : offline).href, cli, ...args], {
         cwd: work,
         env: model
           ? {

@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 
 const cli = fileURLToPath(new URL('../trace.mjs', import.meta.url));
@@ -311,12 +311,15 @@ test('page boundaries pin H; publication survives crash, competing refresh and u
       return statement;
     };
     DatabaseSync.prototype.exec=function(sql) {
-      if(process.env.CRASH_COMMIT && sql==='COMMIT') process.kill(process.pid,'SIGKILL');
+      if(process.env.CRASH_COMMIT && sql==='COMMIT') {
+        writeFileSync(${JSON.stringify(join(root, 'crash-at-commit'))},'');
+        process.kill(process.pid,'SIGKILL');
+      }
       return exec.call(this,sql);
     };`,
   );
   const fork = (extra = {}) => {
-    const child = spawn(process.execPath, ['--import', hook, cli, 'graph', 'refresh', ...args], {
+    const child = spawn(process.execPath, ['--import', pathToFileURL(hook).href, cli, 'graph', 'refresh', ...args], {
       env: { ...process.env, ...extra },
     });
     t.after(() => child.kill());
@@ -327,7 +330,9 @@ test('page boundaries pin H; publication survives crash, competing refresh and u
     return once(child, 'close').then(([code, signal]) => ({ code, signal, out, err }));
   };
   const killed = await fork({ CRASH_COMMIT: '1' });
-  assert.equal(killed.signal, 'SIGKILL');
+  assert.ok(existsSync(join(root, 'crash-at-commit')), killed.err);
+  if (process.platform === 'win32') assert.notEqual(killed.code, 0);
+  else assert.equal(killed.signal, 'SIGKILL');
   assert.equal(info('status', ...args).processed_seq, initial.processed_seq);
   assert.equal(evidence(graph).length, 2);
   const first = fork({ PAGE_PAUSE: '1' });

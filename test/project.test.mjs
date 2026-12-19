@@ -87,14 +87,9 @@ test('a registered SQLite adapter archives immutable native BLOBs and an indepen
   const root = mkdtempSync(join(tmpdir(), 'obelisk-native-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const file = join(root, 'native.db');
-  const native = new DatabaseSync(file);
-  const archive = new DatabaseSync(join(root, 'raw.db'));
-  const graph = new DatabaseSync(join(root, 'graph.db'));
-  t.after(() => {
-    native.close();
-    archive.close();
-    graph.close();
-  });
+  using native = new DatabaseSync(file);
+  using archive = new DatabaseSync(join(root, 'raw.db'));
+  using graph = new DatabaseSync(join(root, 'graph.db'));
   native.exec('CREATE TABLE input(key INTEGER PRIMARY KEY, raw BLOB NOT NULL)');
   const bytes = Buffer.from('{"type":"note","content":"first"}\r\n');
   native.prepare('INSERT INTO input(raw) VALUES(?)').run(bytes);
@@ -131,8 +126,7 @@ test('a registered SQLite adapter archives immutable native BLOBs and an indepen
   adapters.push(adapter);
   t.after(() => adapters.splice(adapters.indexOf(adapter), 1));
   const importRows = () => importDirectory(archive, root, adapter.id);
-  const reader = new DatabaseSync(join(root, 'raw.db'), { readOnly: true });
-  t.after(() => reader.close());
+  using reader = new DatabaseSync(join(root, 'raw.db'), { readOnly: true });
   const feed = primitives(reader);
   graph.exec(
     'CREATE TABLE proposals(ref TEXT PRIMARY KEY); CREATE TABLE progress(last INTEGER); INSERT INTO progress VALUES(0)',

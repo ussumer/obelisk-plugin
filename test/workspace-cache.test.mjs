@@ -21,7 +21,7 @@ test('workspace refresh skips stable histories and rechecks file and owner chang
     "const fs=require('node:fs'), z=require('node:zlib'), {DatabaseSync}=require('node:sqlite');",
     "const counts={opens:0,inflates:0,savepoints:0};",
     "const open=fs.openSync; fs.openSync=function(p,...args){",
-    " if(String(p).startsWith(process.env.OBELISK_CODEX_ROOT+'/')){counts.opens++;",
+    " if(String(p).startsWith(process.env.OBELISK_CODEX_ROOT+require('node:path').sep)){counts.opens++;",
     " if(p===process.env.DENIED_FILE)throw Object.assign(new Error('temporary read failure'),{code:'EACCES'});}",
     " return open(p,...args)};",
     "const decompress=z.zstdDecompressSync; z.zstdDecompressSync=(...args)=>{counts.inflates++;return decompress(...args)};",

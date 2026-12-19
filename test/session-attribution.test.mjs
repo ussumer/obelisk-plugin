@@ -27,8 +27,7 @@ test('late session attribution publishes once after a successful retry and stays
   assert.equal(add('claude'), 3);
   assert.equal(add('codex'), 1);
 
-  const db = new DatabaseSync(dbFile);
-  t.after(() => db.close());
+  using db = new DatabaseSync(dbFile);
   const prefix = db.prepare("SELECT stable_ref FROM records WHERE source='claude' AND session='same' ORDER BY start").all();
   const paths = () => db.prepare('SELECT project_path FROM records WHERE source=? AND session=? ORDER BY start');
   const events = () => db.prepare('SELECT seq,kind,stable_ref FROM ingest_changes ORDER BY seq').all();
@@ -63,8 +62,7 @@ test('migrate attributes legacy rows with pending references in original record 
   writeFileSync(join(traces, 's.jsonl'), raw.join(''));
   const current = join(root, 'current.db'), legacy = join(root, 'legacy.db');
   run('import', current, '--source', 'claude', traces);
-  const db = new DatabaseSync(legacy);
-  t.after(() => db.close());
+  using db = new DatabaseSync(legacy);
   db.prepare('ATTACH DATABASE ? AS original').run(current);
   db.exec('CREATE TABLE records AS SELECT id,source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw FROM original.records');
   db.exec('CREATE VIRTUAL TABLE messages USING fts5(body); INSERT INTO messages(rowid,body) SELECT rowid,body FROM original.messages');

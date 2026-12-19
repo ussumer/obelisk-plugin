@@ -9,7 +9,6 @@ import {
   select,
 } from '../../../src/runtime/types.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { createHash } from 'node:crypto';
 import { sessionCatalog } from './sessions.js';
 import { posix } from 'node:path';
 

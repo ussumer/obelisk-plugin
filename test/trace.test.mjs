@@ -52,8 +52,7 @@ test('retrieve both answers and replay the exact cited bytes after reimport and 
   assert.deepEqual(raw[1], lines[failure.lines[0] - 1]);
   const output = JSON.parse(raw[1]).payload.output.split('\n');
   assert.deepEqual(output.slice(0, 2), ['FAILED ' + failure.test, failure.error]);
-  const db = new DatabaseSync(dbPath, { readOnly: true });
-  t.after(() => db.close());
+  using db = new DatabaseSync(dbPath, { readOnly: true });
   assert.equal(db.prepare('SELECT count(*) AS n FROM records').get().n, 7);
   const unknown = db.prepare("SELECT * FROM records WHERE kind='fixture_annotation'").get();
   assert.deepEqual(resolve(db, unknown), lines[4]);
@@ -65,8 +64,7 @@ test('official call_1 survives equal timestamps and CRLF delimiters', t => {
   const upstream = new URL('../references/reading/penguin-harness/packages/core/test/fixtures/trace-bytes.jsonl', import.meta.url);
   const lines = readFileSync(upstream, 'utf8').trimEnd().split(/\r?\n/);
   writeFileSync(join(dir, 'trace-bytes.jsonl'), lines.join('\r\n') + '\r\n');
-  const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
+  using db = new DatabaseSync(':memory:');
   assert.equal(importDirectory(db, dir), lines.length);
   const records = callRecords(db, JSON.parse(lines[0]).payload.session_id, 'call_1');
   assert.deepEqual(records.map(ref => resolve(db, ref).toString()), [12, 13, 16].map(i => lines[i] + '\r\n'));
