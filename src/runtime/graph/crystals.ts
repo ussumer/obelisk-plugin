@@ -1,7 +1,7 @@
 import { refreshCrystalIndex } from './graph-fts.js';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { hash, synthesisPrompt, synthesisRecipe, requestCompletion } from './extractor.js';
+import { hash, synthesisPrompt, synthesisRecipe, requestCompletion, type Answer } from './extractor.js';
 import { has } from './binding.js';
 import { originReader, type Citation, type Origin } from './crystal-origin.js';
 import { select } from '../types.js';
@@ -449,6 +449,20 @@ export function reconcileCrystals(history: DatabaseSync, db: DatabaseSync, H: nu
   return { H, scanned_claims: claims.length + nearby.length, incremental, touched };
 }
 
+function synthesisConclusion(answer: Answer, ids: string[]): string | null {
+  if (!answer.model || answer.finish !== 'stop') throw Error('Incomplete synthesis: ' + answer.finish);
+  const result = JSON.parse(answer.raw);
+  if (!Array.isArray(result?.members)) throw Error('Invalid synthesis members');
+  if (result.conclusion === null && result.members.length === 0) return null;
+  if (
+    typeof result.conclusion !== 'string' ||
+    !result.conclusion.trim() ||
+    JSON.stringify([...result.members].sort()) !== JSON.stringify(ids)
+  )
+    throw Error('Invalid synthesis or contribution references');
+  return result.conclusion;
+}
+
 // An explicit management action can synthesize members that never shared a model packet.
 export async function synthesizeCrystals(
   history: DatabaseSync,
@@ -485,12 +499,20 @@ export async function synthesizeCrystals(
       })),
     };
     const encoded = JSON.stringify(input);
-    if (
-      db
-        .prepare('SELECT 1 FROM synthesis_attempt WHERE recipe=? AND input=? AND error IS NULL LIMIT 1')
-        .get(synthesisRecipe, encoded)
-    )
-      continue;
+    const ids = input.members.map((m) => m.id).sort();
+    const cached = db
+      .prepare(
+        'SELECT answer FROM synthesis_attempt WHERE recipe=? AND input=? AND error IS NULL ORDER BY id DESC LIMIT 1',
+      )
+      .get(synthesisRecipe, encoded);
+    if (cached) {
+      try {
+        synthesisConclusion(JSON.parse(String(cached.answer)), ids);
+        continue;
+      } catch {
+        // Older versions cached malformed abstentions as successful attempts.
+      }
+    }
     const prior = db.prepare('SELECT * FROM extraction_state').get();
     db.exec('COMMIT');
     if (history.isTransaction) history.exec('COMMIT');
@@ -498,21 +520,9 @@ export async function synthesizeCrystals(
     let answer,
       accepted: string | null = null,
       problem: string | null = null;
-    const ids = input.members.map((m) => m.id).sort();
     try {
       answer = await requestCompletion(synthesisPrompt, input, { thinking: true });
-      if (answer.finish !== 'stop') throw Error('Incomplete synthesis: ' + answer.finish);
-      const result = JSON.parse(answer.raw);
-      if (result.conclusion !== null || result.members?.length) {
-        if (
-          typeof result.conclusion !== 'string' ||
-          !result.conclusion.trim() ||
-          !Array.isArray(result.members) ||
-          JSON.stringify([...result.members].sort()) !== JSON.stringify(ids)
-        )
-          throw Error('Invalid synthesis or contribution references');
-        accepted = result.conclusion;
-      }
+      accepted = synthesisConclusion(answer, ids);
     } catch (e) {
       problem = String(e);
     }
@@ -530,7 +540,7 @@ export async function synthesizeCrystals(
       throw Error('Stale synthesis basis');
     db.prepare('INSERT INTO synthesis_attempt(recipe,input,answer,error) VALUES(?,?,?,?)').run(
       synthesisRecipe,
-      JSON.stringify(input),
+      encoded,
       JSON.stringify(answer ?? null),
       problem,
     );

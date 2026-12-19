@@ -58,11 +58,17 @@ export function clearExtraction(db: DatabaseSync) {
 // complete re-projection (with packet cache reuse) succeeds.
 export function withdrawEvidence(db: DatabaseSync, refs?: string[]) {
   if (!has(db, 'extraction_state') || refs?.length === 0) return;
+  const gaps = has(db, 'extraction_gap');
   db.exec('CREATE TEMP TABLE lost_ref(stable_ref TEXT PRIMARY KEY)');
   if (refs) db.prepare('INSERT INTO lost_ref SELECT value FROM json_each(?)').run(JSON.stringify(refs));
   else
     db.exec(`INSERT INTO lost_ref SELECT stable_ref FROM support UNION SELECT stable_ref FROM mention
+    ${gaps ? 'UNION SELECT stable_ref FROM extraction_gap' : ''}
     EXCEPT SELECT stable_ref FROM evidence`);
+  // The aggregate gap list has packet ids but no native refs. Rebuild it
+  // even when the withdrawn evidence produced only rejected proposals.
+  const removedGaps =
+    gaps && db.prepare('DELETE FROM extraction_gap WHERE stable_ref IN lost_ref').run().changes;
   if (
     !db
       .prepare(
@@ -70,8 +76,11 @@ export function withdrawEvidence(db: DatabaseSync, refs?: string[]) {
     OR EXISTS(SELECT 1 FROM mention m WHERE m.stable_ref=r.stable_ref) LIMIT 1`,
       )
       .get()
-  )
+  ) {
+    if (removedGaps) db.exec('DELETE FROM extraction_state');
+    db.exec('DROP TABLE temp.lost_ref');
     return;
+  }
   db.exec(`DELETE FROM extraction_state;
     CREATE TEMP TABLE withdrawn(id TEXT PRIMARY KEY);
     INSERT OR IGNORE INTO withdrawn SELECT owner FROM support WHERE stable_ref IN lost_ref;
@@ -87,7 +96,6 @@ export function withdrawEvidence(db: DatabaseSync, refs?: string[]) {
     UPDATE entity SET name=(SELECT literal FROM mention m WHERE m.entity=entity.id ORDER BY stable_ref,path,start LIMIT 1)
       WHERE id IN changed_entity;`);
   if (has(db, 'claim_locator')) db.exec('DELETE FROM claim_locator WHERE owner IN withdrawn');
-  if (has(db, 'extraction_gap')) db.exec('DELETE FROM extraction_gap WHERE stable_ref IN lost_ref');
   if (has(db, 'crystal_partition')) db.exec('DELETE FROM crystal_partition WHERE claim_id IN withdrawn');
   if (has(db, 'extraction_endpoint'))
     db.exec('DELETE FROM extraction_endpoint WHERE id IN withdrawn OR id IN changed_entity');
@@ -95,6 +103,7 @@ export function withdrawEvidence(db: DatabaseSync, refs?: string[]) {
     db.exec(
       'DELETE FROM synthesis_proposal WHERE EXISTS(SELECT 1 FROM json_each(members) WHERE value IN withdrawn)',
     );
+  db.exec('DROP TABLE temp.changed_entity; DROP TABLE temp.withdrawn; DROP TABLE temp.lost_ref');
 }
 
 function endpointOf({
