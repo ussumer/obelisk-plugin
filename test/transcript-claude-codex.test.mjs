@@ -78,10 +78,7 @@ test('Codex parses calls and outputs only in response items, even without call I
 test('Codex only infers edges from native spawn observations', () => {
   for (const subagent of [{ parent_thread_id: 'p' }, { thread_spawn: { parent_thread_id: 'p' } }]) {
     const child = parseCodex({ type: 'session_meta', payload: { id: 'c', source: { subagent } } });
-    assert.deepEqual(child.records, [
-      { kind: 'session', id: 'c' },
-      { kind: 'subagent', parentId: 'p', agentId: null },
-    ]);
+    assert.deepEqual(child.records, [{ kind: 'subagent', parentId: 'p', agentId: null }]);
   }
   const payload = { type: 'collab_agent_spawn_end', new_thread_id: 'c', call_id: 'call' };
   assert.deepEqual(parseCodex({ type: 'event_msg', payload }).records, [

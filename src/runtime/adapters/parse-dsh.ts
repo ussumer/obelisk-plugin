@@ -41,10 +41,8 @@ export function parseDsh(row: NativeRecord): ParsedTranscript {
   const msg = data.message;
   let records: RowRecord[] = [];
   const parts = [];
-  if (type === 'session') {
-    if (typeof row.id === 'string' && row.id) records.push({ kind: 'session', id: row.id });
-    if (typeof row.parentSession === 'string' && row.parentSession)
-      records.push({ kind: 'subagent', parentId: row.parentSession, agentId: null });
+  if (type === 'session' && typeof row.parentSession === 'string' && row.parentSession) {
+    records.push({ kind: 'subagent', parentId: row.parentSession, agentId: null });
   } else if (type === 'tool/call') {
     parts.push(data.name, printable(data.arguments));
     records.push(call(data.callId, data.name, data.arguments, ['data']));

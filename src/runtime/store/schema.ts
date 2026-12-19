@@ -8,11 +8,11 @@ import { type NativeRecord, select } from '../types.js';
 import { installPrefix } from './prefix.js';
 import { recordWriter, stableReference, transcriptFields, transcriptWriter } from './foundation.js';
 import { installWorkflows } from './claude-workflows.js';
-import { installRelationships, subagentWriter } from './relationships.js';
+import { installSubagents, subagentWriter } from './relationships.js';
 
 // Versions describe the writable history file, independently of graph.sqlite.
 // Version 0 is the pre-versioning records + messages(FTS5) layout.
-export const historyVersion = 3;
+export const historyVersion = 4;
 
 const metadata = `
   CREATE TABLE record_meta (
@@ -183,7 +183,8 @@ function upgradeTranscripts(db: DatabaseSync) {
     ALTER TABLE record_meta ADD COLUMN content_kind TEXT;
     ALTER TABLE record_meta ADD COLUMN text_override TEXT;
     ALTER TABLE tool_events ADD COLUMN path TEXT;`);
-  installDerivedViews(db);
+  installTools(db);
+  installSubagents(db);
   const update = db.prepare(
     'UPDATE record_meta SET cwd=?,native_id=?,parent_id=?,content_kind=?,text_override=? WHERE record_id=?',
   );
@@ -200,15 +201,6 @@ function upgradeTranscripts(db: DatabaseSync) {
     upgradeTools(r.id, parsed);
     agents(r.id, r.session, parsed);
   }
-}
-
-function installDerivedViews(db: DatabaseSync) {
-  db.exec(`DROP VIEW IF EXISTS workflow_agents;
-    DROP VIEW IF EXISTS workflows;
-    DROP VIEW IF EXISTS workflow_runs;`);
-  installWorkflows(db);
-  installTools(db);
-  installRelationships(db);
 }
 
 // v1 is first enriched using its archived bytes. For v2, split the stored
@@ -240,7 +232,8 @@ export function prepareHistory(db: DatabaseSync) {
   if (current >= 1 && current <= historyVersion && has(db, 'raw_records')) {
     if (current < historyVersion) {
       if (current === 1) upgradeTranscripts(db);
-      splitMetadata(db);
+      if (current < 3) splitMetadata(db);
+      installWorkflows(db);
       db.exec('PRAGMA user_version=' + historyVersion);
     }
     installPrefix(db);
@@ -269,7 +262,9 @@ export function prepareHistory(db: DatabaseSync) {
   db.exec(schema);
   installPrefix(db);
   setupDshViews(db);
-  installDerivedViews(db);
+  installTools(db);
+  installSubagents(db);
+  installWorkflows(db);
   db.exec(messageViews);
   if (legacy) copyLegacy(db);
   db.exec('PRAGMA user_version=' + historyVersion);

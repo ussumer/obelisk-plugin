@@ -8,11 +8,8 @@ export function parsePenguin(row: NativeRecord): ParsedTranscript {
   const nativeType = p.type ?? row.type;
   const nativeRole = p.role ?? null;
   const records: RowRecord[] = [];
-  if (typeof p.session_id === 'string' && p.session_id) {
-    if (row.type === 'session_meta') records.push({ kind: 'session', id: p.session_id });
-    if (row.type === 'event_msg' && p.type === 'subagent')
-      records.push({ kind: 'subagent', parentId: null, agentId: p.session_id });
-  }
+  if (row.type === 'event_msg' && p.type === 'subagent' && typeof p.session_id === 'string' && p.session_id)
+    records.push({ kind: 'subagent', parentId: null, agentId: p.session_id });
   if (typeof p.text === 'string' && p.text) records.push({ kind: 'message', text: p.text });
 
   const id = p.tool_call_id;

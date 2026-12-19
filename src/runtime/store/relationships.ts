@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { ParsedTranscript } from '../adapters/transcript.js';
-import { installWorkflowAgents } from './claude-workflows.js';
 
 export function subagentWriter(db: DatabaseSync) {
   const insert = db.prepare('INSERT INTO subagent_observations VALUES(?,?,?,?)');
@@ -18,7 +17,7 @@ export function subagentWriter(db: DatabaseSync) {
 
 // Native observations remain citable even before a child transcript arrives.
 // Codex may report the same edge at both ends; prefer the spawn's call ID.
-export function installRelationships(db: DatabaseSync) {
+export function installSubagents(db: DatabaseSync) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS subagent_observations (
       record_id INTEGER NOT NULL REFERENCES raw_records(id), session_id TEXT NOT NULL,
@@ -42,15 +41,5 @@ export function installRelationships(db: DatabaseSync) {
              c.id IS NOT NULL AS indexed,e.timestamp,e.stable_ref
       FROM edges e LEFT JOIN sessions c ON c.source=e.source AND c.id=e.agent_id AND c.project_path IS e.project_path
       WHERE e.position=1;
-
-    -- Attribute a sidecar only to its adjacent owner transcript, never to a
-    -- different project's session that happens to share the same identifier.
-    CREATE VIEW IF NOT EXISTS workflows AS
-      SELECT w.source,w.session AS session_id,p.project_path,w.run_id,w.name AS workflow_name,
-             w.status,w.timestamp,w.segment,w.sha256,f.stable_ref
-      FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
-      LEFT JOIN logical_records p ON p.source=w.source AND p.session=w.session AND p.start=0
-        AND p.segment=substr(w.segment,1,instr('/'||w.segment,'/'||w.session||'/workflows/')-1)||w.session||'.jsonl';
   `);
-  installWorkflowAgents(db);
 }

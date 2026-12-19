@@ -46,10 +46,7 @@ test('Penguin and DSH observe opposite ends of a subagent edge', () => {
   const header = { type: 'session', id: 'child', parentSession: 'parent', createdAt: 0 };
   const parsed = parseDsh(header);
   assert.equal(parsed.timestamp, '1970-01-01T00:00:00.000Z');
-  assert.deepEqual(parsed.records, [
-    { kind: 'session', id: 'child' },
-    { kind: 'subagent', parentId: 'parent', agentId: null },
-  ]);
+  assert.deepEqual(parsed.records, [{ kind: 'subagent', parentId: 'parent', agentId: null }]);
 });
 
 test('DSH dispatches yield a call and its result without a synthetic message', () => {

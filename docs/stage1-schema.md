@@ -1,12 +1,12 @@
 # Stage 1 历史库字段设计与审阅
 
-适用于历史库 `PRAGMA user_version = 3`。下面列出工作区库的结构。显式归档可以没有工作区专用表。图库内部表见[图设计](graph-view.md)。
+适用于历史库 `PRAGMA user_version = 4`。下面列出工作区库的结构。显式归档可以没有工作区专用表。图库内部表见[图设计](graph-view.md)。
 
 **日常查询从 `sessions`、`messages` 和 `tool_results` 开始。** `sessions` 保存一次会话共享的项目、分支和时间范围。`messages` 给出每条可见记录的文本和角色。`tool_results` 可以定位一条消息内的具体工具结果。
 
 [发现层](../src/runtime/store/discovery.ts)选择文件和稳定分段，处理归档迁移、重复副本和游标。[解析层](../src/runtime/adapters/transcript.ts)识别原生记录里的消息、工具、子任务和控制标记。数据库保留跨记录才能判断的关系，例如稍后到达的 Codex 事件是否重复了较早的响应。文件副本和消息镜像是两种不同的重复。
 
-升级时，v2 已经包含解析字段，可以直接拆分旧表。v1 先从原文补齐解析字段，再拆分。两条路径都保留原文、FTS 行号、已发布的变更序号和工具 ID。拆分事务会临时复制旧元数据，需要预留磁盘空间。
+从 v3 升级只需从归档的工作流原文重建成员状态。v1 和 v2 还会拆分元数据表，v1 需先从原文补齐解析字段。升级保留原文、FTS 行号、变更序号和工具 ID。拆表时需要额外的临时磁盘空间。
 
 ## 1. 从一条失败结果读懂整库
 
@@ -49,6 +49,7 @@ erDiagram
     ingest_changes ||--|| ingest_prefix : "seq"
     workflow_versions ||--o| workflow_heads : "segment + sha256"
     workflow_versions ||--|| workflow_refs : "segment + sha256"
+    workflow_versions ||--o{ workflow_agent_states : "每个成员一条"
 ```
 
 图表示写入器维护的关系。例如外键保证元数据指向已有原文，反向的“每条原文都有元数据”由同一事务内的写入流程保证。下文 `?` 表示允许 NULL，键和约束以[建表代码](../src/runtime/store/schema.ts)为准。
@@ -204,7 +205,7 @@ erDiagram
 | --- | --- |
 | `workflow_versions` | `segment` 是侧文件相对路径，`sha256` 区分同路径的不同字节版本，两者联合主键。`session` 来自所属目录，`run_id` 来自文件内 runId，分别用于归属和业务查询。`raw` 保存整个文件以便重放旧版本。 |
 | `workflow_meta` | 以 `segment`、`sha256` 定位版本。`name`、`timestamp`、`status` 在导入时解析，供展示和筛选。 |
-| `workflow_agent_observations` | 同一版本按 `step` 保存进度数组顺序。`agent_id` 区分成员，`label` 和 `state` 记录当步的名称与状态。 |
+| `workflow_agent_states` | 以 `segment`、`sha256`、`agent_id` 为主键。每个版本仅保存该成员最后一条进度的 `label` 和 `state`。完整进度可用 `resolve(stable_ref)` 读取。 |
 | `workflow_heads` | `segment` 为主键，`sha256` 指向此文件当前发布版本。更新头部即可切换当前状态，无需删除旧版。 |
 | `workflow_refs` | `stable_ref` 是主键，使用独立的 workflow 引用前缀，按来源 claude、`segment`、`sha256` 生成。后两列用于反向定位版本。 |
 

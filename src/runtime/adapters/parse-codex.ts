@@ -18,7 +18,6 @@ export function parseCodex(row: NativeRecord): ParsedTranscript {
         : undefined;
   let hasCall = false;
   if (type === 'session_meta') {
-    if (typeof p.id === 'string' && p.id) records.push({ kind: 'session', id: p.id });
     const agent = typeof p.source === 'object' ? p.source?.subagent : undefined;
     const parentId = agent?.thread_spawn?.parent_thread_id ?? agent?.parent_thread_id;
     if (typeof parentId === 'string' && parentId)

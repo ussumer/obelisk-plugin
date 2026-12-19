@@ -97,7 +97,7 @@ test('v1 migration backfills native transcript fields without replaying the arch
   versionOne(db);
   const before = published(db);
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
   assert.deepEqual(published(db), before);
   const message = db.prepare('SELECT * FROM messages WHERE record_id=17').get();
   assert.equal(message.text, '检查\nthen compare');
@@ -173,7 +173,7 @@ test('a failed transcript backfill rolls back schema, views and data, then permi
   assert.equal(db.prepare('SELECT text FROM messages').get().text, searchText);
   db.exec('DROP TRIGGER stop_backfill');
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
   assert.deepEqual(published(db), before);
 });
 

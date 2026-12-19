@@ -5,35 +5,12 @@ export type ParseContext = { session: string; start: number };
 
 // One native row owns all its observations. The archive supplies the canonical
 // session, segment, byte range and stable_ref once, independently of native IDs.
-export type TranscriptRecord =
-  | { kind: 'session'; id: string }
+export type RowRecord =
   | { kind: 'message' | 'summary'; text: string }
-  | WorkflowRecord
-  | WorkflowAgentRecord
   | ToolEvent
   | { kind: 'tool_approval'; id: string; decision: unknown; path?: (string | number)[] }
   | { kind: 'tool_link'; id: string; linkKind: string }
   | { kind: 'subagent'; parentId: string | null; agentId: string | null; callId?: string };
-
-// Workflow sidecars have their own versioned identity, not a JSONL byte offset.
-export type WorkflowAgentRecord = {
-  kind: 'workflow_agent';
-  agentId: string;
-  label: string | null;
-  state: string | null;
-  step: number;
-};
-
-export type WorkflowRecord = {
-  kind: 'workflow';
-  runId: string;
-  name: string | null;
-  status: string | null;
-  timestamp: string | null;
-  agents: WorkflowAgentRecord[];
-};
-
-export type RowRecord = Exclude<TranscriptRecord, WorkflowRecord | WorkflowAgentRecord>;
 
 export interface ParsedTranscript {
   nativeType?: string;
