@@ -701,6 +701,16 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     const walk = api.linkedMemories(edge.from_id, { hops: 1, direction: 'out', type: 'same_topic' });
     assert.deepEqual(walk.boundaries, { work: false, hops: true });
     assert.equal(walk.edges.items.length, 1);
+    // Several spans of one record count as one witness, including on later pages.
+    writer.exec(`INSERT INTO support SELECT 'fan1',stable_ref,'[]',0,'first' FROM evidence;
+      INSERT INTO support SELECT 'fan1',stable_ref,'[]',9,'second' FROM evidence`);
+    const opts = { type: 'same_topic', limit: 1 };
+    const first = api.linkedMemories(edge.to_id, opts).edges;
+    const second = api.linkedMemories(edge.to_id, { ...opts, cursor: first.nextCursor }).edges;
+    const witnesses = writer.prepare('SELECT stable_ref FROM evidence ORDER BY stable_ref').all();
+    assert.equal(second.items[0].id, 'fan1');
+    assert.deepEqual(second.items[0].witnesses, witnesses.slice(0, 3).map((r) => r.stable_ref));
+    assert.equal(second.items[0].moreWitnesses, true);
   } finally {
     writer.exec('ROLLBACK TO review; RELEASE review');
   }

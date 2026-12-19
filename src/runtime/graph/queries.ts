@@ -95,7 +95,8 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
     map: (r: Row) => Row = (r) => r,
   ) {
     const p = pagination(scope, o, section);
-    return p.finish(many(sql + ' LIMIT ? OFFSET ?', ...args, p.limit + 1, p.offset).map(map));
+    const page = p.finish(many(sql + ' LIMIT ? OFFSET ?', ...args, p.limit + 1, p.offset));
+    return { ...page, items: page.items.map(map) };
   }
   function citations(owner: string): Row[] {
     return many(
@@ -107,8 +108,12 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
       ...evidenceSpan(Number(s.start), String(s.excerpt)),
     }));
   }
+  // A fourth distinct reference marks overflow. Only drillDown needs the full spans.
+  const witnesses = db.prepare(`
+    SELECT DISTINCT s.stable_ref FROM support s JOIN evidence e USING(stable_ref)
+    WHERE s.owner=? ORDER BY s.stable_ref LIMIT 4`);
   function annotated(edge: Row) {
-    const refs = [...new Set(citations(String(edge.id)).map((s) => s.stable_ref))];
+    const refs = witnesses.all(String(edge.id)).map((s) => s.stable_ref);
     return {
       ...edge,
       reason: clip(edge.reason),
@@ -548,7 +553,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
           break;
         }
         edgeIds.add(String(edge.id));
-        const step = { ...annotated(edge), via: at.id, next, depth: at.path.length + 1 };
+        const step = { ...edge, via: at.id, next, depth: at.path.length + 1 };
         found.push(step);
         if (seen.has(next)) continue;
         seen.add(next);
@@ -580,7 +585,7 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
             };
           })
         : [],
-      edges,
+      edges: { ...edges, items: edges.items.map(annotated) },
       truncated: edges.truncated || workBoundary || hopBoundary,
       boundaries: { work: workBoundary, hops: hopBoundary },
     };
