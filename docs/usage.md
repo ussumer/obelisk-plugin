@@ -85,7 +85,7 @@ Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话�
 
 ## 历史库升级与查询
 
-**从 0.2 或 0.3 开发版升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。当前历史库的 `PRAGMA user_version` 为 4。降级时恢复备份，避免用旧插件写入新库。
+**从 0.2 或 0.3 开发版升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。当前历史库的 `PRAGMA user_version` 为 5。降级时恢复备份，避免用旧插件写入新库。
 
 工作区第一次完整同步、`import`、`track` 或已登记目录的刷新会自动升级。提示钩子发现旧库时会跳过本次同步。升级在一个事务内校验原文字节长度、摘要与已有引用，保留变更序号和已绑定的图。失败时回滚。迁移期间新旧表需要额外磁盘空间，迁移后空闲页可复用，文件不会自动缩小。
 
@@ -109,12 +109,15 @@ export default ({ sql }) => sql(`
 
 | 查询目标 | 0.3 接口 |
 | --- | --- |
-| 会话与消息 | 用 `sessions.source = messages.source AND sessions.id = messages.session_id` 关联。直接查 `messages` 的 `text`、`timestamp` 和 `stable_ref`。筛选用户请求用 `role='user'`，来源角色看 `native_role`。 |
+| 会话与消息 | 先查 `sessions.title`、`project` 和 `message_count`。例如 `/work/demo` 的 `project` 是 `-work-demo`。标题缺失时用第一条可见用户发言的前 120 字，数量统计可见消息行，包含工具行。用 `sessions.source = messages.source AND sessions.id = messages.session_id` 关联。直接查 `messages` 的 `text`、`timestamp` 和 `stable_ref`。筛选用户请求用 `role='user'`，来源角色看 `native_role`。 |
 | 消息内容 | `content_kind` 标明主要内容。只有工具调用时 `text` 为 NULL，只有结果时为输出，发言和工具混在同一行时只显示发言。检索工具名和参数用 `fts()`，查看索引文本用 `search_text`。 |
+| 消息关联 | `uuid` 标识一条逻辑消息，`parent_uuid` 只在同来源、同会话、同项目有唯一父消息时返回。`agent_id` 可与同来源 `subagents.agent_id` 关联。 |
+| 模型与用量 | `model`、`input_tokens`、`output_tokens` 仅填可归属到消息的值。输入含来源报告的缓存，无法归属的独立事件留空。用 `count(input_tokens)` 检查覆盖量。 |
+| 摘要 | 查 `summaries.content`、`timestamp` 和 `stable_ref`。原生摘要可用于定位上下文，重要结论仍应核对相邻消息。 |
 | 来源信息 | `native_id` 和 `parent_id` 保留来源提供的消息标识，可能为空。引用原文用 `stable_ref`。按工作区筛选用 `project_path`，`cwd` 只记录该行报告的工作目录。 |
 | 可见性 | `messages` 默认排除隐藏、重复镜像和元信息。查 `all_messages.visibility` 和 `is_meta` 可定位这些行。两者都排除 DSH 已失效的分段和从父会话继承的内容。 |
 | 全文检索 | 原 `messages MATCH ?` 改用 `fts()`。底层索引名为 `messages_fts`，`rowid` 对应 `messages.record_id`。直接检索索引会绕过可见性过滤。 |
-| 工具 | 原 `records.call_id` 无法表示一行中的多次调用。查 `tool_calls`、`tool_results` 和 `tool_approvals`。原生 `call_id` 可重复，按 `tool_call_id` 关联调用的 `id`。无法可靠配对时该字段为空。审批本身不能证明工具已执行。 |
+| 工具 | 原 `records.call_id` 无法表示一行中的多次调用。查 `tool_calls`、`tool_results` 和 `tool_approvals`。原生 `call_id` 可重复。按 `message_uuid` 关联消息，结果按 `tool_use_id`（同 `tool_call_id`）关联调用的 `id`。无法可靠配对时该字段为空。审批本身不能证明工具已执行。 |
 | 子任务与工作流 | `subagents.session_id` 是父会话，`agent_id` 是子会话。`workflows` 和 `workflow_agents` 按 `stable_ref` 关联 Claude 工作流的当前版本和各 Agent 的最后状态。 |
 | 原文与增量 | 用 `resolve(stable_ref)` 校验并读取原始字节。`raw_records` 只保存身份、原生坐标、摘要、原文与引用。`record_meta` 保存通用归属与角色，`transcript_messages` 保存消息属性，`codex_mirrors` 只记录候选镜像。`records` 是兼容视图，其中 `role` 仍表示来源角色，`speaker` 表示归一化角色。增量按 `ingest_changes.seq` 读取。 |
 

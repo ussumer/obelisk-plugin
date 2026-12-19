@@ -90,7 +90,7 @@ test('migration preserves a live graph binding, then accepts new records exactly
   assert.equal(graph('refresh').processed_seq, before.processed_seq);
   {
     using db = new DatabaseSync(file);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 5);
     assert.deepEqual(
       db.prepare('SELECT id,stable_ref,raw,ingest_seq FROM records ORDER BY id').all(),
       original,
@@ -176,5 +176,5 @@ test('the prompt hook leaves the archive upgrade to the next workspace query', (
   );
   assert.equal(JSON.parse(recent).sessions[0].excerpt, 'first request');
   using db = new DatabaseSync(file);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 5);
 });

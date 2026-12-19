@@ -31,7 +31,9 @@ const pairedCall = `coalesce(
     ) END)`;
 
 const eventColumns = `t.id,t.call_id,t.record_id,t.ordinal,t.path,
-    r.source,r.session AS session_id,r.project_path,r.timestamp,r.stable_ref,r.segment,r.start`;
+    r.source,r.session AS session_id,r.project_path,r.timestamp,r.stable_ref,r.segment,r.start,
+    (SELECT m.uuid FROM transcript_messages m CROSS JOIN messages_fts f ON f.rowid=m.record_id
+      WHERE m.record_id=t.record_id) AS message_uuid`;
 // Keep call_id probes on the event index before checking visibility and
 // generation. A result without a visible matching call is still evidence.
 const visibleEvents = `FROM tool_events t CROSS JOIN logical_records r ON r.id=t.record_id
@@ -57,14 +59,21 @@ const schema = `
   CREATE VIEW IF NOT EXISTS tool_facts AS
     SELECT record_id,ordinal,kind,call_id,name,file_path,failed FROM tool_events WHERE kind IN ('call','result');
 
-  CREATE VIEW IF NOT EXISTS tool_calls AS
+  DROP VIEW IF EXISTS tool_approvals;
+  DROP VIEW IF EXISTS tool_results;
+  DROP VIEW IF EXISTS tool_calls;
+  CREATE VIEW tool_calls AS
     SELECT ${eventColumns},t.name,t.payload AS input_json,t.file_path
     ${visibleEvents} AND t.kind='call';
-  CREATE VIEW IF NOT EXISTS tool_results AS
-    SELECT ${eventColumns},${pairedCall} AS tool_call_id,t.failed AS is_error,
-      coalesce(t.payload,(SELECT body FROM messages_fts WHERE rowid=t.record_id)) AS content
-    ${visibleEvents} AND t.kind='result';
-  CREATE VIEW IF NOT EXISTS tool_approvals AS
+  CREATE VIEW tool_results AS
+    SELECT result.*,tool_call_id AS tool_use_id,
+      (SELECT file_path FROM tool_events WHERE id=result.tool_call_id) AS file_path
+    FROM (
+      SELECT ${eventColumns},${pairedCall} AS tool_call_id,t.failed AS is_error,
+        coalesce(t.payload,(SELECT body FROM messages_fts WHERE rowid=t.record_id)) AS content
+      ${visibleEvents} AND t.kind='result'
+    ) result;
+  CREATE VIEW tool_approvals AS
     SELECT ${eventColumns},${pairedCall} AS tool_call_id,t.payload AS decision
     ${visibleEvents} AND t.link_kind='approval_decision';`;
 

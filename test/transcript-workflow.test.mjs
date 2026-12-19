@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { parseWorkflow } from '../skills/history-research/scripts/adapters/parse-workflow.js';
-import { prepareWorkflows } from '../skills/history-research/scripts/store/claude-workflows.js';
+import { installWorkflows, prepareWorkflows } from '../skills/history-research/scripts/store/claude-workflows.js';
 import { prepareHistory } from '../skills/history-research/scripts/store/schema.js';
 import { resolveRef } from '../skills/history-research/scripts/archive.js';
 
@@ -22,13 +22,10 @@ test('v3 upgrade keeps one final state per agent and version and can republish a
   mkdirSync(join(root, 'owner', 'workflows'), { recursive: true });
   const segment = 'owner/workflows/check.json';
   const file = join(root, segment);
-  function install() {
-    db.exec('BEGIN');
-    prepareHistory(db);
-    db.exec('COMMIT');
-    return prepareWorkflows(db);
-  }
-  const load = install();
+  db.exec('BEGIN');
+  prepareHistory(db);
+  db.exec('COMMIT');
+  const load = prepareWorkflows(db);
   const agent = { type: 'workflow_agent', agentId: 'a', state: 'running' };
   const original = JSON.stringify({
     runId: 'r',
@@ -43,7 +40,7 @@ test('v3 upgrade keeps one final state per agent and version and can republish a
   writeFileSync(file, JSON.stringify({ runId: 'r' }));
   assert.equal(load(file, segment), 1);
   // Reproduce the v3 progress table for the superseded snapshot.
-  db.exec(`PRAGMA user_version=3;
+  db.exec(`BEGIN;
     DROP VIEW workflow_agents;
     DROP TABLE workflow_agent_states;
     CREATE TABLE workflow_agent_observations (
@@ -52,8 +49,9 @@ test('v3 upgrade keeps one final state per agent and version and can republish a
     INSERT INTO workflow_agent_observations
       SELECT segment,sha256,0,'a',NULL,'running' FROM workflow_meta WHERE name='Review'
       UNION ALL SELECT segment,sha256,2,'a',NULL,'done' FROM workflow_meta WHERE name='Review';`);
-  const reload = install();
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+  installWorkflows(db);
+  db.exec('COMMIT');
+  const reload = prepareWorkflows(db);
   assert.equal(db.prepare('SELECT name FROM workflow_runs').get().name, null);
   assert.equal(db.prepare('SELECT * FROM workflow_agents').get(), undefined);
   const count = () => db.prepare('SELECT count(*) n FROM workflow_agent_states').get().n;
@@ -103,8 +101,8 @@ test('workflow progress keeps the last valid entry for each agent', () => {
       { ...agent, type: 'other' },
       { ...agent, agentId: '' },
       { ...agent, agentId: 42 },
-      { ...agent, agentId: 'b', label: false, state: {} },
-      { ...agent, label: undefined, state: 'done' },
+      { ...agent, agentId: 'b', label: false, state: {}, durationMs: -1, tokens: '2', toolCalls: 1.2 },
+      { ...agent, label: undefined, state: 'done', phaseTitle: 'Read', model: 'M', durationMs: 2, tokens: 5, toolCalls: 0 },
     ],
   };
   assert.deepEqual(parseWorkflow(run), {
@@ -113,8 +111,8 @@ test('workflow progress keeps the last valid entry for each agent', () => {
     status: 'done',
     timestamp,
     agents: new Map([
-      ['a', { label: null, state: 'done' }],
-      ['b', { label: null, state: null }],
+      ['a', { label: null, state: 'done', phase: 'Read', model: 'M', durationMs: 2, tokens: 5, toolCalls: 0 }],
+      ['b', { label: null, state: null, phase: null, model: null, durationMs: null, tokens: null, toolCalls: null }],
     ]),
   });
 });

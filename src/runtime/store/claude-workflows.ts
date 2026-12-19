@@ -6,6 +6,10 @@ import { parseWorkflow, type Workflow } from '../adapters/parse-workflow.js';
 
 // Called only when creating or upgrading a history database.
 export function installWorkflows(db: DatabaseSync) {
+  const field = (key: string, type: 'text' | 'integer') =>
+    `CASE WHEN json_type(CAST(v.raw AS TEXT),'$.${key}')='${type}'
+      ${type === 'integer' ? `AND CAST(v.raw AS TEXT)->>'$.${key}' BETWEEN 0 AND 9007199254740991` : ''}
+      THEN CAST(v.raw AS TEXT)->>'$.${key}' END`;
   db.exec(`
     DROP VIEW IF EXISTS workflow_agents;
     DROP VIEW IF EXISTS workflows;
@@ -23,6 +27,7 @@ export function installWorkflows(db: DatabaseSync) {
     );
     CREATE TABLE workflow_agent_states (
       segment TEXT NOT NULL, sha256 TEXT NOT NULL, agent_id TEXT NOT NULL, label TEXT, state TEXT,
+      phase TEXT, model TEXT, duration_ms INTEGER, tokens INTEGER, tool_calls INTEGER,
       PRIMARY KEY(segment,sha256,agent_id), FOREIGN KEY(segment,sha256) REFERENCES workflow_versions(segment,sha256)
     );
     CREATE TABLE IF NOT EXISTS workflow_refs (
@@ -33,18 +38,31 @@ export function installWorkflows(db: DatabaseSync) {
       FROM workflow_versions v JOIN workflow_heads USING(segment,sha256)
       JOIN workflow_meta USING(segment,sha256);
 
-    -- Attribute a sidecar only to its adjacent owner transcript, never to a
-    -- different project's session that happens to share the same identifier.
+    -- A result can arrive after the snapshot. Match a complete Run ID line
+    -- in the adjacent owner transcript, and require an unambiguous call.
     CREATE VIEW workflows AS
       SELECT w.source,w.session AS session_id,p.project_path,w.run_id,w.name AS workflow_name,
-             w.status,w.timestamp,w.segment,w.sha256,f.stable_ref
+             w.status,w.timestamp,w.segment,w.sha256,f.stable_ref,
+             (SELECT CASE WHEN count(DISTINCT c.id)=1 THEN min(c.call_id) END
+              FROM raw_records owner CROSS JOIN tool_results r ON r.record_id=owner.id
+              JOIN tool_events c ON c.id=r.tool_call_id
+              WHERE owner.source=p.source AND owner.session=p.session AND owner.segment=p.segment
+                AND c.name='Workflow' AND instr(char(10)||replace(r.content,char(13),'')||char(10),
+                  char(10)||'Run ID: '||w.run_id||char(10))>0) AS parent_tool_use_id,
+             ${field('taskId', 'text')} AS task_id,
+             (SELECT count(*) FROM workflow_agent_states a
+              WHERE a.segment=w.segment AND a.sha256=w.sha256) AS agent_count,
+             ${field('durationMs', 'integer')} AS duration_ms,
+             ${field('totalTokens', 'integer')} AS total_tokens
       FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
+      JOIN workflow_versions v USING(segment,sha256)
       LEFT JOIN logical_records p ON p.source=w.source AND p.session=w.session AND p.start=0
         AND p.segment=substr(w.segment,1,instr('/'||w.segment,'/'||w.session||'/workflows/')-1)||w.session||'.jsonl';
 
     CREATE VIEW workflow_agents AS
       SELECT w.source,w.session_id,w.project_path,w.run_id,a.agent_id,
-        w.session_id||'/agent-'||a.agent_id AS agent_session_id,a.label,a.state,w.stable_ref
+        w.session_id||'/agent-'||a.agent_id AS agent_session_id,a.label,a.state,w.stable_ref,
+        a.phase,a.model,a.duration_ms,a.tokens,a.tool_calls
       FROM workflows w JOIN workflow_agent_states a USING(segment,sha256);
   `);
 
@@ -63,12 +81,13 @@ export function installWorkflows(db: DatabaseSync) {
 function workflowWriter(db: DatabaseSync) {
   const ref = db.prepare('INSERT OR IGNORE INTO workflow_refs VALUES(?,?,?)');
   const meta = db.prepare('INSERT OR IGNORE INTO workflow_meta VALUES(?,?,?,?,?)');
-  const agent = db.prepare('INSERT INTO workflow_agent_states VALUES(?,?,?,?,?)');
+  const agent = db.prepare('INSERT INTO workflow_agent_states VALUES(?,?,?,?,?,?,?,?,?,?)');
   return (segment: string, digest: string, run: Workflow) => {
     ref.run(workflowRef(segment, digest), segment, digest);
     meta.run(segment, digest, run.name, run.timestamp, run.status);
     for (const [id, item] of run.agents)
-      agent.run(segment, digest, id, item.label, item.state);
+      agent.run(segment, digest, id, item.label, item.state, item.phase, item.model,
+        item.durationMs, item.tokens, item.toolCalls);
   };
 }
 

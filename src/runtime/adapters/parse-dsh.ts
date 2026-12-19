@@ -1,5 +1,6 @@
 import type { NativeRecord } from '../types.js';
 import { contentText, printable, speaker } from './contract.js';
+import { messageUsage } from './message-usage.js';
 import { call, result } from './tools.js';
 import type { ParsedTranscript, RowRecord } from './transcript.js';
 
@@ -55,7 +56,11 @@ export function parseDsh(row: NativeRecord): ParsedTranscript {
     parts.push(text);
     if (type === 'tool/result') {
       if (msg) records = parseResults(msg);
-    } else if (text) records.push({ kind: 'message', text });
+    } else if (text) {
+      const summary = type === 'user/message' &&
+        ['compact-checkpoint', 'obelisk-context-handoff'].includes(data.source?.kind ?? '');
+      records.push({ kind: summary ? 'summary' : 'message', text });
+    }
   }
 
   const millis = row.time ?? row.createdAt;
@@ -65,6 +70,7 @@ export function parseDsh(row: NativeRecord): ParsedTranscript {
     (type === 'user/message' ? 'user' : type === 'assistant/message' ? 'assistant' : null);
   return {
     nativeType: type,
+    usage: messageUsage('dsh', row),
     timestamp:
       typeof millis === 'number' && Number.isFinite(millis) ? new Date(millis).toISOString() : row.timestamp,
     nativeRole,

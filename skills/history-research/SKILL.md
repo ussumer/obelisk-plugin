@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.20.1
+version: 2026.12.20.2
 description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results. 在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
 ---
 
@@ -36,6 +36,8 @@ export default ({ sql }) => sql(`
 ```
 
 - `sql(statement,...bindings)` 执行参数化 SQL。查用户请求用 `SELECT timestamp, text, stable_ref FROM messages WHERE role='user' ORDER BY timestamp DESC LIMIT 10`。角色已归一化，`native_role` 保留来源角色。用 `source` 和 `session_id` 关联 `sessions(source,id)`，跨月用带时区的半开区间。
+- 先用 `sessions.title` 和 `message_count` 筛选会话。项目名以连字符开头，精确匹配用 `project_path`。`messages.uuid` 关联消息，`parent_uuid` 指向唯一匹配的父消息。取证仍用 `stable_ref`。
+- `summaries` 只含日志已有的摘要。统计 `input_tokens` 和 `output_tokens` 时说明缺失值，无法归属到消息的用量留空。工具事件按 `message_uuid` 关联消息，结果的 `tool_use_id` 对应 `tool_calls.id`。
 - 工具输入查 `tool_calls.input_json`，审批查 `tool_approvals.decision`。原生 `call_id` 可重复，结果和审批用 `tool_call_id` 关联。无法配对时该列为空，保留结果引用。查父子会话和工作流用 `subagents`、`workflows`、`workflow_agents`。
 - 在 0.3 历史库中，引用发言看 `messages.text` 和 `content_kind`。纯工具调用的 `text` 为空，纯结果为输出。`search_text` 和 `fts` 摘录可能含工具参数，引用前用 `resolve` 核实。工具视图的 `path` 可定位原文中的内容块。
 - 旧版只读快照用 `fts`、`sessionWindow`、`toolChain` 和 `resolve` 查证，保持快照原样。

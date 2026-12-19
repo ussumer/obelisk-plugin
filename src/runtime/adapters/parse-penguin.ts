@@ -10,7 +10,11 @@ export function parsePenguin(row: NativeRecord): ParsedTranscript {
   const records: RowRecord[] = [];
   if (row.type === 'event_msg' && p.type === 'subagent' && typeof p.session_id === 'string' && p.session_id)
     records.push({ kind: 'subagent', parentId: null, agentId: p.session_id });
-  if (typeof p.text === 'string' && p.text) records.push({ kind: 'message', text: p.text });
+  if (typeof p.text === 'string' && p.text) {
+    const summary = row.type === 'model_msg' && p.type === 'text' && p.role === 'user' &&
+      /^(?:\[context_summary\]|<context_summary>)/.test(p.text);
+    records.push({ kind: summary ? 'summary' : 'message', text: p.text });
+  }
 
   const id = p.tool_call_id;
   if (p.type === 'tool_call') records.push(call(id, p.name, p.arguments, ['payload']));

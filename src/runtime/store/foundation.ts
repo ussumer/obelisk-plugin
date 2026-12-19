@@ -46,18 +46,36 @@ export function transcriptFields(parsed: ParsedTranscript) {
     output === undefined || output === parsed.searchText ? null : output];
 }
 
+// A message is addressed by its source coordinate, independent of the
+// database rowid and of the digest used to verify the archived evidence.
+export function messageUuid({ source, session, segment, start }: Pick<Key, 'source' | 'session' | 'segment' | 'start'>) {
+  const bytes = createHash('sha256').update(JSON.stringify([source, session, segment, start])).digest();
+  bytes[6] = (bytes[6] & 0x0f) | 0x80; // UUIDv8
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const h = bytes.toString('hex', 0, 16);
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+}
+
+export function usageFields(p?: ParsedTranscript) {
+  const { model, inputTokens, outputTokens } = p?.usage ?? {};
+  const usageId = inputTokens != null || outputTokens != null ? p?.usageId : null;
+  return [model ?? null, inputTokens ?? null, outputTokens ?? null, usageId || null, Number(!!p?.sidechain)];
+}
+
 // No message row for a header or approval. Bodyless control records still
 // need their policy flags so they stay out of context windows and tool views.
 export function transcriptWriter(db: DatabaseSync) {
   const message = db.prepare(`INSERT INTO transcript_messages
-    (record_id,hidden,meta,cwd,native_id,parent_id,content_kind,text_override)
-    VALUES(?,?,?,?,?,?,?,?)`);
+    (record_id,hidden,meta,cwd,native_id,parent_id,content_kind,text_override,
+     uuid,model,input_tokens,output_tokens,usage_id,sidechain)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const mirror = db.prepare(`INSERT INTO codex_mirrors
     (record_id,session,role,form,text_key,prompt_key) VALUES(?,?,?,?,?,?)`);
-  return (id: number | bigint, source: string, session: string, p: ParsedTranscript) => {
+  return (id: number | bigint, key: Key, p: ParsedTranscript) => {
+    const { source, session } = key;
     const a = p.annotation;
     if (!p.searchText && !a?.hidden && !a?.meta) return;
-    message.run(id, Number(!!a?.hidden), Number(!!a?.meta), ...transcriptFields(p));
+    message.run(id, Number(!!a?.hidden), Number(!!a?.meta), ...transcriptFields(p), messageUuid(key), ...usageFields(p));
     if (source === 'codex' && a?.form && p.nativeRole)
       mirror.run(id, session, p.nativeRole, ...mirrorKeys(p));
   };
@@ -72,14 +90,14 @@ export function recordWriter(db: DatabaseSync) {
     (record_id,ingest_seq,project_path,timestamp,envelope,kind,native_role,role)
     VALUES(?,?,?,?,?,?,?,?)`);
   const transcript = transcriptWriter(db);
-  const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?) ON CONFLICT(source,id) DO UPDATE SET
-    project_path=coalesce(sessions.project_path,excluded.project_path),git_branch=coalesce(excluded.git_branch,sessions.git_branch),
-    started_at=coalesce(min(sessions.started_at,excluded.started_at),sessions.started_at,excluded.started_at),
-    ended_at=coalesce(max(sessions.ended_at,excluded.ended_at),sessions.ended_at,excluded.ended_at) RETURNING project_path`);
+  const session = db.prepare(`INSERT INTO session_index VALUES(?,?,?,?,?,?) ON CONFLICT(source,id) DO UPDATE SET
+    project_path=coalesce(session_index.project_path,excluded.project_path),git_branch=coalesce(excluded.git_branch,session_index.git_branch),
+    started_at=coalesce(min(session_index.started_at,excluded.started_at),session_index.started_at,excluded.started_at),
+    ended_at=coalesce(max(session_index.ended_at,excluded.ended_at),session_index.ended_at,excluded.ended_at) RETURNING project_path`);
   const change = db.prepare(
     'INSERT INTO ingest_changes(kind,stable_ref,source,session,project_path) VALUES(?,?,?,?,?)',
   );
-  const known = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
+  const known = db.prepare('SELECT project_path FROM session_index WHERE source=? AND id=?');
   const assign = db.prepare(`UPDATE record_meta SET project_path=? WHERE project_path IS NULL
     AND record_id IN (SELECT id FROM raw_records WHERE source=? AND session=?)`);
   return (key: Key, raw: Uint8Array, envelope: string | null, p: ParsedTranscript, owner = workspaceHint(p)) => {
@@ -107,7 +125,7 @@ export function recordWriter(db: DatabaseSync) {
       ref,
     ).lastInsertRowid;
     meta.run(record, seq, space, time, envelope, p.nativeType ?? null, p.nativeRole, p.speaker);
-    transcript(record, source, id, p);
+    transcript(record, key, p);
     return record;
   };
 }

@@ -1,12 +1,12 @@
 # Stage 1 历史库字段设计与审阅
 
-适用于历史库 `PRAGMA user_version = 4`。下面列出工作区库的结构。显式归档可以没有工作区专用表。图库内部表见[图设计](graph-view.md)。
+适用于历史库 `PRAGMA user_version = 5`。下面列出工作区库的结构。显式归档可以没有工作区专用表。图库内部表见[图设计](graph-view.md)。
 
 **日常查询从 `sessions`、`messages` 和 `tool_results` 开始。** `sessions` 保存一次会话共享的项目、分支和时间范围。`messages` 给出每条可见记录的文本和角色。`tool_results` 可以定位一条消息内的具体工具结果。
 
 [发现层](../src/runtime/store/discovery.ts)选择文件和稳定分段，处理归档迁移、重复副本和游标。[解析层](../src/runtime/adapters/transcript.ts)识别原生记录里的消息、工具、子任务和控制标记。数据库保留跨记录才能判断的关系，例如稍后到达的 Codex 事件是否重复了较早的响应。文件副本和消息镜像是两种不同的重复。
 
-从 v3 升级只需从归档的工作流原文重建成员状态。v1 和 v2 还会拆分元数据表，v1 需先从原文补齐解析字段。升级保留原文、FTS 行号、变更序号和工具 ID。拆表时需要额外的临时磁盘空间。
+升级时用已归档的消息补齐 UUID 和用量，并按原始快照重建工作流成员状态。v1 和 v2 还会拆分元数据表。升级保留原文、FTS 行号、变更序号和工具 ID。拆表时需要额外的临时磁盘空间。
 
 ## 1. 从一条失败结果读懂整库
 
@@ -39,7 +39,7 @@ WHERE r.source = 'penguin' AND r.is_error = 1;
 
 ```mermaid
 erDiagram
-    sessions ||--o{ raw_records : "source + id 对应 source + session"
+    session_index ||--o{ raw_records : "source + id 对应 source + session"
     raw_records ||--|| record_meta : "id = record_id"
     raw_records ||--o| transcript_messages : "有检索文本或控制标记"
     transcript_messages ||--o| codex_mirrors : "仅 Codex 镜像候选"
@@ -76,6 +76,8 @@ erDiagram
 
 ### sessions · 每个来源的每个会话一行
 
+实体表 `session_index` 保存前六列。[公开视图](../src/runtime/store/logical.ts) 在查询时按当前可见性计算标题和消息数。涉及大量消息时，可以先用 `WITH catalog AS MATERIALIZED (SELECT source,id,title FROM sessions)` 取标题，再按来源和会话编号关联。
+
 | 字段 | 类型 | 设计理由 |
 | --- | --- | --- |
 | `source` | TEXT 联合主键 | 给会话编号划分命名空间。 |
@@ -84,6 +86,9 @@ erDiagram
 | `git_branch` | TEXT? | 最近一次写入的非空分支，便于回忆工作上下文。不能据此还原每条消息当时的分支。 |
 | `started_at` | TEXT? | 记录中最早的有效 UTC 时间。乱序导入也可维护会话时间范围。 |
 | `ended_at` | TEXT? | 最晚的有效 UTC 时间。表示最后观测到的活动，不保证会话已结束。 |
+| `project` | TEXT? | 兼容项目名模糊检索，路径分隔符转成连字符，统一以连字符开头，例如 `/work/demo` 对应 `-work-demo`。精确归属用 `project_path`。 |
+| `title` | TEXT? | 优先用日志内的标题，Claude 手动标题优先于自动标题。缺失时取首条可见用户发言的前 120 个字符，排除摘要。 |
+| `message_count` | INTEGER | 同来源和会话下 `messages` 的行数，包含可见工具行。迟到的镜像和 DSH 代际切换会影响结果。 |
 
 ## 3. 消息如何产生
 
@@ -116,6 +121,11 @@ erDiagram
 | `parent_id` | TEXT? | 来源报告的父消息编号。不要和父会话 ID 混用。 |
 | `content_kind` | TEXT? | 解析后的正文类别，区分发言、摘要、工具调用和结果。与原生 kind 含义不同。 |
 | `text_override` | TEXT? | 发言或结果和检索文本不同时保留单独的展示文本，避免把工具参数当成发言。纯调用的公开 text 为 NULL。 |
+| `uuid` | TEXT 唯一 | 用来源、会话、分段和起点组成的 JSON 数组计算 SHA-256，取前 16 字节设置 UUIDv8 版本和变体位。同一位置重建后可复现，校验原文仍用 `stable_ref`。 |
+| `model` | TEXT? | 仅采用消息自身报告的模型。 |
+| `input_tokens`、`output_tokens` | INTEGER? | 单条回复报告的输入、输出量。Claude 输入加缓存创建和读取，DSH 输入加缓存读取。缺失、负数、非整数和无法归属的独立累计事件留空。 |
+| `usage_id` | TEXT? | Claude 同一回复可能拆成多行。公开消息视图只在同会话最后一次有效报告上显示对应计数，输入与输出分别判断。 |
+| `sidechain` | INTEGER | Claude 报告的侧链标记或子会话路径，公开列为 `is_sidechain`。 |
 
 ### codex_mirrors · 仅索引 Codex 的事件和响应候选
 
@@ -141,10 +151,14 @@ erDiagram
 | `visible_records` | 与 records 同列，只限制 DSH 活动分段。名称中 visible 不代表已经排除隐藏消息。 |
 | `logical_records` | 与 records 同列，继续排除 DSH 子会话继承的父会话内容。会话头保留。 |
 | `retrieval_policy` | `record_id` 关联原文，`role` 是来源角色，`visibility` 为 visible、hidden 或 duplicate，`is_meta` 结合来源标记和动态规则。没有策略行的审批也可以是有效工具事件。 |
-| `all_messages` | 只含逻辑记录中有策略行和检索正文的行。比 messages 多 `visibility` 和 `is_meta`，用于解释过滤原因。它不包含归档中所有物理记录。 |
+| `all_messages` | 只含逻辑记录中有策略行和检索正文的行。保留隐藏、重复和元信息行，可用 `visibility` 和 `is_meta` 解释过滤原因。它不包含归档中所有物理记录。 |
 | `messages` | 默认要求 visibility 为 visible 且 is_meta 为 0。`record_id` 用于本库关联，`stable_ref` 引用原文，`source` 和 `session_id` 定位会话，`project_path` 限定项目，`timestamp` 和 `ingest_seq` 排序，`role` 用于统计，`native_role` 用于核对，`type` 区分事件，`search_text` 取自 body，`text` 按 content_kind 和 text_override 选取展示内容。cwd、native_id、parent_id、content_kind 沿用消息属性。 |
 
-`messages` 是按有正文的记录展开的视图。一条 Claude 记录可以同时包含多个块。需要精确区分每次工具操作时，使用下一节的工具视图。
+`messages` 与 `all_messages` 均提供 `uuid` 和 `parent_uuid`。父消息必须在同一来源、会话和工作区中按 `parent_id = native_id` 唯一匹配，否则留空。镜像有各自的 UUID，不把文本相同的两次发言合并。父消息可能需要在 `all_messages` 里查找。`agent_id` 与 `subagents.agent_id` 对应，`content_type` 将发言和调用分别标为 `text` 和 `tool_use`。
+
+`summaries` 提供原生压缩或交接摘要。用 `id` 区分记录，按 `source`、`session_id`、`timestamp` 查询 `content`。保留 `visibility`、`is_meta`、用量及证据引用。Claude 的离开摘要即使没有全文索引条目也能查到。摘要只证明当时记录了这些内容，结论需回查原文。
+
+`messages` 是按有检索文本的记录展开的视图。一条 Claude 记录可以同时包含多个块。需要精确区分每次工具操作时，使用下一节的工具视图。
 
 ## 4. 工具调用、结果与审批
 
@@ -166,12 +180,12 @@ erDiagram
 | `path` | TEXT? | 原文中该工具块的 JSON 路径，区分同一行中重复的工具编号。 |
 | `link_kind` | TEXT? | 只在 link 行填写，保留 approval_decision 等来源关系。CHECK 保证 link 与非空 link_kind 同时成立。 |
 
-三个公开视图共享 `path`、`id`、`record_id`、`ordinal`、`call_id`。另外从原文及元数据取 `source`、`session_id`、`project_path` 做范围限制，`segment`、`start` 判定先后，`timestamp` 用于时间查询，`stable_ref` 回查原文。它们过滤不活动分段、继承记录及策略标记的隐藏、镜像和元信息。
+三个公开视图通过 `message_uuid` 关联 `messages.uuid`，没有对应消息时为空。共享 `path`、`id`、`record_id`、`ordinal`、`call_id`。另外从原文及元数据取 `source`、`session_id`、`project_path` 做范围限制，`segment`、`start` 判定先后，`timestamp` 用于时间查询，`stable_ref` 回查原文。它们过滤不活动分段、继承记录及策略标记的隐藏、镜像和元信息。
 
 | 视图 | 专有列及用途 |
 | --- | --- |
 | `tool_calls` | `name` 和 `file_path` 便于筛选，`input_json` 暴露参数。原始传入值无法解析成 JSON 时，会编码为 JSON 字符串。 |
-| `tool_results` | `tool_call_id` 指向 tool_calls.id，`content` 还原结果文本，`is_error` 来自 failed。 |
+| `tool_results` | `tool_use_id` 与 `tool_call_id` 均指向 tool_calls.id，`file_path` 取配对调用的路径，`content` 还原结果文本，`is_error` 来自 failed。 |
 | `tool_approvals` | `tool_call_id` 指向调用事件，`decision` 取自审批链接的 payload。没有审批记录只能说明未观察到。 |
 | `record_calls` | 旧接口按 `record_id`、`call_id` 和 `kind` 去重，kind 还原为 tool_call、tool_call_output 或 link_kind。可用于找原文，但会合并同记录同编号同类的块。 |
 | `tool_facts` | 旧接口直接投影 `record_id`、`ordinal`、`kind`、`call_id`、`name`、`file_path`、`failed`，仅保留调用与结果。图的工具证明还会回查原文。 |
@@ -193,6 +207,7 @@ erDiagram
 | `agent_id` | 子会话标识，供反向查父会话。跨来源比较必须带 source。 |
 | `project_path` | 观测这条关系的记录归属。避免把另一个项目中同名的子会话当作已收录。 |
 | `parent_tool_use_id` | 当前从 Codex 派发事件提取的原生调用编号。两端都观测到关系时优先选择带编号的证据。 |
+| `agent_type`、`description` | 从所引用的派发或子会话头提取。Codex 有任务提示时优先采用，缺失时可显示昵称。 |
 | `indexed` | 在 sessions 内是否找到同来源、同项目的子会话。两边项目均未知时也可能匹配。0 不表示派发失败。 |
 | `timestamp` | 被选中证据的时间，未必是子任务真正开始的时间。 |
 | `stable_ref` | 指向被选中的派发记录或会话头，允许在子日志尚未到达时核查关系。 |
@@ -205,7 +220,7 @@ erDiagram
 | --- | --- |
 | `workflow_versions` | `segment` 是侧文件相对路径，`sha256` 区分同路径的不同字节版本，两者联合主键。`session` 来自所属目录，`run_id` 来自文件内 runId，分别用于归属和业务查询。`raw` 保存整个文件以便重放旧版本。 |
 | `workflow_meta` | 以 `segment`、`sha256` 定位版本。`name`、`timestamp`、`status` 在导入时解析，供展示和筛选。 |
-| `workflow_agent_states` | 以 `segment`、`sha256`、`agent_id` 为主键。每个版本仅保存该成员最后一条进度的 `label` 和 `state`。完整进度可用 `resolve(stable_ref)` 读取。 |
+| `workflow_agent_states` | 以 `segment`、`sha256`、`agent_id` 为主键。每个版本仅保存该成员最后一条进度的 `label` 和 `state`。同一条进度中的阶段、模型、时长、Token 和工具计数也按原值保存，完整进度可用 `resolve(stable_ref)` 读取。 |
 | `workflow_heads` | `segment` 为主键，`sha256` 指向此文件当前发布版本。更新头部即可切换当前状态，无需删除旧版。 |
 | `workflow_refs` | `stable_ref` 是主键，使用独立的 workflow 引用前缀，按来源 claude、`segment`、`sha256` 生成。后两列用于反向定位版本。 |
 
@@ -214,6 +229,8 @@ erDiagram
 | `workflow_runs` | 将 heads 与 versions 关联。`source` 固定 claude，`session`、`run_id` 定位任务，`segment`、`sha256` 定位版本。`name`、`timestamp`、`status` 来自 workflow_meta，时间保留来源格式。 |
 | `workflows` | 把 session、name 分别改名为 `session_id`、`workflow_name`，沿用 source、run_id、timestamp、status、segment、sha256。`stable_ref` 可引用当前版本，`project_path` 取相邻主日志的首条记录，找不到时留空，避免借用别处的同名会话。 |
 | `workflow_agents` | `source`、`session_id`、`project_path`、`run_id` 定位任务，`stable_ref` 绑定具体工作流版本。`agent_id` 是进度条目中的短编号，`agent_session_id` 拼成子会话标识。`label` 用于展示，`state` 取该版本数组里同一 agent 最后一次出现的状态。 |
+
+`workflows.parent_tool_use_id` 只在所属主日志中有唯一已配对的 Workflow 调用，且结果包含完整的 Run ID 行时返回原生调用编号。`task_id`、`duration_ms`、`total_tokens` 来自当前快照，`agent_count` 统计不同成员。`workflow_agents` 还可查询 `phase`、`model`、`duration_ms`、`tokens` 和 `tool_calls`。
 
 ## 6. 增量发布与 Graph View
 
@@ -283,6 +300,8 @@ v3 将 v2 的 19 列通用行缩成 8 列，新增两张按需写入的表。这
 索引也有写入成本。`messages_by_time` 服务角色与倒序时间查询，`event_keys` 仅索引 Codex event，`records_pending_attribution` 只索引待补归属记录。`sessions_by_space`、`records_by_space` 支持项目范围查找。`event_calls`、`event_failures`、`event_files` 分别支持调用编号、失败事件、文件路径查找。后两项是否值得长期保留，应看真实查询频率与执行计划。
 
 ### 如何复核
+
+- [核心 SQL 兼容测试](../test/logical-schema.test.mjs)覆盖会话目录、工具失败、父子消息、用量去重和摘要邻居。
 
 - [字段、升级及回滚测试](../test/history-schema.test.mjs)检查原文列、工具角色、重复迁移、旧图增量和损坏回滚。
 - [逻辑可见性测试](../test/logical-primitives.test.mjs)检查镜像、隐藏项、继承和旧库只读行为。

@@ -1,6 +1,6 @@
 import { readDelta, type Cursor } from './delta.js';
 import { prepareHistory } from './schema.js';
-import { recordWriter, normalizedProject } from './foundation.js';
+import { messageUuid, recordWriter, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
 import { lines } from '../adapters/contract.js';
 import { regularFile } from '../adapters/discovery.js';
@@ -101,7 +101,7 @@ export function importDirectory(
       return { segment: name, header: prior.find((row) => row.segment === name) };
     }
     const index = db.prepare('INSERT INTO messages_fts(rowid,body) VALUES(?,?)');
-    const knownSpace = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
+    const knownSpace = db.prepare('SELECT project_path FROM session_index WHERE source=? AND id=?');
     const seenSegment = db.prepare(
       'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND project_path IS NOT NULL LIMIT 1',
     );
@@ -289,19 +289,20 @@ export function migratePenguinToolNames(db: DatabaseSync) {
   const adapter = adapterFor('penguin');
   const current = db.prepare('SELECT body FROM messages_fts WHERE rowid=?');
   const index = db.prepare('INSERT OR REPLACE INTO messages_fts(rowid,body) VALUES(?,?)');
-  const calls = select<{ id: number; raw: Uint8Array }>(
+  const calls = select<{ id: number; source: string; session: string; segment: string; start: number; raw: Uint8Array }>(
     db,
-    "SELECT id, raw FROM records WHERE source='penguin' AND kind='tool_call'",
+    "SELECT id,source,session,segment,start,raw FROM records WHERE source='penguin' AND kind='tool_call'",
   );
-  for (const { id, raw } of calls.iterate()) {
+  for (const key of calls.iterate()) {
+    const { id, raw } = key;
     const row = JSON.parse(Buffer.from(raw).toString());
     const parsed = adapter.parse(row);
     if (!parsed.records.some((r) => r.kind === 'tool_call' && r.name)) continue;
     const prior = current.get(id);
     if (prior?.body === parsed.searchText) continue;
     index.run(id, parsed.searchText);
-    if (!prior) db.prepare(`INSERT OR IGNORE INTO transcript_messages(record_id,hidden,meta,cwd,content_kind)
-      VALUES(?,0,0,?,'tool_call')`).run(id, parsed.cwd);
+    if (!prior) db.prepare(`INSERT OR IGNORE INTO transcript_messages(record_id,hidden,meta,cwd,content_kind,uuid)
+      VALUES(?,0,0,?,'tool_call',?)`).run(id, parsed.cwd, messageUuid(key));
   }
 }
 

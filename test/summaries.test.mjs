@@ -35,6 +35,15 @@ test('recorded summaries preserve native source, scope and original bytes across
     importDirectory(db,dir,source);
     expected.set(source,Buffer.from(lines.at(-1)));
   }
+  const recorded = db.prepare('SELECT * FROM summaries ORDER BY source').all();
+  assert.deepEqual(recorded.map(r => [r.source, r.content]), [
+    ['claude', 'Earlier tests passed.'], ['codex', 'Previously discussed storage.'],
+    ['dsh', 'Resume tests.'], ['penguin', '[context_summary]\nKept SQLite.'],
+  ]);
+  for (const row of recorded) {
+    assert.ok(row.id && row.stable_ref);
+    assert.equal(row.session_id, 's');
+  }
   const api=evidence(db);
   const summaries=api.summaries('s');
   assert.equal(summaries.length,4);

@@ -1,3 +1,4 @@
+import type { messageUsage } from './message-usage.js';
 import type { ToolEvent } from './tools.js';
 
 export type Speaker = 'user' | 'assistant' | 'tool' | 'system' | 'unknown';
@@ -14,6 +15,9 @@ export type RowRecord =
 
 export interface ParsedTranscript {
   nativeType?: string;
+  usage?: ReturnType<typeof messageUsage>;
+  usageId?: string;
+  sidechain?: boolean;
   // Native message IDs can also identify a row containing only tool blocks.
   nativeId?: string;
   parentId?: string;

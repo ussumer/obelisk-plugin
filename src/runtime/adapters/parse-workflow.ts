@@ -3,7 +3,7 @@ export interface Workflow {
   name: string | null;
   status: string | null;
   timestamp: string | null;
-  agents: Map<string, { label: string | null; state: string | null }>;
+  agents: Map<string, ReturnType<typeof agentState>>;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -12,6 +12,18 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function text(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
+}
+
+function count(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function agentState(item: Record<string, unknown>) {
+  return {
+    label: text(item.label), state: text(item.state),
+    phase: text(item.phaseTitle), model: text(item.model),
+    durationMs: count(item.durationMs), tokens: count(item.tokens), toolCalls: count(item.toolCalls),
+  };
 }
 
 export function parseWorkflow(input: unknown): Workflow | null {
@@ -24,7 +36,7 @@ export function parseWorkflow(input: unknown): Workflow | null {
     for (const item of input.workflowProgress) {
       if (!isObject(item) || item.type !== 'workflow_agent') continue;
       if (typeof item.agentId !== 'string' || !item.agentId) continue;
-      agents.set(item.agentId, { label: text(item.label), state: text(item.state) });
+      agents.set(item.agentId, agentState(item));
     }
   }
   return {

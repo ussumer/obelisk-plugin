@@ -71,10 +71,18 @@ export interface NativeRecord {
   subtype?: string;
   summary?: string;
   content?: string | ContentBlock[];
+  isSidechain?: boolean;
   isMeta?: boolean;
   isCompactSummary?: boolean;
   interruptedMessageId?: string;
-  message?: { id?: string; role?: string; content?: string | ContentBlock[]; isMeta?: boolean };
+  message?: {
+    id?: string;
+    role?: string;
+    content?: string | ContentBlock[];
+    isMeta?: boolean;
+    model?: unknown;
+    usage?: Record<string, unknown>;
+  };
   payload?: {
     new_thread_id?: string;
     source?: string | { subagent?: { thread_spawn?: { parent_thread_id?: string }; parent_thread_id?: string } };
@@ -102,6 +110,7 @@ export interface NativeRecord {
   data?: {
     role?: string;
     source?: { kind?: string };
+    usage?: Record<string, unknown>;
     content?: ContentBlock[];
     name?: string;
     arguments?: unknown;
@@ -110,7 +119,7 @@ export interface NativeRecord {
     isError?: boolean;
     message?: {
       role?: string;
-      source?: { callId?: string };
+      source?: { callId?: string; model?: unknown };
       content?: ContentBlock[];
       isError?: boolean;
       toolCallId?: string;

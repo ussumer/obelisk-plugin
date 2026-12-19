@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { stableReference } from '../skills/history-research/scripts/store/foundation.js';
 import { prepareHistory } from '../skills/history-research/scripts/store/schema.js';
 
 const session = 'parent/agent-x';
@@ -97,7 +98,7 @@ test('v1 migration backfills native transcript fields without replaying the arch
   versionOne(db);
   const before = published(db);
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 5);
   assert.deepEqual(published(db), before);
   const message = db.prepare('SELECT * FROM messages WHERE record_id=17').get();
   assert.equal(message.text, '检查\nthen compare');
@@ -173,7 +174,7 @@ test('a failed transcript backfill rolls back schema, views and data, then permi
   assert.equal(db.prepare('SELECT text FROM messages').get().text, searchText);
   db.exec('DROP TRIGGER stop_backfill');
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 5);
   assert.deepEqual(published(db), before);
 });
 
@@ -181,17 +182,23 @@ test('v2 separates Codex mirrors without rewriting evidence, FTS or published to
   using db = new DatabaseSync(':memory:');
   versionOne(db);
   db.exec(`PRAGMA user_version=2;
+    ALTER TABLE tool_events ADD COLUMN path TEXT;
     ALTER TABLE record_meta ADD COLUMN cwd TEXT;
     ALTER TABLE record_meta ADD COLUMN native_id TEXT;
     ALTER TABLE record_meta ADD COLUMN parent_id TEXT;
     ALTER TABLE record_meta ADD COLUMN content_kind TEXT;
     ALTER TABLE record_meta ADD COLUMN text_override TEXT;
     UPDATE record_meta SET text_override='spoken',content_kind='message' WHERE record_id=17;
-    INSERT INTO raw_records VALUES
-      (18,'codex','s','log',0,2,'a',x'7b7d','a'), (19,'codex','s','log',2,4,'b',x'7b7d','b');
-    INSERT INTO ingest_changes VALUES
-      (32,'record','a','codex','s',NULL), (33,'record','b','codex','s',NULL);
-    INSERT INTO record_meta(record_id,ingest_seq,native_role,role,form,text_key,hidden,meta)
+    UPDATE record_meta SET native_id='m2' WHERE record_id=17;`);
+  const raw = Buffer.from('{}');
+  const sha256 = createHash('sha256').update(raw).digest('hex');
+  for (const [id, start] of [[18, 0], [19, 2]]) {
+    const ref = stableReference({ source: 'codex', session: 's', segment: 'log', start, sha256 });
+    db.prepare("INSERT INTO raw_records VALUES(?,'codex','s','log',?,?,?,?,?)")
+      .run(id, start, start + raw.length, sha256, raw, ref);
+    db.prepare("INSERT INTO ingest_changes VALUES(?,'record',?,'codex','s',NULL)").run(id + 14, ref);
+  }
+  db.exec(`INSERT INTO record_meta(record_id,ingest_seq,native_role,role,form,text_key,hidden,meta)
       VALUES(18,32,'user','user','response','same',0,0),(19,33,'user','user','event','same',0,0);
     INSERT INTO messages_fts(rowid,body) VALUES(18,'question'),(19,'question')`);
   const before = published(db);
@@ -203,4 +210,29 @@ test('v2 separates Codex mirrors without rewriting evidence, FTS or published to
     ['spoken', 'question']);
   assert.equal(db.prepare('SELECT visibility FROM all_messages WHERE record_id=18').get().visibility, 'duplicate');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('v4 upgrade keeps published IDs, rebuilds the catalog and rejects corrupted input atomically', () => {
+  using db = new DatabaseSync(':memory:');
+  versionOne(db, { message: { role: 'assistant', content: 'spoken', model: 'm', usage: { output_tokens: 9 } } });
+  db.exec(`PRAGMA user_version=4;
+    ALTER TABLE tool_events ADD COLUMN path TEXT;
+    CREATE TABLE workflow_agent_states(segment,sha256,agent_id,label,state);
+    CREATE TABLE transcript_messages(record_id INTEGER PRIMARY KEY,hidden,meta,cwd,native_id,parent_id,content_kind,text_override);
+    INSERT INTO transcript_messages VALUES(17,0,0,'/work/sub','m2','m1','message','spoken');
+    CREATE TABLE codex_mirrors(record_id,session,role,form,text_key,prompt_key);`);
+  const before = published(db);
+  db.exec("UPDATE raw_records SET raw=x'00'");
+  assert.throws(() => migrate(db), /Invalid archived bytes/);
+  assert.equal(db.prepare("SELECT type FROM sqlite_master WHERE name='sessions'").get().type, 'table');
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 4);
+  db.prepare('UPDATE raw_records SET raw=?').run(before.raw[0].raw);
+  migrate(db);
+  migrate(db);
+  assert.deepEqual(published(db), before);
+  const row = db.prepare(`SELECT m.uuid,m.model,m.output_tokens,s.message_count,c.message_uuid
+    FROM messages m JOIN sessions s ON s.source=m.source AND s.id=m.session_id
+    JOIN tool_calls c USING(record_id)`).get();
+  assert.ok(row.uuid);
+  assert.deepEqual([row.model, row.output_tokens, row.message_count, row.message_uuid], ['m', 9, 1, row.uuid]);
 });

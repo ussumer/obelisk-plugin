@@ -59,10 +59,12 @@ export async function checkInstallation(bundle, home) {
   assert.equal(result.evidence[0].text, request);
   const tools = join(cwd, 'tools.mjs');
   writeFileSync(tools, `export default ({ sql }) => sql(
-    "SELECT m.text,m.search_text,c.path FROM messages m JOIN tool_calls c USING(record_id)"
+    \`SELECT m.text,m.search_text,c.path,s.title,s.message_count FROM messages m
+     JOIN tool_calls c ON c.message_uuid=m.uuid
+     JOIN sessions s ON s.source=m.source AND s.id=m.session_id\`
   )`);
   assert.deepEqual(JSON.parse(run([query, tools])), [
-    { text: null, search_text: 'read\nnotes.txt', path: '["payload"]' },
+    { text: null, search_text: 'read\nnotes.txt', path: '["payload"]', title: request, message_count: 2 },
   ]);
   const files = readdirSync(env.OBELISK_DATA_HOME, { recursive: true });
   assert.ok(files.some((name) => name.endsWith('history.sqlite')));
