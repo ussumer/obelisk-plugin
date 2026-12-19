@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.12.2
+version: 2026.12.19.1
 description: 用 JS 和 SQLite 检索当前工作区的 Penguin、Codex、Claude Code 和 DSH 原始会话，追溯决策、工具结果和跨月变化。
 ---
 
@@ -18,6 +18,7 @@ export default ({ fts, resolve, toolChain }) => {
 
 - `sql(statement,...bindings)` 执行参数化 SQL。查 `sessions` 的来源、项目、分支与起止时间。查 `records` 的时间、role、speaker、stable_ref 和原文。跨月查询用带时区的半开区间。
 - `fts(expression, {limit, projectPath, includeHidden, includeMeta})` 接受 FTS5 表达式，默认上限为 20。先按可见性和可选的项目路径筛选，再按相关性和入库顺序取 limit 条。两次真实发言即使字节相同，也有各自的引用。
+- 中文连续文本的分词可能导致漏查。索引未命中时可用 `fts(["数据库", "本地文件"], {limit: 10})` 扫描正文，按命中的不同字面片段数、再按入库时间从新到旧排序。数组最多 32 项，区分大小写，沿用可见性和项目过滤。大库扫描较慢。
 - `sessionWindow(ref, before, after, options)` 在同一来源、会话和项目中按原始分段与字节位置取邻居，默认前后各 3 条。两侧只计符合可见性规则的记录，审批等没有全文正文的上下文也可返回。已知但本次不可见的锚点返回空数组，未知引用报错。
 - 两个原语默认只看逻辑记录中的普通可见记录。`includeHidden: true` 包含 hidden 和 duplicate，`includeMeta: true` 包含元信息；一行同时具有两类标记时要同时开启。选项始终限于 DSH 活动代际的自身记录。
 - `resolve(stable_ref)` 校验并返回整条原始 Buffer，包括行尾。已知的隐藏行、继承种子或旧代际引用仍可取证。`toolChain(source,session,...callIds)` 按调用 ID 获取调用链引用。
@@ -64,7 +65,7 @@ node "$SKILL/scripts/query.mjs" --graph /path/to/history.sqlite ./review.mjs
 node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 ~~~
 
-- `research.mjs` 返回证据和引用。默认 `auto`，列举、对比和跨月追踪可显式用 `coverage` 保留两轮原文候选的顺序。点查可选 `point`。强命中且无争议、关系探索未截断时，点查可缩小原文召回。查看 `reason`、`rawLimit`、`searchTruncated`、`graphTruncated` 和 `rawMayHaveMore`。去掉 `--graph` 可运行原文对照。
+- `research.mjs` 返回证据和引用。默认 `auto`，列举、对比和跨月追踪可显式用 `coverage` 保留两轮原文候选的顺序。点查可选 `point`。强命中且无争议、关系探索未截断时，点查可缩小原文召回。初始候选截断时，只有精确命名且已扩查同主题版本的主体可走缩减路径。查看 `reason`、`rawLimit`、`searchTruncated`、`graphTruncated` 和 `rawMayHaveMore`。去掉 `--graph` 可运行原文对照。
 - 命名主体可沿提及最多查四跳。v12 点查还会在短引文中按完整名称补查漏提及的主体（`subject_candidate`），并从依赖主题找后续用户声明（`condition_candidate`）。两者都是查证线索。先核对各步原文、时间、条件和异议，再判断是否同一实体、条件是否生效。先后出现不代表自动替代，遇到同名、多义或证据缺口可追加 `coverage`。
 - `downstream.mjs` 不带参数时展示概览。传主题名或 `topic:` 开头的主题 ID，可一次查出明确的单次替代及其下游依赖。用 `context[].roles` 核对变动前后、依赖项和边的原文。多个替代、证据不完整或后继有争议时回退原文。第二个可选参数为回退用的 FTS5 表达式，第三个参数传 `trace` 可查看调用明细。
 

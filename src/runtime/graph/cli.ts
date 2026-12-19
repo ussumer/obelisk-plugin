@@ -56,7 +56,7 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
     !['build', 'refresh', 'status', 'extract', 'update'].includes(command)
   )
     throw new Error(
-      'Expected graph build|refresh|status|extract|update|freeze or crystal sync|list|show|confirm|dismiss|reevaluate',
+      'Expected graph build|refresh|status|extract|update|freeze or crystal synthesize|sync|list|show|confirm|dismiss|reevaluate',
     );
   const flags = new Map<string, string>();
   const valid = [

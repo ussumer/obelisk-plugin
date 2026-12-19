@@ -32,7 +32,7 @@ if (command === 'graph') {
   await graphMain(database, args);
 } else if (!database || arity.get(command) !== args.length) {
   console.error(
-    'Usage: node trace.mjs {track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',
+    'Usage: node trace.mjs {migrate DB | graph COMMAND [OPTIONS] | track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',
   );
   process.exit(2);
 } else if (command === 'query') {

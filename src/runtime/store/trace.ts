@@ -2,6 +2,7 @@ import type { WorkspaceCache } from './workspace-cache.js';
 import { matchesCursor, readDelta, type Cursor } from './delta.js';
 import { foundation, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
+import type { Projection } from '../adapters/contract.js';
 import { type NativeRecord, select } from '../types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { setupDshViews, prepareDshViews, logicalView } from '../dsh-seeds.js';
@@ -115,9 +116,9 @@ export function importDirectory(
     ) : undefined;
     let added = 0;
     function ingest(
-      session: string, segment: string, start: number, raw: Buffer, row: NativeRecord, inherited?: string,
+      session: string, segment: string, start: number, raw: Buffer, row: NativeRecord,
+      projection: Projection, inherited?: string,
     ) {
-      const projection = adapter.normalize(row);
       if (workspace && projection.projectPath && !withinWorkspace(projection.projectPath, workspace))
         throw new Error('Record belongs to another workspace');
       if (workspace && projection.projectPath) projection.projectPath = workspace;
@@ -194,8 +195,9 @@ export function importDirectory(
         if (adapter.nativeRecords) {
           // Each native row carries its own workspace and immutable native coordinate.
           for (const item of adapter.nativeRecords(file)) {
-            if (workspace && !sameWorkspace(adapter.normalize(item.row).projectPath, workspace)) continue;
-            ingest(item.session, path + '/' + item.segment, item.start, item.raw, item.row);
+            const projection = adapter.normalize(item.row);
+            if (workspace && !sameWorkspace(projection.projectPath, workspace)) continue;
+            ingest(item.session, path + '/' + item.segment, item.start, item.raw, item.row, projection);
           }
           db.exec('RELEASE trace_file');
           continue;
@@ -275,7 +277,7 @@ export function importDirectory(
         for (const entry of entries) {
           const { row, raw } = entry;
           const start = base + entry.start;
-          ingest(session, segment, start, raw, row, inherited);
+          ingest(session, segment, start, raw, row, adapter.normalize(row), inherited);
         }
         checkpoint.run(
           root,
@@ -340,13 +342,15 @@ export function migratePenguinToolNames(db: DatabaseSync) {
 
 export function search(db: DatabaseSync, phrase: string, source: string | null = null) {
   const view = prepareRetrieval(db);
-  return db
-    .prepare(
-      `SELECT ${fields}, kind, body FROM messages JOIN ${view} r ON r.id=messages.rowid
-    JOIN retrieval_policy p ON p.record_id=r.id
-    WHERE messages MATCH ? AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?) ORDER BY rank, source, session, segment, start`,
-    )
-    .all('"' + phrase.replaceAll('"', '""') + '"', source, source);
+  const literal = /\p{Script=Han}/u.test(phrase);
+  const match = literal ? 'instr(body,?)>0' : 'messages MATCH ?';
+  const order = literal ? '' : 'rank,';
+  return db.prepare(
+    `SELECT ${fields}, kind, body FROM messages JOIN ${view} r ON r.id=messages.rowid
+     JOIN retrieval_policy p ON p.record_id=r.id
+     WHERE ${match} AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?)
+     ORDER BY ${order} source, session, segment, start`,
+  ).all(literal ? phrase : '"' + phrase.replaceAll('"', '""') + '"', source, source);
 }
 
 export function callRecords(db: DatabaseSync, session: string, callId: string, source = 'penguin') {

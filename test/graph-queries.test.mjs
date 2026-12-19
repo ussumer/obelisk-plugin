@@ -251,6 +251,30 @@ test('a directional two-hop route preserves its intermediate ID, cap and exact r
   );
 });
 
+test('Chinese fragments survive unicode61 token boundaries in the installed Skill and CLI', (t) => {
+  const { cwd, env, run, query } = fixture(t);
+  const decision = '我们把数据库换成了本地文件，因为部署时不能依赖外部服务。';
+  writeFileSync(join(env.OBELISK_PENGUIN_ROOT, 'han.jsonl'),
+    line({ type: 'session_meta', payload: { session_id: 'han', workspace: cwd } }) +
+    [decision, '参见数据库备份。'].map(text =>
+      line({ type: 'model_msg', payload: { type: 'message', role: 'user', text } })).join(''));
+  const example = join(dirname(runner), '../examples/research.mjs');
+  for (const question of ['数据库', '为什么把数据库换成了本地文件？']) {
+    const report = run([], example, [question]);
+    assert.ok(report.evidence.some(row => row.text === decision));
+  }
+  const result = query([], String(({ fts }) => [
+    fts(['数据库', '本地文件', '数据库'], { limit: 1 })[0].excerpt,
+    fts(['数据库'], { projectPath: '/another' }),
+    fts(['数据库'], { limit: 0 }),
+    fts('"数据库"'),
+  ]));
+  assert.deepEqual(result, [decision, [], [], []]);
+  const history = join(env.OBELISK_DATA_HOME, 'projects', createHash('sha256').update(cwd).digest('hex'), 'history.sqlite');
+  const hits = JSON.parse(execFileSync(process.execPath, [join(root, 'trace.mjs'), 'search', history, '数据库']));
+  assert.equal(hits.length, 2);
+});
+
 // Exercise the installed example against a real published graph. Only the
 // extraction proposals are controlled. Both readers still use native FTS.
 async function researchFixture(t, rows) {
@@ -351,6 +375,16 @@ test('research: follow missing mentions, preserve both versions, reject partial 
   assert.equal(new Set(result.evidence.map((r) => r.ref)).size, result.evidence.length);
 });
 
+test('research: a truncated keyword-only seed search cannot shrink the raw evidence budget', async (t) => {
+  const search = await researchFixture(t, Array.from({ length: 6 }, (_, i) =>
+    ['Beacon' + i, 'rollout', 'Beacon' + i + ' uses Lighthouse.']));
+  const result = search('Lighthouse');
+  assert.equal(result.searchTruncated, true);
+  assert.equal(result.reason, 'incomplete_search');
+  assert.equal(result.rawLimit, 40);
+  assert.equal(result.evidence.length, 6);
+});
+
 test('research: truncated depth and high fanout preserve both full raw passes', async (t) => {
   const search = await researchFixture(t, [
     ['Trailroot', 'map', 'Trailroot goes to Alder.'],
@@ -423,7 +457,7 @@ test('one explicit workspace update, condition search, attribution of partial ga
     JSON.parse(
       execFileSync(
         process.execPath,
-        ['--import', stub, join(dirname(runner), 'cli.js'), 'graph', 'update', ...params],
+        ['--import', pathToFileURL(stub).href, join(dirname(runner), 'cli.js'), 'graph', 'update', ...params],
         {
           cwd,
           env: {
@@ -462,6 +496,7 @@ test('one explicit workspace update, condition search, attribution of partial ga
   );
   const script = join(dirname(runner), '../examples/research.mjs');
   const point = run(['--graph'], script, ['Which export format?']);
+  assert.equal(point.searchTruncated, true);
   assert.equal(point.reason, 'focused');
   assert.ok(point.evidence.some((r) => r.link === 'condition_candidate' && r.text.includes('adapter')));
   const all = run(['--graph'], script, ['List all export format entries']);
@@ -551,9 +586,8 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
   };
   await graphMain('build', args);
   await graphMain('extract', [...args, '--max-calls', '3'], adapter);
-  const writer = new DatabaseSync(graph);
+  using writer = new DatabaseSync(graph);
   writer.exec('PRAGMA journal_mode=WAL');
-  t.after(() => writer.close());
   const read =
     "({graph:g,resolve})=>{const h=g.claimHistory('revision').versions.items[0];const s=g.drillDown(h.id).evidence.items[0];return [g.graphOverview().head,s.ref_type,resolve(s.stable_ref).toString('hex')]}";
   const objection = query(
@@ -596,6 +630,9 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     const names = (q) => api.searchGraph(q, { kind: 'entity' }).items.map((hit) => hit.subject);
     assert.deepEqual(names('What is the current residence of Alex?'), ['City residence Alex']);
     assert.deepEqual(names('^Alex'), ['City residence Alex']);
+    writer.exec("INSERT INTO entity VALUES('han','本地数据库迁移')");
+    assert.deepEqual(names('数据库'), ['本地数据库迁移']);
+    assert.deepEqual(api.searchGraph('数据库', { kind: 'entity', before: '2026-01-01' }).items, []);
     const entityHits = (options = {}) => api.searchGraph('atlas', { kind: 'entity', ...options }).items;
     writer.exec("INSERT INTO entity VALUES('atlas-node','Atlas')");
     assert.equal(entityHits()[0].id, 'atlas-node');

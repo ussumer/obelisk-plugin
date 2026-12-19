@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { primitives } from '../skills/history-research/scripts/primitives.js';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,6 +31,7 @@ test('DSH seeded children contribute only their own evidence, including across i
   assert.deepEqual(api.search('copied'),[]);
   assert.deepEqual(search(db,'nested'),[]);
   assert.deepEqual(callRecords(db,'child','dup','dsh'),[]);
+  assert.deepEqual(primitives(db).toolChain('dsh', 'child', 'dup'), []);
   assert.equal(api.search('native').length,1);
   assert.equal(api.subagents('parent')[0].messageCount,1);
   const citation=api.session('dsh','child');

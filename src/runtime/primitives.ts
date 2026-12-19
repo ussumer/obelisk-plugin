@@ -28,16 +28,33 @@ export function visible(row: Record<string, SQLOutputValue>, options: Visibility
 }
 
 export function primitives(db: DatabaseSync, preparedView?: ReturnType<typeof prepareRetrieval>) {
-  function fts(expression: string, options: Visibility & { limit?: number; projectPath?: string | null } = {}) {
+  function fts(
+    expression: string | string[],
+    options: Visibility & { limit?: number; projectPath?: string | null } = {},
+  ) {
     const { limit = 20, projectPath = null } = options;
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Expected nonnegative limit');
-    return db
-      .prepare(
-        `SELECT r.stable_ref,r.source,r.session,r.project_path,r.speaker,r.timestamp,
-      snippet(messages,0,'[',']','…',24) AS excerpt FROM messages JOIN ${eligibleRecords(preparedView ?? prepareRetrieval(db), options)} r ON r.id=messages.rowid
-      WHERE messages MATCH ? AND (? IS NULL OR r.project_path=?) ORDER BY rank,r.ingest_seq LIMIT ?`,
-      )
-      .all(expression, projectPath, projectPath, limit);
+    const records = eligibleRecords(preparedView ?? prepareRetrieval(db), options);
+    const columns = 'r.stable_ref,r.source,r.session,r.project_path,r.speaker,r.timestamp';
+    const from = `FROM messages JOIN ${records} r ON r.id=messages.rowid`;
+    const project = '(? IS NULL OR r.project_path=?)';
+    // unicode61 treats a run of Han characters as one token. Explicit literal
+    // searches can trade a full scan for recall without interpreting FTS syntax.
+    if (Array.isArray(expression)) {
+      if (expression.length > 32 || expression.some((s) => typeof s !== 'string' || !s.trim()))
+        throw Error('Expected up to 32 nonempty literal terms');
+      if (!expression.length || !limit) return [];
+      return db.prepare(
+        `SELECT ${columns},substr(body,max(1,min(instr(body,t.value))-60),160) AS excerpt
+         ${from} CROSS JOIN json_each(?) t
+         WHERE ${project} AND instr(body,t.value)>0 GROUP BY r.id
+         ORDER BY count(*) DESC,r.ingest_seq DESC LIMIT ?`,
+      ).all(JSON.stringify([...new Set(expression)]), projectPath, projectPath, limit);
+    }
+    return db.prepare(
+      `SELECT ${columns},snippet(messages,0,'[',']','…',24) AS excerpt
+       ${from} WHERE messages MATCH ? AND ${project} ORDER BY rank,r.ingest_seq LIMIT ?`,
+    ).all(expression, projectPath, projectPath, limit);
   }
 
   function sessionWindow(ref: string, before = 3, after = 3, options: Visibility = {}) {
@@ -71,7 +88,7 @@ export function primitives(db: DatabaseSync, preparedView?: ReturnType<typeof pr
     return db
       .prepare(
         `SELECT r.stable_ref,r.source,r.session,r.project_path,r.speaker,r.timestamp,c.call_id,c.kind
-      FROM record_calls c JOIN records r ON r.id=c.record_id
+      FROM record_calls c JOIN ${preparedView ?? prepareRetrieval(db)} r ON r.id=c.record_id
       WHERE r.source=? AND r.session=? AND c.call_id IN (SELECT value FROM json_each(?))
       ORDER BY r.segment,r.start,c.kind`,
       )

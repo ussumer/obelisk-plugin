@@ -226,16 +226,16 @@ export default function research(api, [question, intent = 'auto'] = []) {
       const conflict =
         chosen.some((r) => r.state === 'disputed') ||
         rows.some((r) => ['challenges', 'contradicts'].includes(r.via));
-      focused = !extensive && specific && !conflict && !truncated && refs.size > 0;
-      reason = extensive
-        ? 'coverage'
-        : conflict
-          ? 'dispute'
-          : truncated
-            ? 'incomplete_links'
-            : focused
-              ? 'focused'
-              : 'weak_match';
+      if (extensive) reason = 'coverage';
+      else if (conflict) reason = 'dispute';
+      else if (truncated) reason = 'incomplete_links';
+      // Named anchors expand to all versions of the same subject and topic
+      // above. A truncated list of keyword-only seeds has no such guarantee.
+      else if (searchTruncated && !named.length) reason = 'incomplete_search';
+      else if (specific && refs.size) {
+        focused = true;
+        reason = 'focused';
+      }
     }
   }
   function read(ref, via) {
@@ -256,8 +256,23 @@ export default function research(api, [question, intent = 'auto'] = []) {
     return context.get(ref).text;
   }
   const limit = focused ? 8 : 40;
-  const initial = terms.length ? api.fts(expression(terms), { limit }) : [];
-  const seeds = initial.map((hit) => read(hit.stable_ref, 'fts'));
+  let initial = terms.length ? api.fts(expression(terms), { limit }) : [];
+  // Only scan the archive after an indexed miss. Keep short search terms
+  // intact: ICU can split a noun such as 数据库 into 数据 and 库.
+  let literalScan = false;
+  if (!initial.length && /\p{Script=Han}/u.test(question)) {
+    const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+    const literals = terms.flatMap((term) => {
+      if (!/\p{Script=Han}/u.test(term)) return [];
+      if (term.length <= 4) return [term];
+      return [...segmenter.segment(term)]
+        .filter((part) => part.isWordLike && part.segment.length > 1)
+        .map((part) => part.segment);
+    });
+    literalScan = literals.length > 0;
+    if (literalScan) initial = api.fts([...new Set(literals)].slice(0, 32), { limit });
+  }
+  const seeds = initial.map((hit) => read(hit.stable_ref, literalScan ? 'substring' : 'fts'));
   const phrases = new Set();
   for (const text of seeds.slice(0, 12)) {
     for (const [s] of text.matchAll(/\b[\p{Lu}][\p{L}'’-]*(?:\s+[\p{Lu}][\p{L}'’-]*)*/gu)) {
@@ -272,10 +287,11 @@ export default function research(api, [question, intent = 'auto'] = []) {
   // Keep the full raw prefix on coverage requests. Reserve the first raw
   // hit for point lookups and expose later condition witnesses before a cap
   // can crowd them out, even when the graph contains an open dispute.
+  // Reserve two FTS calls, search, pointers, a dependency check, two
+  // condition lookups and the optional literal scan. Each new ref costs one resolve.
+  const maxReads = 96 - 7 - Number(literalScan);
   for (const ref of new Set([...later, ...refs.keys()])) {
-    // Reserve up to seven calls for FTS (2), search (1), pointers (1),
-    // dependency checks (1) and condition expansion (2) within 96 calls.
-    if (!focused && context.size >= 89 && !context.has(ref)) {
+    if (context.size >= maxReads && !context.has(ref)) {
       truncated = true;
       break;
     }

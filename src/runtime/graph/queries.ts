@@ -218,13 +218,13 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
     const boost = crystals
       ? "CASE WHEN n.kind='crystal' AND EXISTS(SELECT 1 FROM crystal_version v WHERE v.id=n.id AND v.status='confirmed') THEN 1.1 ELSE 1 END"
       : '1';
-    const run = (match: string, values: string[]) =>
+    const run = (match: string, values: string[], ranking = score) =>
       many(
         source +
           'SELECT n.*, ' +
           time +
           ' AS visible_time, ' +
-          score +
+          ranking +
           ' * ' +
           boost +
           ' AS rank FROM ' +
@@ -263,13 +263,18 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
         rows = run('graph_fts MATCH ?', [quoted.join(' AND ')]);
         if (!rows.length && quoted.length > 1) rows = run('graph_fts MATCH ?', [quoted.join(' OR ')]);
       }
-    } else if (terms.length) {
+    }
+    // A literal Han fragment may lie inside a single unicode61 token.
+    // Reuse the same type, time and evidence filters on this slower path.
+    if (terms.length && (!indexed || (!rows.length && /\p{Script=Han}/u.test(term)))) {
       const field =
         "(coalesce(topic,'')||' '||coalesce(subject,'')||' '||coalesce(statement,'')||' '||coalesce(name,'')||' '||coalesce(conclusion,'')) LIKE ?";
-      const values = terms.map((t) => '%' + t + '%');
-      rows = run('(' + terms.map(() => field).join(' AND ') + ')', values);
-      if (!rows.length && terms.length > 1)
-        rows = run('(' + terms.map(() => field).join(' OR ') + ')', values);
+      const needles = terms.slice(0, 32);
+      const values = needles.map((t) => '%' + t + '%');
+      const ranking = scoped ? score : '0.0';
+      const match = (op: string) => run('(' + needles.map(() => field).join(op) + ')', values, ranking);
+      rows = match(' AND ');
+      if (!rows.length && needles.length > 1) rows = match(' OR ');
     }
     result.truncated = rows.length > limit;
     result.items = rows.slice(0, limit).map((r) => ({
