@@ -309,6 +309,7 @@ export async function extract(
     if (JSON.stringify(state()) !== identity || JSON.stringify(publication()) !== previous)
       throw Error('Evidence snapshot or publication changed during extraction');
   }
+  const endpointBytes = new WeakMap<Endpoint, number>();
   async function flush() {
     if (!p.evidence.length) return;
     const normalize = (s: string) => s.normalize('NFKC').toLowerCase();
@@ -334,10 +335,17 @@ export async function extract(
       .reverse()
       .filter((endpoint) => !latest || !endpoint.time || endpoint.time <= latest)
       .map((endpoint) => ({ endpoint, score: relevance(endpoint) }));
+    // Both budgets include the empty [] already. Only the next endpoint
+    // and its comma cost more bytes. Skip oversized entries, not later fits.
+    let remaining = Math.min(2200 - 2, maxInputBytes - inputBytes(p));
     for (const { endpoint } of candidates.sort((a, b) => b.score - a.score)) {
       if (p.known.length >= 16) break;
+      const bytes = endpointBytes.get(endpoint) ?? Buffer.byteLength(JSON.stringify(endpoint));
+      endpointBytes.set(endpoint, bytes);
+      const cost = bytes + (p.known.length ? 1 : 0);
+      if (cost > remaining) continue;
       p.known.push(endpoint);
-      if (Buffer.byteLength(JSON.stringify(p.known)) > 2200 || inputBytes(p) > maxInputBytes) p.known.pop();
+      remaining -= cost;
     }
     // H identifies the invocation. Reuse only if every item offered to the model
     // (including prior endpoints) is still identical under this checked prefix.

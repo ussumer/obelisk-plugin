@@ -648,6 +648,7 @@ test('incremental packets retain mentions, rank prior labels and offer every UTF
           });
         if (u.text === 'Alpha Beta Alpha') {
           claim('SQLite Archive', 'Database Retention', 'Alpha Beta');
+          claim('Gamma', '数据库'.repeat(300), 'Beta');
           for (let i = 0; i < 20; i++) claim('irrelevant' + i, 'noise', 'Beta');
           for (const [name, start] of [
             ['Alpha', 0],
@@ -657,6 +658,7 @@ test('incremental packets retain mentions, rank prior labels and offer every UTF
             d.entities.push({ id: 'n' + d.entities.length, name, start, e: u.e });
           d.relations.push({ from: 'n0', to: 'n1', type: 'supports', e: u.e, quote: 'Beta' });
         } else if (u.text.includes('retention')) {
+          assert.ok(!p.known.some((x) => x.anchor === 'Gamma'));
           const old = p.known.find((x) => x.anchor === 'SQLite Archive');
           assert.ok(old);
           const alpha = p.known.find((x) => x.anchor === 'Alpha');
@@ -705,6 +707,7 @@ test('incremental packets retain mentions, rank prior labels and offer every UTF
   assert.ok(suffix.text.isWellFormed());
   const { inputBytes } = await import('../skills/history-research/scripts/graph/extractor.js');
   assert.ok(packets.every((p) => inputBytes(p) <= 18000));
+  assert.ok(packets.every((p) => Buffer.byteLength(JSON.stringify(p.known)) <= 2200));
   assert.equal(
     query(a.graph, "SELECT start FROM support JOIN claim_version ON owner=id WHERE subject='long'")[0].start,
     2 + prefix.text.length - 2,
