@@ -95,8 +95,8 @@ test('a registered SQLite adapter archives immutable native BLOBs and an indepen
   native.prepare('INSERT INTO input(raw) VALUES(?)').run(bytes);
   const adapter = {
     id: 'sqlite-fixture',
-    defaultRoot: () => root,
-    discover: () => [file],
+    defaultRoots: () => [root],
+    discover: () => [{ path: file, key: 'native.db', segment: 'native.db' }],
     *nativeRecords(path) {
       const db = new DatabaseSync(path, { readOnly: true });
       try {

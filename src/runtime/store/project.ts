@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import { existsSync, statSync, mkdirSync, realpathSync } from 'node:fs';
+import { statSync, mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { openHistory } from './database.js';
 import { adapters } from '../adapters/index.js';
 import { ensureGeneration } from './generation.js';
 import { WorkspaceCache } from './workspace-cache.js';
-import { importDirectory } from './trace.js';
+import { importSource } from './trace.js';
+import { discoveryRoots, type ScanOptions } from './discovery.js';
 
 export function workspaceDatabase(workspace: string) {
   const space = createHash('sha256').update(workspace).digest('hex');
@@ -17,9 +18,14 @@ export function workspaceDatabase(workspace: string) {
 // The workspace is the space boundary. Explicit archive mode has its own caller-selected scope.
 export function syncWorkspace(
   directory = process.cwd(),
-  current?: { source: string; root: string; file: string },
+  request: ScanOptions & { source?: string; root?: string; file?: string } = {},
   timeout = 10_000,
 ) {
+  if (request.source !== undefined && !adapters.some((a) => a.id === request.source))
+    throw Error('Unknown source: ' + request.source);
+  const changedPaths = request.file ? [request.file] : request.changedPaths;
+  if ((changedPaths || request.root) && !request.source) throw Error('A targeted scan needs a source');
+  if (request.force && changedPaths) throw Error('Cannot force a partial scan');
   const workspace = realpathSync(directory);
   const database = workspaceDatabase(workspace);
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
@@ -28,7 +34,7 @@ export function syncWorkspace(
   try {
     // A prompt should never wait for a full archive rewrite. The next complete
     // workspace sync will migrate the database and catch up from its cursor.
-    if (current && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get())
+    if (changedPaths && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get())
       return database;
     ensureGeneration(db, workspace);
     db.exec(
@@ -38,52 +44,48 @@ export function syncWorkspace(
       ON CONFLICT(source) DO UPDATE SET root=excluded.root,status=excluded.status,diagnostic=excluded.diagnostic
       WHERE (root,status,diagnostic) IS NOT (excluded.root,excluded.status,excluded.diagnostic)`);
     for (const adapter of adapters) {
-      if (current && current.source !== adapter.id) continue;
-      const override = process.env['OBELISK_' + adapter.id.toUpperCase() + '_ROOT'];
-      const root = current?.root ?? override ?? adapter.defaultRoot();
-      if (!isAbsolute(root)) throw new Error('Expected absolute history root: ' + root);
-      // Initialize the schema even on a new machine with no prior sessions.
-      let diagnostic: string | null = null;
+      if (request.source && request.source !== adapter.id) continue;
+      const { roots, explicit } = request.root === undefined
+        ? discoveryRoots(adapter)
+        : { roots: [request.root], explicit: true };
+      const inventory = roots.length === 1 ? roots[0] : JSON.stringify(roots);
       const observed = { files: 0 };
-      let status: string;
-      try {
-        const exists = !!current || existsSync(root);
-        if (!exists) {
-          // Stage 1 skips inaccessible roots. Distinguish them from missing roots for coverage.
-          try {
-            statSync(root, { throwIfNoEntry: false });
-          } catch (error) {
-            diagnostic = String(error);
-          }
+      let diagnostic: string | null = null;
+      let available = 0;
+      const warn = (message: string) => {
+        diagnostic ??= message;
+        console.warn(message);
+      };
+      for (const root of roots) {
+        if (!isAbsolute(root)) throw Error('Expected absolute history root: ' + root);
+        let exists = false;
+        try {
+          const stat = statSync(root, { throwIfNoEntry: false });
+          exists = stat?.isDirectory() === true;
+          if (stat && !exists) warn('History root is not a directory: ' + root);
+        } catch (error) {
+          warn(String(error));
         }
-        importDirectory(
-          db,
-          root,
-          adapter.id,
-          (message) => {
-            diagnostic = message;
-            console.warn(message);
-          },
-          workspace,
-          current ? [current.file] : exists ? undefined : [],
-          cache,
-          observed,
-        );
-        status = diagnostic
-          ? 'read-failed'
-          : current
-            ? 'partial'
-            : !exists
-              ? 'unscanned-missing-root'
-              : observed.files === 0
-                ? 'scanned-empty'
-                : 'scanned';
-      } catch (error) {
-        if (!(error instanceof Error && 'code' in error && String(error.code).startsWith('ERR_SQLITE')))
-          scan.run(adapter.id, root, 'read-failed', String(error));
-        throw error;
+        if (!exists) continue;
+        available++;
+        importSource(db, root, adapter.id, {
+          warn, workspace, cache, scanCounts: observed, force: request.force, changedPaths,
+        });
       }
-      scan.run(adapter.id, root, status, diagnostic);
+      if (!available) {
+        // The first query on a new machine still needs an empty, usable archive.
+        importSource(db, roots[0], adapter.id, { workspace, changedPaths: [] });
+      }
+      // Optional default directories (e.g. Codex archives) need not exist.
+      // Never let one healthy root conceal a missing explicitly configured one.
+      if (explicit && available && available < roots.length)
+        warn(`Only ${available} of ${roots.length} configured ${adapter.id} roots were available`);
+      let status: string;
+      if (diagnostic) status = 'read-failed';
+      else if (changedPaths) status = 'partial';
+      else if (!available) status = 'unscanned-missing-root';
+      else status = observed.files ? 'scanned' : 'scanned-empty';
+      scan.run(adapter.id, inventory, status, diagnostic);
     }
     cache.flush();
   } finally {

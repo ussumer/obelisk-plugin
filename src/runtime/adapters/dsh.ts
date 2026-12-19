@@ -1,5 +1,6 @@
 import { call, result } from './tools.js';
-import { type HarnessAdapter, lines, walk, contentText, printable, speaker } from './contract.js';
+import { type HarnessAdapter, lines, contentText, printable, speaker } from './contract.js';
+import { discoverFiles } from './discovery.js';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 const generation = /^session(?:\.v([1-9]\d*))?\.jsonl(\.zstd)?$/;
@@ -10,7 +11,7 @@ function versionOf(path: string) {
 
 export const dsh: HarnessAdapter = {
   id: 'dsh',
-  defaultRoot: () => join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'sessions'),
+  defaultRoots: () => [join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'sessions')],
   prepare(db) {
     const activate = db.prepare(`INSERT INTO dsh_current VALUES(?,?)
       ON CONFLICT(session) DO UPDATE SET segment=excluded.segment WHERE segment!=excluded.segment`);
@@ -36,13 +37,20 @@ export const dsh: HarnessAdapter = {
       },
     };
   },
-  discover: (root) =>
-    walk(root, (names) => {
-      const present = new Set(names);
-      return names
-        .filter((n) => generation.test(n) && !present.has(n + '.zstd'))
-        .sort((a, b) => versionOf(a) - versionOf(b));
-    }),
+  discover: (ctx) =>
+    discoverFiles(
+      ctx,
+      (names) => {
+        const present = new Set(names);
+        return names
+          .filter((n) => generation.test(n) && !present.has(n + '.zstd'))
+          .sort((a, b) => versionOf(a) - versionOf(b));
+      },
+      undefined,
+      // A new generation may still lack its seed boundary. Keep the previous
+      // ready generation available and resolve plain/compressed twins together.
+      (changed) => generation.test(changed),
+    ),
   sessionId(segment, bytes) {
     const first = lines(bytes).next().value?.row;
     if (!first) return;

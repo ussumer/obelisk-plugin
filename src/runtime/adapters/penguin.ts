@@ -1,5 +1,6 @@
 import { call, result } from './tools.js';
-import { type HarnessAdapter, type SkippedLine, lines, walk, jsonl, speaker } from './contract.js';
+import { type HarnessAdapter, type SkippedLine, lines, jsonl, speaker } from './contract.js';
+import { discoverFiles } from './discovery.js';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +20,7 @@ function traceLines(bytes: Buffer, start = 0, onInvalid?: SkippedLine) {
 export const penguin: HarnessAdapter = {
   id: 'penguin',
   readLines: traceLines,
-  defaultRoot() {
+  defaultRoots() {
     const root = process.env.PENGUIN_HOME ?? join(homedir(), '.penguin', 'data');
     const agent = join(
       process.env.PENGUIN_PROJECT_ID ?? 'default_project',
@@ -27,9 +28,9 @@ export const penguin: HarnessAdapter = {
       process.env.PENGUIN_AGENT_ID ?? 'default_agent',
       'traces',
     );
-    return existsSync(join(root, 'projects')) ? join(root, 'projects', agent) : join(root, agent);
+    return [existsSync(join(root, 'projects')) ? join(root, 'projects', agent) : join(root, agent)];
   },
-  discover: (root) => walk(root, jsonl),
+  discover: (ctx) => discoverFiles(ctx, jsonl),
   sessionId(_segment, bytes) {
     const first = traceLines(bytes).next().value?.row;
     if (!first) return;

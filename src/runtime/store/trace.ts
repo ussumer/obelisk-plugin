@@ -1,19 +1,19 @@
 import type { WorkspaceCache } from './workspace-cache.js';
-import { matchesCursor, readDelta, type Cursor } from './delta.js';
+import { readDelta, type Cursor } from './delta.js';
 import { prepareHistory } from './schema.js';
 import { recordWriter, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
-import type { Projection } from '../adapters/contract.js';
+import { lines, type Projection } from '../adapters/contract.js';
 import { type NativeRecord, select } from '../types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { prepareDshViews, logicalView } from '../dsh-seeds.js';
 import { toolWriter } from '../tool-events.js';
 import { prepareRetrieval, searchTable } from '../semantics.js';
 import { fileProject, resolvedOwner, sameDirectory, sameWorkspace, withinWorkspace } from './scope.js';
-import { segments, lines } from './sources.js';
-import { lstatSync, statSync, type BigIntStats } from 'node:fs';
+import { planDiscovery, type ScanOptions } from './discovery.js';
+import { lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { resolve as absolute, relative, sep } from 'node:path';
+import { isAbsolute, relative, resolve as absolute, sep } from 'node:path';
 
 const hash = (raw: Buffer) => createHash('sha256').update(raw).digest('hex');
 const fields = 'source, session, segment, start, end, sha256';
@@ -28,6 +28,22 @@ export function importDirectory(
   cache?: WorkspaceCache,
   scanCounts?: { files: number },
 ) {
+  return importSource(db, root, source, {
+    warn, workspace, cache, scanCounts, changedPaths: files && [...files],
+  });
+}
+
+export function importSource(
+  db: DatabaseSync, root: string, source: string,
+  options: ScanOptions & {
+    warn?: (message: string) => void;
+    workspace?: string;
+    cache?: WorkspaceCache;
+    scanCounts?: { files: number };
+  },
+) {
+  const { warn = console.warn, cache, scanCounts } = options;
+  let { workspace } = options;
   const adapter = adapterFor(source);
   root = absolute(root);
   const nested = db.isTransaction;
@@ -60,6 +76,8 @@ export function importDirectory(
     const existing = db.prepare(
       'SELECT sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=?',
     );
+    const header = select<{ end: number; sha256: string }>(db,
+      'SELECT end,sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=0');
     const index = db.prepare('INSERT INTO messages_fts(rowid,body) VALUES(?,?)');
     const knownSpace = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
     const seenSegment = db.prepare(
@@ -68,7 +86,6 @@ export function importDirectory(
     const archivedInRange = db.prepare(
       'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND start>=? AND start<? LIMIT 1',
     );
-    const pendingIssue = db.prepare('SELECT 1 FROM import_issues WHERE root=? AND source=? AND segment=?');
     const acceptedParent = db.prepare(
       `SELECT 1 FROM file_offsets f WHERE root=? AND source=? AND segment=?
        AND NOT EXISTS (SELECT 1 FROM import_issues i
@@ -77,17 +94,7 @@ export function importDirectory(
     const hooks = adapter.prepare?.(db);
     // Each RELEASE below commits that file when the caller has no enclosing transaction.
     if (!nested) db.exec('COMMIT');
-    // Full discovery checks each candidate against a read-only snapshot of the existing
-    // metadata. The slow path reads the live cursor again inside its file transaction.
-    const scanning = cache && !files && !adapter.nativeRecords;
-    const cursors = scanning ? new Map(
-      select<Cursor & { segment: string }>(db, 'SELECT * FROM file_offsets WHERE root=? AND source=?')
-        .all(root, source).map(row => [row.segment, row]),
-    ) : undefined;
-    const issues = scanning ? new Set(
-      select<{ segment: string }>(db, 'SELECT segment FROM import_issues WHERE root=? AND source=?')
-        .all(root, source).map(row => row.segment),
-    ) : undefined;
+    const { context, units } = planDiscovery(db, adapter, root, options, warn, workspace, cache, scanCounts);
     let added = 0;
     function ingest(
       session: string, segment: string, start: number, raw: Buffer, row: NativeRecord,
@@ -106,7 +113,7 @@ export function importDirectory(
         if (
           typeof known === 'string' &&
           normalizedProject(projection.projectPath) !== known &&
-          !seenSegment.get(source, session, segment)
+          (start === 0 || !seenSegment.get(source, session, segment))
         )
           throw new Error('Conflicting workspace for native session ID; use a separate project archive');
       }
@@ -122,49 +129,33 @@ export function importDirectory(
       writeTools(id, source, row, projection);
       added++;
     }
-    for (const file of files ?? segments(root, source)) {
-      if (scanCounts) scanCounts.files++;
-      const path = relative(root, file).split(sep).join('/');
-      const segment = adapter.segmentName?.(path) ?? path;
-      let observed: BigIntStats | undefined;
-      // A parent transcript, workflow sidecar or native store needs its own discovery rules.
-      if (cache && workspace && !adapter.nativeRecords && !adapter.parentTranscript?.(path) &&
-          (adapter.ownerFile?.(file) ?? file) === file &&
-          !(issues ? issues.has(segment) : pendingIssue.get(root, source, segment))) {
-        try {
-          observed = statSync(file, { bigint: true });
-        } catch {
-          // The authoritative import path handles disappearance and permission errors.
-        }
-        if (observed) {
-          const cursor = cursors ? cursors.get(segment) : cursorFor.get(root, source, segment);
-          if (cursor && matchesCursor(observed, cursor)) continue;
-          if (!cursor && scanning && cache.excludes(source, file, observed, workspace)) continue;
-        }
-      }
+    for (const unit of units) {
+      const { path: file, key, observed } = unit;
       db.exec('SAVEPOINT trace_file');
       const priorAdded = added;
       let authorized = !workspace;
       db.prepare('DELETE FROM import_issues WHERE root=? AND source=? AND segment=?').run(
         root,
         source,
-        segment,
+        key,
       );
       try {
         if (adapter.nativeRecords) {
           // Each native row carries its own workspace and immutable native coordinate.
-          for (const item of adapter.nativeRecords(file)) {
+          for (const item of adapter.nativeRecords(file, unit)) {
             const projection = adapter.normalize(item.row);
             if (workspace && !sameWorkspace(projection.projectPath, workspace)) continue;
-            ingest(item.session, path + '/' + item.segment, item.start, item.raw, item.row, projection);
+            ingest(item.session, unit.segment + '/' + item.segment, item.start, item.raw, item.row, projection);
           }
           db.exec('RELEASE trace_file');
           continue;
         }
-        const cursor = cursorFor.get(root, source, segment);
+        // Discovery may race another writer. Only a cursor read in this
+        // savepoint can authorize resuming or advancing a checkpoint.
+        const cursor = cursorFor.get(root, source, key);
         let inherited: string | undefined;
         if (workspace) {
-          const parent = adapter.parentTranscript?.(path);
+          const parent = adapter.parentTranscript?.(key);
           // A parent can arrive after a child has already established its own cursor.
           // Discovery visits the main transcript before descending into its subagents.
           // Only a successfully imported file at this exact location can vouch for a child.
@@ -178,11 +169,20 @@ export function importDirectory(
             }
           }
           if (!cursor && !inherited) {
-            const owner = fileProject(adapter, adapter.ownerFile?.(file) ?? file);
+            const ownerPath = adapter.ownerFile?.(file) ?? file;
+            if (ownerPath !== file) {
+              const rel = relative(root, ownerPath);
+              if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep) ||
+                  !lstatSync(ownerPath, { throwIfNoEntry: false })?.isFile()) {
+                db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
+                continue;
+              }
+            }
+            const owner = fileProject(adapter, ownerPath);
             const canonical = resolvedOwner(owner);
             if (!canonical || !sameDirectory(canonical, workspace)) {
               // Cache only a stable file with a positively resolved foreign owner.
-              if (scanning && cache && observed && owner && canonical)
+              if (!context.changedPaths && cache && observed && owner && canonical)
                 cache.remember(source, file, observed, owner);
               db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
               continue;
@@ -190,20 +190,22 @@ export function importDirectory(
           }
         }
         authorized = true;
-        const sidecar = hooks?.sidecar?.(file, segment);
+        const sidecar = hooks?.sidecar?.(file, unit.segment);
         if (sidecar !== undefined) {
           added += sidecar;
           db.exec('RELEASE trace_file');
           continue;
         }
-        const delta = readDelta(file, cursor);
+        const previous = cursor && (adapter.evidenceSegment?.(context, unit, cursor.session) ?? unit.segment);
+        const expected = cursor && previous ? header.get(source, cursor.session, previous) : undefined;
+        const delta = readDelta(file, cursor, context.force, expected);
         if (!delta) {
           db.exec('RELEASE trace_file');
           continue;
         }
         const { bytes, base, localOffset, end } = delta;
         if (!cursor && oldCursor) {
-          const previous = oldCursor.get(root, source, segment);
+          const previous = oldCursor.get(root, source, key);
           if (
             previous &&
             (end < previous.byte_end || hash(bytes.subarray(0, previous.byte_end)) !== previous.prefix_sha256)
@@ -211,11 +213,12 @@ export function importDirectory(
             throw new Error('Previously imported trace prefix changed (legacy cursor)');
           }
         }
-        const session = cursor?.session ?? adapter.sessionId?.(segment, bytes);
+        const session = cursor?.session ?? adapter.sessionId?.(unit.segment, bytes);
         if (!session) {
           db.exec('RELEASE trace_file');
           continue;
         }
+        const segment = previous ?? adapter.evidenceSegment?.(context, unit, session) ?? unit.segment;
         const from = delta.fullCheck ? 0 : localOffset;
         const entries =
           adapter.readLines?.(bytes, from, (localStart, localEnd, blank) => {
@@ -241,7 +244,7 @@ export function importDirectory(
         checkpoint.run(
           root,
           source,
-          segment,
+          key,
           session,
           base + end,
           delta.tailHash,
@@ -263,7 +266,7 @@ export function importDirectory(
         db.prepare('INSERT OR REPLACE INTO import_issues VALUES(?,?,?,?)').run(
           root,
           source,
-          segment,
+          key,
           String(error),
         );
         warn(`Skipped ${file}: ${String(error)}`);

@@ -19,7 +19,7 @@ function syncPrompt(input: string) {
   if (!workspace || !isAbsolute(workspace)) return;
   try {
     // The next hook or default query can resume from the committed cursor.
-    syncWorkspace(workspace, { source: 'penguin', root: dirname(dirname(path)), file: path }, 0);
+    syncWorkspace(workspace, { source: 'penguin', root: dirname(dirname(path)), changedPaths: [path] }, 0);
   } catch (error) {
     // CANTOPEN is ambiguous. Only defer it when the filesystem confirms a known failure.
     if (sqliteResult(error) === 14) {

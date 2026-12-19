@@ -1,7 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { ToolEvent } from './tools.js';
-import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import type { DiscoverContext, IndexUnit } from './discovery.js';
 import type { NativeRecord } from '../types.js';
 
 export interface Projection {
@@ -18,7 +17,7 @@ export interface Projection {
 export type SkippedLine = (start: number, end: number, blank: boolean) => void;
 export interface HarnessAdapter {
   readLines?: typeof lines;
-  defaultRoot(): string;
+  defaultRoots(): readonly string[];
   // A sidecar's owner transcript supplies its space when the sidecar has no cwd.
   ownerFile?(file: string): string;
   // Optional parent transcript, relative to the same discovery root.
@@ -29,29 +28,17 @@ export interface HarnessAdapter {
   };
   tools?(row: NativeRecord): ToolEvent[];
   id: string;
-  discover(root: string): Iterable<string>;
+  discover(ctx: DiscoverContext): Iterable<IndexUnit>;
+  // Resolve moves only after reading the native identity inside the file transaction.
+  evidenceSegment?(ctx: DiscoverContext, unit: IndexUnit, session: string): string;
   // Native stores may yield immutable rows (e.g. SQLite BLOBs) using a stable
   // segment key per native record/version and byte offsets within that record.
   nativeRecords?(
     file: string,
+    unit: IndexUnit,
   ): Iterable<{ session: string; segment: string; start: number; raw: Buffer; row: NativeRecord }>;
   sessionId?(segment: string, bytes: Buffer): string | undefined;
   normalize(row: NativeRecord): Projection;
-  segmentName?(relativePath: string): string;
-}
-export function* walk(
-  dir: string,
-  pick: (names: string[], dir: string) => string[],
-  skip?: (name: string) => boolean,
-): Generator<string> {
-  const entries = readdirSync(dir, { withFileTypes: true });
-  for (const name of pick(
-    entries.filter((e) => e.isFile()).map((e) => e.name),
-    dir,
-  ))
-    yield join(dir, name);
-  for (const entry of entries)
-    if (entry.isDirectory() && !skip?.(entry.name)) yield* walk(join(dir, entry.name), pick, skip);
 }
 export const jsonl = (names: string[]) => names.filter((n) => n.endsWith('.jsonl'));
 export function speaker(role: string | null | undefined): Projection['speaker'] {

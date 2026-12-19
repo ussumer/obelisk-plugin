@@ -1,7 +1,9 @@
 import { realpathSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { graphMain } from './graph/cli.js';
 import { ensureGeneration } from './store/generation.js';
 import { prepareHistory } from './store/schema.js';
+import { syncWorkspace } from './store/project.js';
 import { track, refresh } from './store/refresh.js';
 import { runQuery } from './query.js';
 import { expand, resolveRef } from './archive.js';
@@ -28,11 +30,24 @@ if (args[0] === '--source' && ['search', 'call', 'import', 'track'].includes(com
   args.splice(0, 2);
   if (!sources.includes(source)) throw new Error('Expected --source ' + sources.join('|'));
 }
-if (command === 'graph') {
+if (command === 'sync') {
+  const { values } = parseArgs({
+    args: process.argv.slice(3),
+    options: {
+      source: { type: 'string' },
+      changed: { type: 'string', multiple: true },
+      force: { type: 'boolean' },
+    },
+  });
+  const file = syncWorkspace(process.cwd(), {
+    source: values.source, changedPaths: values.changed, force: values.force,
+  });
+  console.log(JSON.stringify({ database: file }));
+} else if (command === 'graph') {
   await graphMain(database, args);
 } else if (!database || arity.get(command) !== args.length) {
   console.error(
-    'Usage: node trace.mjs {migrate DB | graph COMMAND [OPTIONS] | track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',
+    'Usage: node trace.mjs {sync [--source NAME] [--changed PATH ... | --force] | migrate DB | graph COMMAND [OPTIONS] | track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',
   );
   process.exit(2);
 } else if (command === 'query') {
