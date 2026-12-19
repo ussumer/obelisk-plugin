@@ -1,1 +1,3 @@
-references/** -text
+* text=auto eol=lf
+*.gz binary
+test/fixtures/trace-bytes.jsonl -text

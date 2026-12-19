@@ -21,7 +21,7 @@ import { graphQueries } from '../skills/history-research/scripts/graph/queries.j
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runner = process.env.M4_INSTALLED_RUNNER ?? join(root, 'skills/history-research/scripts/query.mjs');
-const example = join(root, 'eval/graph-m4/downstream.mjs');
+const example = join(root, 'test/support/graph/downstream.mjs');
 const { graphMain } = await import(pathToFileURL(join(dirname(runner), 'graph/cli.js')));
 const line = (row) => JSON.stringify(row) + '\r\n';
 function fixture(t) {
@@ -54,7 +54,7 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
   const { dir, run, query } = fixture(t);
   execFileSync('tar', [
     'xzf',
-    join(root, 'eval/graph-m0/baseline-evidence.tar.gz'),
+    join(root, 'test/fixtures/graph/baseline-evidence.tar.gz'),
     '-C',
     dir,
     'summary.json',
@@ -63,7 +63,7 @@ test('paired M0 queries paginate, traverse, resolve and fall back within the sel
     'frozen/11/B/history.sqlite',
   ]);
   const phase = join(dir, 'phase');
-  execFileSync(process.execPath, [join(root, 'eval/graph-m4/prepare.mjs'), runner, dir, '11', phase], {
+  execFileSync(process.execPath, [join(root, 'test/support/graph/prepare.mjs'), runner, dir, '11', phase], {
     stdio: 'pipe',
   });
   const flags = ['--snapshot', phase],
@@ -203,7 +203,7 @@ test('a directional two-hop route preserves its intermediate ID, cap and exact r
   const { dir, query } = fixture(t),
     history = join(dir, 'history.sqlite'),
     graph = join(dir, 'graph.sqlite');
-  execFileSync('tar', ['xzf', join(root, 'eval/graph-rewrite/v5-frozen.tar.gz'), '-C', dir]);
+  execFileSync('tar', ['xzf', join(root, 'test/fixtures/graph/v5-frozen.tar.gz'), '-C', dir]);
   copyFileSync(join(dir, 'phase/history.sqlite'), history);
   const flags = ['--snapshot', join(dir, 'phase')];
   const data = query(
@@ -840,7 +840,7 @@ test('graph evidence previews resolve at UTF-16 boundaries in the default worksp
 });
 
 test('pilot retrieval keeps the last reached claim at page boundaries and cycles', async () => {
-  const { retrieve } = await import('../eval/graph-m5/mab-pilot/retrieve.mjs');
+  const { retrieve } = await import('./support/graph/pilot-retrieval.mjs');
   for (const target of ['off-page', 'old']) {
     const api = {
       graph: {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { validate } from '../skills/history-research/scripts/graph/validate.js';
-const run = JSON.parse(readFileSync(new URL('../eval/graph-rewrite/dsflash.json', import.meta.url)));
+const run = JSON.parse(readFileSync(new URL('./fixtures/graph/dsflash.json', import.meta.url)));
 
 test('replay each completed dsflash response and recover every published claim excerpt', () => {
   for (const [i, a] of run.attempts.slice(1).entries()) {

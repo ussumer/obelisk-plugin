@@ -61,7 +61,7 @@ test('retrieve both answers and replay the exact cited bytes after reimport and 
 
 test('official call_1 survives equal timestamps and CRLF delimiters', t => {
   const dir = temporary(t);
-  const upstream = new URL('../references/reading/penguin-harness/packages/core/test/fixtures/trace-bytes.jsonl', import.meta.url);
+  const upstream = new URL('./fixtures/trace-bytes.jsonl', import.meta.url);
   const lines = readFileSync(upstream, 'utf8').trimEnd().split(/\r?\n/);
   writeFileSync(join(dir, 'trace-bytes.jsonl'), lines.join('\r\n') + '\r\n');
   using db = new DatabaseSync(':memory:');

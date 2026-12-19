@@ -22,7 +22,7 @@ import test from 'node:test';
 
 const cli = fileURLToPath(new URL('../trace.mjs', import.meta.url));
 const runner = fileURLToPath(new URL('../skills/history-research/scripts/query.mjs', import.meta.url));
-const pack = fileURLToPath(new URL('../eval/graph-m0/baseline-evidence.tar.gz', import.meta.url));
+const pack = fileURLToPath(new URL('./fixtures/graph/baseline-evidence.tar.gz', import.meta.url));
 const line = (x) => JSON.stringify(x) + '\r\n';
 const digest = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 const run = (...args) =>

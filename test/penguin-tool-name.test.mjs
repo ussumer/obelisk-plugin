@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../trace.mjs', import.meta.url));
 const skill = fileURLToPath(new URL('../skills/history-research/scripts/query.mjs', import.meta.url));
-const fixture = new URL('../references/reading/penguin-harness/packages/core/test/fixtures/trace-bytes.jsonl', import.meta.url);
+const fixture = new URL('./fixtures/trace-bytes.jsonl', import.meta.url);
 
 test('Penguin tool names find the actual call in fresh and migrated FTS indexes', (t) => {
   const home = mkdtempSync(join(tmpdir(), 'penguin-tool-name-'));

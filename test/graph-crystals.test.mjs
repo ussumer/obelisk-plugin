@@ -559,7 +559,7 @@ test('frozen GCC graph retains its eight prior claims, two dependencies and no c
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('tar', [
     'xzf',
-    fileURLToPath(new URL('../eval/graph-rewrite/v5-frozen.tar.gz', import.meta.url)),
+    fileURLToPath(new URL('./fixtures/graph/v5-frozen.tar.gz', import.meta.url)),
     '-C',
     dir,
   ]);

@@ -8,3 +8,13 @@ skills/history-research/scripts/
 /src/*.mjs
 /.test-build/
 /hooks/sync.mjs
+
+# Local experiments and Python caches
+/outputs/
+*.local.*.md
+__pycache__/
+*.py[cod]
+
+# Local database used by the README walkthrough
+/demo.sqlite
+/demo.sqlite-*

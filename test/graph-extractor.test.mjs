@@ -1,4 +1,5 @@
-import { mock as historicalDraft } from '../eval/graph-m4/proposals.mjs';
+import { gunzipSync } from 'node:zlib';
+import { mock as historicalDraft } from './support/graph/proposals.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -22,7 +23,7 @@ import { validate } from '../skills/history-research/scripts/graph/validate.js';
 const root = fileURLToPath(new URL('../', import.meta.url)),
   cli = join(root, 'trace.mjs');
 const runner = join(root, 'skills/history-research/scripts/query.mjs');
-const corpus = JSON.parse(readFileSync(join(root, 'eval/graph-m0/history.json')));
+const corpus = JSON.parse(readFileSync(join(root, 'test/fixtures/graph/history.json')));
 const line = (x) => JSON.stringify(x) + '\r\n';
 const empty = () => ({ claims: [], entities: [], relations: [], dependencies: [] });
 function query(file, sql, ...args) {
@@ -456,7 +457,7 @@ test('late mirror suppression and workflow revision withdraw unsupported claims 
 
 test('reopening the frozen October M0 archive after December still provides only October evidence', async (t) => {
   const f = fixture(t),
-    pack = join(root, 'eval/graph-m0/baseline-evidence.tar.gz');
+    pack = join(root, 'test/fixtures/graph/baseline-evidence.tar.gz');
   execFileSync('tar', [
     'xzf',
     pack,
@@ -961,11 +962,8 @@ test('late parent changes source independence without a new claim; lag never pub
 
 test('455 numbered MAB facts retain their original spans in at most 20 packets', async (t) => {
   const f = fixture(t);
-  const rows = execFileSync(
-    'tar',
-    ['-xOf', join(root, 'eval/graph-m5/mab-pilot/evidence.tar.gz'), 'PENGUIN/source.jsonl'],
-    { encoding: 'utf8' },
-  )
+  const rows = gunzipSync(readFileSync(join(root, 'test/fixtures/mab-facts.jsonl.gz')))
+    .toString('utf8')
     .trimEnd()
     .split(/\r?\n/)
     .map((s) => JSON.parse(s));

@@ -1,177 +1,39 @@
-# Obelisk · 本地会话记忆检索
+# Obelisk · 跨会话记忆检索
 
-默认使用 Stage 1。插件读取当前工作区可归属的 Penguin、Codex、Claude Code 和 DSH 本地会话，通过 SQLite、全文检索和只读 JavaScript 查询返回可逐字核对的原文引用。安装、提示钩子和普通查询均不建图，也不调用模型。
+Obelisk 是一个 PenguinHarness 插件。它让 Agent 在当前工作区的 Penguin、Claude Code、Codex 和 DeepSeek Harness 历史中查找决策、工具调用和执行结果，并给出可回查的原文引用。
 
-随包提供实验性 [Graph View](GRAPH_VIEW_DESIGN.zh.md)。成功运行 `graph update --max-calls N` 后可用 `--graph` 查询。单独执行 `graph build` 只准备证据索引。允许调用模型时，`update`、`extract` 和 `crystal synthesize` 会把所需的历史片段发给操作者配置的服务。
+例如，可以问 Agent “上次为什么决定保留 SQLite？找出做决定的消息、相关测试命令和失败输出，附上会话引用。”
 
-[2026-12-12 配对复测](eval/graph-m5/quality-retest/README.md)覆盖 134 对开发题，每个基准使用一份历史。加入 Graph View 后，MAB 从 70% 提高到 94%，MEME 六任务宏平均从 66.67% 提高到 100%，BEAM 从 58.67% 提高到 60.92%，其中两题退步。只统计检索工具返回内容，三个样本分别少读 46.09%、64.74%、45.01%。这些数字不包含建图和推理开销。部分题目用于调试，跨项目效果仍待验证。
+## 从源码安装
 
-复测固定在 [`1c0078d`](https://github.com/ussumer/obelisk-plugin/tree/1c0078dc0ce997454c81e08a89b6c01c78eff3d7) 所含的 Skill 版本。当前代码增加了中文补查，并在图搜索候选截断且没有精确命名主体时保留完整原文预算。历史分数只适用于当时的版本。[早期 MEME 退步记录](eval/graph-m5/schema-sw001/paired-qa/README.md)保留供对照。
+需要 Node.js 24.14 以上的 24.x，或 26.13 及以上版本。宿主安装使用 PenguinHarness 0.2.20 验证过。
 
-插件原创代码采用 MIT 许可证。仓库收录的第三方资料和评测数据沿用各自的许可。
+1. 在仓库根目录运行 `npm ci`，再运行 `npm pack`。打包时会编译运行时并生成 `ifaces.json`。
+2. 将生成的 `.tgz` 解压到一个空目录。在宿主机器上运行 `penguin plugin install /绝对路径/package`，路径指向解压出来的 `package` 目录。
+3. 在 Penguin 插件库中把插件安装到目标 Agent。在项目工作区提问，指定使用 `history-research`，要求附上原文引用。
 
-本轮重构依据与验收条件见[架构评审记录](ARCHITECTURE-REVIEW.zh.md)。
+## 用示例数据试查
 
-开发时先运行 `npm ci` 和 `npm run build`。插件声明位于 `src/index.ts`，官方 `penguin-gen-ifaces` 读取它并生成 `ifaces.json`。TypeScript 编译器把 `src/runtime/` 编译到 `skills/history-research/scripts/`，随 Skill 安装到 Agent State。Agent 现场编写的查询仍是 `.mjs`。
-
-`npm test` 和 `npm pack` 都会先重新构建。生成文件由构建命令管理。
-
-从指定目录导入 Penguin、Codex、Claude Code、DeepSeek Harness 的会话历史，共用一个 SQLite/FTS5 索引。下面的命令从仓库根目录运行，已在 Node.js 26.13.1 验证。显式归档命令由调用者指定数据库路径。导入会保存原文，包括工具输入和输出。
+以下命令在仓库根目录运行，只读取随仓库提供的测试会话。将 `demo.sqlite` 换成一个未使用的数据库路径。
 
 ```sh
-node trace.mjs import history.db test/fixtures/penguin
-node trace.mjs import history.db --source codex "${CODEX_HOME:-$HOME/.codex}/sessions"
-node trace.mjs import history.db --source claude "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
-node trace.mjs import history.db --source dsh "${DSH_HOME:-$HOME/.dsh}/sessions"
-
-node trace.mjs search history.db SQLite
-node trace.mjs search history.db --source claude SQLite
-node trace.mjs call history.db --source dsh SESSION_ID CALL_ID
-node trace.mjs resolve history.db 'CITATION_JSON'
-npm test
+npm run build
+node trace.mjs import demo.sqlite test/fixtures/penguin
+node trace.mjs search demo.sqlite SQLite
 ```
 
-目录可以缩小到一个项目或日期。再次导入同一份历史时沿用同一目录根，引用中的分段路径相对于该根。把搜索或调用结果数组中的一个完整 JSON 对象传给 `resolve` 即可输出该条原始记录。搜索默认覆盖所有已导入来源，工具链按来源、会话、调用 ID 查询。`import` 和 `call` 省略来源时使用 Penguin。
+搜索结果包含会话、分段、字节范围和摘要。将单条结果作为 JSON 参数传给 `node trace.mjs resolve demo.sqlite 'CITATION_JSON'` 即可取回原始记录。
 
-| 来源 | 读取格式及引用单位 |
-| --- | --- |
-| Codex | 读取 rollout JSONL 和 .jsonl.zst，使用 session_meta 的 id。索引消息、可见事件和工具调用及返回。事件与响应项分别保留，二者有时会包含相同的对话文本。 |
-| Claude Code | 读取 projects 下的会话 JSONL，使用 sessionId，缺失时使用文件名。子代理以所属会话和 agent 文件名区分。单行可有多个 tool_use 或 tool_result；每个 ID 都能定位到完整原行。 |
-| DSH | 读取 session.jsonl、session.vN.jsonl 及对应的 .zstd。接受 v0–v4，原文层保存发现的各代，逻辑视图选已就绪的最高代，同代优先压缩文件。识别 v3 嵌套工具结果、v4 工具消息和 code/ptc-dispatch 子调用。新一代导入后，检索使用新分段，已返回的旧引用仍可解析。 |
+## 数据和权限
 
-字节范围采用左闭右开区间，包含行尾。压缩输入以解压后的 JSONL 字节计算位置和摘要。当前入口针对本地会话日志做批量导入，每次重新扫描目录，按已结束的行入库。本入口处理会话日志。
+- 提示钩子启动 Node 进程，同步当前 Penguin 轨迹。Skill 查询前会扫描项目目录之外的本地会话目录，按工作区归属导入记录。
+- SQLite 索引保留原文，包括工具输入和输出。默认位置为 `~/.local/share/penguin-obelisk`，可用 `OBELISK_DATA_HOME` 修改。显式指定归档时，查询可读取该库的全部内容。
+- 默认检索使用本地 SQLite、FTS5 和只读查询接口，不调用模型。实验性 Graph View 可追踪结论版本与依赖。启用模型抽取、更新或结晶综合时，所选历史片段会发送给配置的模型服务。
 
-格式对照使用本仓库归档的 Obelisk 提交 ae94d182 中的样例与版本说明。参见[资料目录](references/README.md)、[Codex rollout 写入器](https://github.com/openai/codex/blob/main/codex-rs/rollout/src/recorder.rs)及 [DSH 存储和迁移说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/README.md)。
+## 开发与验证
 
-### 中文检索
+`npm test` 会构建插件并运行回归测试。运行 `python -B eval/verify.py` 可离线复算 2026-12-12 的历史配对评测。该评测包含用于调试的问题，且每个基准仅覆盖一份历史。当前分支已调整中文检索与候选截断处理，旧分数不能直接代表当前版本。
 
-`node trace.mjs search history.db 数据库` 会在可见正文中查找连续片段。Skill 中的 `fts("数据库")` 仍按 FTS5 分词匹配。遇到连续中文漏查时，用 `fts(["数据库", "本地文件"], {limit: 10})` 按字面片段补查，再用 `resolve` 核对原文。示例脚本 `research.mjs` 在首轮索引零命中时自动尝试中文分词补查。补查需要扫描正文，结果上限不限制扫描行数。
+[使用手册](docs/usage.md) · [Graph View 设计](docs/graph-view.md) · [Skill 接口](skills/history-research/SKILL.md) · [评测与局限](eval/README.md) · [社区任务 #91](https://github.com/Prism-Shadow/penguin-harness-community/issues/91)
 
-## Agent 自写 JS 查询
-
-支持 Node 24.14+（24.x）及 Node 26.13+。从 Workspace 根目录运行已安装的 Skill。默认按规范化的工作区绝对路径独立建库，根目录为 `$OBELISK_DATA_HOME`，缺省为 `~/.local/share/penguin-obelisk`，数据库在 `projects/<工作区路径的 SHA-256>/history.sqlite`。普通 user_prompt hook 只同步当前 Penguin trace，Skill 查询前会发现并增量导入四个来源。文件内的项目路径必须能匹配当前工作区，缺失归属的历史可手工导入显式归档。直接传入数据库时，整个指定库都是该查询的授权范围。下面的 `SKILL_DIR` 指向已安装的 `history-research` 目录。
-
-```sh
-node "$SKILL_DIR/scripts/query.mjs" ./review.mjs
-node trace.mjs query history.sqlite ./review.mjs
-node trace.mjs expand history.sqlite 'CITATION_JSON'
-```
-
-查询文件默认导出一个函数，可在 JavaScript 中组合多次参数化 SQL、FTS5 检索和原文读取。每次运行共用一个只读事务。运行器在单独的 Node 权限进程中执行项目查询，读取范围为脚本、运行器和指定索引。脚本输出 JSON，`expand` 输出引用对应的原始 JSONL。查询函数与证据引用示例见 [history-research Skill](skills/history-research/SKILL.md)。
-
-宿主安装已在 PenguinHarness 0.2.20 验证。0.2.18 的服务端安装结果会额外报告缺少 index.js，即使 Skill 已能安装到 Agent。
-
-在仓库运行 `npm pack`，将得到的包解压到一个临时目录，再执行 `penguin plugin install /绝对路径/package`。在 Penguin 的插件库中将该插件安装到目标 Agent，然后在该 Agent 的工作区用 `history-research` 提问。示例：“复盘 11 月和 12 月的存储决策。哪些结论有变化？给出决策消息、对应工具调用与结果，以及所属会话的引用。”
-
-## 接入正在追加的日志
-
-`import` 导入一个时间点的归档。要让后续查询自动看到新记录，使用 `track` 显式登记同一个项目的数据目录：
-
-```sh
-node trace.mjs track history.sqlite --source penguin /absolute/path/to/agent/traces
-node trace.mjs track history.sqlite --source codex /absolute/path/to/project-rollouts
-node trace.mjs refresh history.sqlite
-node trace.mjs query history.sqlite ./review.mjs
-```
-
-刷新以文件为回滚边界。健康文件继续导入，损坏文件的路径和原因写到 stderr 与 `import_issues`。普通 JSONL 通过文件身份、大小、修改时间和已提交尾部最多 4096 字节进行增量检查，完成换行后才发布新记录。尾检不能发现保留相同尾块的中段篡改。压缩文件发生变化时需重新解压。既有引用继续指向数据库内的原字节。
-
-Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话精确匹配时，SQL 函数 `invoking_session()` 返回当前会话 ID，用于区分当前 Agent 的检索操作与独立的历史证据。
-
-### 来源与扩展
-
-默认 CodeAct 脚本接收五个函数：`sql`、`fts`、`resolve`、`sessionWindow`、`toolChain`。在 `records`、`sessions`、`record_calls` 和 `ingest_changes` 上用参数化 SQL 组合领域问题。旧版本的专题查询实现仅用于开发期回归对照，打包的 Skill 不携带这些模块。升级已有数据库请先运行 `node trace.mjs migrate DATABASE`。
-
-默认日志根依次来自 Penguin 当前 project/agent 的 traces、`$CODEX_HOME/sessions`、`$CLAUDE_CONFIG_DIR/projects` 和 `$DSH_HOME/sessions`。后面三个环境变量的缺省目录分别是 `~/.codex`、`~/.claude` 和 `~/.dsh`。用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 覆盖相应的绝对路径。默认发现要求文件中出现可归属的工作区，同一批内出现冲突路径会跳过该文件的本次写入。对于编排进程不可见的宿主目录，需挂载可读路径或导入已有归档。
-
-新增来源在 `src/runtime/adapters/` 实现 `HarnessAdapter` 并登记到 `index.ts`。JSONL 来源复用字节游标，可提供原生文件发现、身份、元数据、工具事件与侧文件。SQLite 等存储可实现 `nativeRecords` 返回不可变原文与原生记录坐标，原生扫描策略由 adapter 负责。
-
-图消费者在每个 Space 独立保存游标。在只读连接顺序读取 `ingest_changes`，用 `stable_ref` 取证，再用自己的数据库事务同时写图和游标。事件包括 `record`、`session-attributed`、`active-segment` 和 `workflow-head`。重新建库后应重新消费，证据引用可复现，序号属于单个数据库实例。显式跨项目归档可能包含未知归属，下游须按项目验证证据归属。
-
-图的跨库证据键采用工作区与 `stable_ref` 的组合。若显式归档遇到同一来源、同一原生会话 ID 指向不同工作区，导入会报告冲突并保留先前提交的数据。为第二个工作区使用独立索引即可保留双方的证据。
-
-## Graph View
-
-### 显式更新与检查
-
-在目标工作区根目录运行。以下示例用 `SKILL_DIR` 指向已安装的 `history-research` 目录。先配置受信任的模型服务并选定本次调用上限。示例最多调用 8 次。
-
-```sh
-node "$SKILL_DIR/scripts/cli.js" graph update --max-calls 8
-node "$SKILL_DIR/scripts/cli.js" graph status
-node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/downstream.mjs"
-```
-
-`update` 先同步工作区的 Stage 1 日志，再创建或刷新证据索引、抽取主张和关系、同步结晶候选。它只运行一次。指定 `--history HISTORY` 时直接读取已有归档，跳过工作区同步。需要跨包综合时再显式执行 `crystal synthesize`。
-
-检查 `graph status` 的三层进度。
-
-| 字段 | 判断方法 |
-| --- | --- |
-| `status`、`processed_seq`、`head` | `missing` 表示无图。只有证据水位追上原库并且扫描信息一致，才显示 `current`。用 `coverage` 核对每个来源是否实际扫过。 |
-| `query_ready`、`extraction` | `query_ready` 检查抽取水位、前缀和校验器兼容性。活动库的旧校验器 v11 可读，但 `extraction.current` 仍为假。`extraction.H` 是抽取水位，`gaps` 是提案缺口数。遇到 `requires-revalidation` 时，在活动库运行 `update` 重新校验。 |
-| `crystal_state.current` | 结晶水位和配方是否与当前抽取匹配。未同步过结晶时 `crystal_state` 为 `null`。 |
-
-### 分步管理证据
-
-已有 Stage 1 工作区索引时，也可分步运行。单独构建或刷新证据无需模型。
-
-```sh
-node /path/to/plugin/trace.mjs graph build
-node /path/to/plugin/trace.mjs graph refresh
-node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-01 --bucket week
-```
-
-`build` 从当前原库完整重建同目录 `graph.sqlite` 的证据层。`refresh` 消费新变更，代际或工作区不匹配时报告错误。这两条命令只读历史库。可写旧工作区库可先运行一次默认 Skill 同步，或显式执行 `node trace.mjs migrate HISTORY` 完成代际迁移。来源记录总数按整个图快照统计，时间桶按所选范围统计。
-
-管理命令可用 `--history HISTORY --graph GRAPH` 指定文件。对 M0 的只读历史另传 `--manifest summary.json`，图输出选择可写目录。命令校验整库 SHA-256 和 H。显式多项目单文件快照还须提供 `--workspace PATH`。Skill 的 `--graph` 查询只认已绑定原库同目录的 `graph.sqlite`。按 `stable_ref` 执行 `node trace.mjs resolve HISTORY REF` 可获取原文字节。
-
-图数据库 v2 会在 status 和 refresh 时核验已消费的变更前缀。恢复备份后若出现 `History prefix mismatch`，在确认当前 history 为目标历史后执行 `graph build`，重新生成证据和水位。v1 图也需要一次显式 build 才能取得该校验值。正常复制的历史库可继续刷新。
-
-### 配置模型与抽取
-
-宿主通过 `OBELISK_EXTRACT_BASE_URL` 和 `OBELISK_EXTRACT_MODEL` 指定兼容 Chat Completions 的服务和模型。凭证由宿主的 `OBELISK_EXTRACT_KEY_FILE` 文件或 `OBELISK_EXTRACT_KEY` 环境变量提供。单次输出上限 `OBELISK_EXTRACT_MAX_TOKENS` 默认 4096，参与配方身份。
-
-分步执行时，在 `build` 或 `refresh` 后运行 `node /path/to/plugin/trace.mjs graph extract --max-calls N`。与 `update` 相同，N 是本次命令允许的新请求上限。设为 0 时只复用已有结果。预算不足会报错，已成功的包可供重试复用。证据层可能已前进，抽取结果须等全部包处理成功才发布。重试前可用 `status` 核对各层进度。
-
-抽取使用严格的 `response_format.type=json_schema`，服务须支持该格式。每个证据包一次请求同时给出 `claims`、`entities`、`relations`、`dependencies` 和 `syntheses` 五组提案，无提案的组返回空数组。宿主逐项核对角色、引文、端点和演化时序，拒绝的条目留下缺口。工具观测不能取代用户决定，这类替代提案降级为 `challenges`。条件保存在主张的 `condition` 字段。`depends_on` 从依赖项指向先决项，`blocks` 从阻塞项指向受阻项。
-
-查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 的 `resolve`，在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。真实样例的无网络复验步骤见 [0013](changes/0013-graph-extractor.md)。
-
-### 审阅综合结论与冻结阶段
-
-分步执行时，首次 `crystal sync` 建立候选，后续 `extract` 在同一发布事务内更新相关主题。日常 Skill 查询、审阅与冻结不发模型请求。
-
-~~~sh
-node trace.mjs graph crystal sync
-node trace.mjs graph crystal list
-node trace.mjs graph crystal show --id "$version"
-node trace.mjs graph crystal confirm --id "$version" --text "$edited_conclusion"
-node trace.mjs graph crystal dismiss --id "$version" --text "$reason"
-node trace.mjs graph crystal reevaluate --id "$stale_version"
-~~~
-
-至少三个独立来源组及合格的综合草案才能形成 `unreviewed` 提案。模型可以在抽取时提交草案。跨包综合可显式运行 `graph crystal synthesize --max-calls N`，由同一宿主配置的模型读取待综合组的贡献和原文引文。
-
-`show` 返回每组贡献、说话者、条件、异议、原生测量调用和结果引用，以及审阅历史。省略 `confirm` 的 `--text` 即接受原提案。依据变更会使原版本变为 `stale`。用 `reevaluate` 的 `reevaluation.current` 找新提案 ID，无合格结论时为 `null`。默认列表只展示当前的 `confirmed` 和 `unreviewed`。证据已刷新而结晶尚未同步时，默认列表为空。用 `--include all` 可查已驳回和过期版本。
-
-~~~sh
-node trace.mjs graph status --after 2026-10-01 --before 2026-11-01 --bucket week
-node trace.mjs graph freeze --out ./october-before --phase before
-node trace.mjs graph status --snapshot ./october-before
-node trace.mjs graph crystal list --snapshot ./october-before
-~~~
-
-日期区间采用 UTC 左闭右开边界。`status` 的 `buckets`、`claims.buckets`、`crystals.buckets` 分别计算证据、主张和当前可展示结论，`unknown_time` 单列。证据按日增量计数，ISO 周和自然月分别从日计数汇总。非整日区间按事件时间精确过滤。版本记录中的 `published_seq` 和审阅事件中的 `H` 指归档水位。
-
-**回放历史阶段要在该阶段结束时冻结。** `--before` 只筛选事件时间，无法恢复当时的抽取、审阅和原库状态。`freeze` 要求全新的输出目录和当前的证据、抽取与结晶水位。它在固定读事务下通过 SQLite backup 生成独立的 `history.sqlite`、`graph.sqlite` 和 `phase.json`。Skill 回放要求原库按工作区隔离。原库摘要、绑定或水位不符时停止。仅图不可用时，保留该阶段原库供查证。
-
-### 在已安装 Skill 内读图
-
-```sh
-node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/research.mjs" -- "$QUESTION" coverage
-node "$SKILL_DIR/scripts/query.mjs" --graph "$SKILL_DIR/examples/downstream.mjs" -- "$TOPIC" "$FTS_QUERY"
-node "$SKILL_DIR/scripts/query.mjs" --snapshot ./october-before ./review.mjs
-```
-
-`research.mjs` 联合图与原文查证，默认 `auto`，跨月复盘和列举任务可显式选 `coverage` 保留两轮原文召回。去掉 `--graph` 可运行原文对照。`downstream.mjs` 不带参数时展示概览，传入主题时追踪替代前后版本、依赖计划及原文。概览可按栏翻页、统计读过的证据和会话，主张历史可列出逐会话引用。图滞后时优先用原文核验。参数、回退原因与状态解释见 [Skill 使用说明](skills/history-research/SKILL.md)。
+插件原创代码采用 [MIT 许可证](LICENSE)。测试样本和评测数据保留各自的来源与许可。
