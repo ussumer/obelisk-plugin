@@ -56,13 +56,36 @@ npm test
 
 支持 Node 24.14+（24.x）及 Node 26.13+。从 Workspace 根目录运行已安装的 Skill。默认按规范化的工作区绝对路径独立建库，根目录为 `$OBELISK_DATA_HOME`，缺省为 `~/.local/share/penguin-obelisk`，数据库在 `projects/<工作区路径的 SHA-256>/history.sqlite`。普通 user_prompt hook 只同步当前 Penguin trace，Skill 查询前会发现并增量导入四个来源。文件内的项目路径必须能匹配当前工作区，缺失归属的历史可手工导入显式归档。直接传入数据库时，整个指定库都是该查询的授权范围。下面的 `SKILL_DIR` 指向已安装的 `history-research` 目录。
 
-```sh
-node "$SKILL_DIR/scripts/query.mjs" ./review.mjs
-node trace.mjs query history.sqlite ./review.mjs
-node trace.mjs expand history.sqlite 'CITATION_JSON'
+把下列内容保存为 `review.js`。查询脚本可以直接调用函数，支持 `await`。用 `return` 返回可序列化的结果，`console.log` 等诊断信息写到 stderr。
+
+```js
+const hits = search(args[0] ?? "SQLite", { limit: 5, contextLimit: 2 });
+return hits.map(({ session, message, context }) => ({
+  session: session.id, invoking: session.is_invoking === true,
+  text: message.text, ref: message.stable_ref, context
+}));
 ```
 
-查询文件默认导出一个函数，可在 JavaScript 中组合多次参数化 SQL、FTS5 检索和原文读取。每次运行共用一个只读事务。运行器在单独的 Node 权限进程中执行项目查询，读取范围为脚本、运行器和指定索引。脚本输出 JSON，`expand` 输出引用对应的原始 JSONL。查询函数与证据引用示例见 [history-research Skill](../skills/history-research/SKILL.md)。
+```sh
+node "$SKILL_DIR/scripts/query.mjs" ./review.js -- SQLite
+node trace.mjs --query ./review.js
+node trace.mjs --query history.sqlite ./review.js
+```
+
+只执行可信脚本。`.js` 或显式 `--query` 使用当前进程的 Node VM 提供函数作用域。同步执行上限为 30 秒，异步等待不计入此限制。VM 不隔离恶意代码。原有 `.mjs` 默认导出函数仍用 `node trace.mjs query history.sqlite ./review.mjs` 运行，保留受限子进程。两种入口均在同一只读事务内执行各次查询。只有显式指定 `--graph` 或 `--snapshot` 才会读取图。
+
+| 用途 | 调用方式 |
+| --- | --- |
+| 了解范围 | `overview()` 返回项目、来源和会话统计。`sessions({ source, project, after, before, limit })` 按结束时间倒序排列。只有 `sessions` 会在会话 ID 无精确命中时按字面片段寻找至多 10 个候选。 |
+| 搜索 | `search(text, opts)` 在取前 20 条之前筛选 `source`、`sessionId`、`projectPath`、`project`、`cwd` 和时间。时间边界用严格大于和小于。FTS5 语法无效时按词转义，`fallback: 'or'` 只在首轮无结果时放宽匹配。 |
+| 阅读 | `contextLimit` 为每条命中返回 0 至 6 条时间邻居。用 `snippetTokens` 取 1 至 64 个分词的摘录。摘录可能包含工具参数，核实原文用 `raw(message.uuid, { offset: 0, limit: 10000 })`，按字符分页。 |
+| 消息 | `messages(uuid)` 精确定位，`messages({ around: uuid, beforeCount: 3, afterCount: 2 })` 取时间窗口。父链用 `relation: 'parents'` 且向后条数为 0。锚点也接受 `stable_ref`。 |
+| 翻页 | `messages({ sessionId, source, limit: 20, cursor })` 将上页的 `nextCursor` 原样传入。每页最多 500 条，按时间和 UUID 排序。同一会话 ID 对应多个来源或项目时，用 `source` 和 `projectPath` 消除歧义。 |
+| 追溯 | `summaries({ source })` 只返回原生摘要，结果中 `provider` 表示来源，`source` 表示摘要类型。`fileHistory(path)` 按时间正序列出文件工具调用，`failures({ limit: 5 })` 返回失败结果、调用和后续消息。 |
+| 子任务 | `subagents(sessionId)`、`workflows(sessionId)` 和 `workflowTree(runId)` 返回成员、状态与消息数。 |
+| 兼容 | `recent(n)`、`context(uuid)`、`trace(uuid)`、`thread(sessionId)` 分别用于最近会话、消息上下文、祖先链和整段会话。 |
+
+查询使用本库已有的四种来源名。隐藏记录、重复镜像和已失效的 DSH 代际不会因 `includeInactive` 被重新引入。插件不维护官方独立的 Markdown 记忆库，`overview()` 中的记忆统计为空，Graph View 单独查询。
 
 宿主安装已在 PenguinHarness 0.2.20 验证。0.2.18 的服务端安装结果会额外报告缺少 index.js，即使 Skill 已能安装到 Agent。
 
@@ -76,12 +99,12 @@ node trace.mjs expand history.sqlite 'CITATION_JSON'
 node trace.mjs track history.sqlite --source penguin /absolute/path/to/agent/traces
 node trace.mjs track history.sqlite --source codex /absolute/path/to/project-rollouts
 node trace.mjs refresh history.sqlite
-node trace.mjs query history.sqlite ./review.mjs
+node trace.mjs --query history.sqlite ./review.js
 ```
 
 刷新以文件为回滚边界。健康文件继续导入，损坏文件的路径和原因写到 stderr 与 `import_issues`。普通 JSONL 通过文件身份、大小、修改时间和已提交尾部最多 4096 字节进行增量检查，完成换行后才发布新记录。尾检不能发现保留相同尾块的中段篡改。压缩文件发生变化时需重新解压。既有引用继续指向数据库内的原字节。
 
-Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话精确匹配时，SQL 函数 `invoking_session()` 返回当前会话 ID，用于区分当前 Agent 的检索操作与独立的历史证据。
+Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话精确匹配时，SQL 函数 `invoking_session()` 返回当前会话 ID，用于区分当前 Agent 的检索操作与独立的历史证据。缺少宿主 ID 时，CodeAct 会检查最近 15 分钟的可见调用记录。脚本路径匹配到两个相差不超过 10 秒的会话时保留未知。路径未命中时，至少 40 个字符的脚本内容和查询命令须指向唯一会话。确认后，`sessions()` 的会话和 `search()` 的 `session` 会标记 `is_invoking: true`。
 
 ## 历史库升级与查询
 
@@ -93,13 +116,13 @@ Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话�
 
 ```sh
 node trace.mjs migrate copy.sqlite
-node trace.mjs query copy.sqlite ./review.mjs
+node trace.mjs --query copy.sqlite ./failures.js
 ```
 
-查询脚本可用 `sql`、`fts`、`resolve`、`sessionWindow` 和 `toolChain`。例如查最近失败的命令和原始结果引用，可将以下内容保存为 `review.mjs`。
+需要自选字段时用 `sql`，每次执行一条参数化查询。以下 `failures.js` 查询失败命令和原始结果引用。旧快照保留 `sql`、`fts`、`resolve`、`sessionWindow` 和 `toolChain`，其他查询函数需要升级后的逻辑视图。
 
 ```js
-export default ({ sql }) => sql(`
+return sql(`
   SELECT r.timestamp, r.session_id, c.name, c.input_json, r.content, r.stable_ref
   FROM tool_results r LEFT JOIN tool_calls c ON c.id = r.tool_call_id
   WHERE r.source = ? AND r.is_error = 1

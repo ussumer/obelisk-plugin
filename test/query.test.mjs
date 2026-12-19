@@ -38,7 +38,10 @@ test('an agent-written monthly query pins session, message and tool-workflow evi
       adjacent:sessionWindow(last.stable_ref,1,0).map(r=>r.stable_ref)};
   }`);
   const refs = JSON.parse(run('query', script));
-  assert.deepEqual(refs.surface,['fts','resolve','sessionWindow','sql','toolChain']);
+  assert.deepEqual(refs.surface, [
+    'context','failures','fileHistory','fts','messages','overview','raw','recent','resolve','search',
+    'sessionWindow','sessions','sql','subagents','summaries','thread','toolChain','trace','workflowTree','workflows',
+  ]);
   assert.deepEqual(refs.months, ['2026-11','2026-12']);
   assert.equal(refs.adjacent[0],refs.workflow.at(-1));
   assert.deepEqual(refs.failure, [{

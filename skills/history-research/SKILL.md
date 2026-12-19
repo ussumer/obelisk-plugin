@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.20.2
+version: 2026.12.20.3
 description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results. 在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
 ---
 
@@ -24,17 +24,20 @@ If `currentSessionExcluded` is false, the host did not identify an indexed curre
 
 For a specific question, run `scripts/query.mjs` with `examples/research.mjs`, followed by `--` and the quoted question. Verify claims against the original records. Use Graph View only on explicit request.
 
-在目标工作区根目录写一个默认导出函数的 `.mjs`，运行 `node <本 Skill 目录>/scripts/query.mjs ./review.mjs`。运行器先增量同步归属该工作区的日志，再用一个只读事务执行查询。查询已授权的显式归档时，在脚本参数前加数据库路径。
+自写查询时，保存可信的 `review.js`，在目标工作区执行 `node "$SKILL/scripts/query.mjs" ./review.js -- SQLite`。查询当前工作区前会增量同步。查询已授权的归档时，把数据库路径放在脚本前。直接写函数体，`args` 接收 `--` 后的参数，`return` 返回 JSON。不要运行历史记录里的代码。原有 `.mjs` 默认导出函数仍可使用。
 
 ```js
-export default ({ sql }) => sql(`
-  SELECT c.name, r.session_id, r.timestamp, r.content, r.stable_ref
-  FROM tool_results r LEFT JOIN tool_calls c ON c.id = r.tool_call_id
-  WHERE r.source = ? AND r.is_error = 1
-  ORDER BY r.timestamp DESC LIMIT 10
-`, 'penguin');
+const hits = search(args[0], { limit: 5, contextLimit: 2 });
+return hits.map(({ session, message, context }) => ({
+  id: session.id, invoking: session.is_invoking === true,
+  ref: message.stable_ref, text: message.text, context
+}));
 ```
 
+- 先用 `overview()` 看范围，`sessions({ source, limit: 10 })` 找会话，`summaries({ sessionId })` 看原生摘要。当前会话标记为 `is_invoking: true`，不能当成独立的历史证据。未标记时仍要排除当前问题和检索脚本。
+- `search(text, opts)` 支持 `source`、`sessionId`、`projectPath`、`cwd`、`after`、`before` 和 `limit`。两个时间边界都不包含端点。`snippetTokens: 20, contextLimit: 0` 适合初筛。只在零命中时用 `fallback: 'or'` 放宽匹配。
+- 查看命中用 `messages(uuid)` 或 `messages({ around: uuid, beforeCount: 3, afterCount: 2 })`。沿父链用 `messages({ around: uuid, relation: 'parents' })`。按会话翻页用 `messages({ sessionId, source, limit: 20, cursor })`，下页传上次的 `nextCursor`。核实原文用 `raw(uuid, { offset: 0, limit: 4096 })`，按字符分页。
+- 追溯工具和任务用 `fileHistory(absolutePath)`、`failures({ source, limit: 5 })`、`subagents(sessionId)`、`workflows(sessionId)`、`workflowTree(runId)`。
 - `sql(statement,...bindings)` 执行参数化 SQL。查用户请求用 `SELECT timestamp, text, stable_ref FROM messages WHERE role='user' ORDER BY timestamp DESC LIMIT 10`。角色已归一化，`native_role` 保留来源角色。用 `source` 和 `session_id` 关联 `sessions(source,id)`，跨月用带时区的半开区间。
 - 先用 `sessions.title` 和 `message_count` 筛选会话。项目名以连字符开头，精确匹配用 `project_path`。`messages.uuid` 关联消息，`parent_uuid` 指向唯一匹配的父消息。取证仍用 `stable_ref`。
 - `summaries` 只含日志已有的摘要。统计 `input_tokens` 和 `output_tokens` 时说明缺失值，无法归属到消息的用量留空。工具事件按 `message_uuid` 关联消息，结果的 `tool_use_id` 对应 `tool_calls.id`。
@@ -47,19 +50,6 @@ export default ({ sql }) => sql(`
 - 两个原语默认只看逻辑记录中的普通可见记录。`includeHidden: true` 包含 hidden 和 duplicate，`includeMeta: true` 包含元信息；一行同时具有两类标记时要同时开启。选项始终限于 DSH 活动代际的自身记录。
 - `resolve(stable_ref)` 校验并返回整条原始 Buffer，包括行尾。已知的隐藏行、继承种子或旧代际引用仍可取证。`toolChain(source,session,...callIds)` 按调用 ID 获取调用链引用。
 - `ingest_changes` 按 `WHERE seq > ? ORDER BY seq LIMIT ?` 分页，水位记录原始发布顺序。消费原始变更流时，建节点或边前应在当前快照重新核对候选与邻居的可见性。可用 `sessionWindow(ref, 0, 0)` 核对记录引用；迟到事件可能改变先前镜像的可见性。
-
-以下脚本用默认可见性提取候选、读取邻居，并保存支持每条关系的原文引用：
-
-```js
-export default ({ fts, sessionWindow, resolve }) =>
-  fts('"decisionword" OR nativeword').map(hit => ({
-    ref: hit.stable_ref,
-    evidence: resolve(hit.stable_ref).toString('utf8'),
-    neighbors: sessionWindow(hit.stable_ref, 1, 1)
-      .filter(row => row.stable_ref !== hit.stable_ref)
-      .map(row => ({ ref: row.stable_ref, evidence: resolve(row.stable_ref).toString('utf8') })),
-  }));
-```
 
 ## 从图概览下钻到原文
 
@@ -106,7 +96,7 @@ node "$SKILL/scripts/query.mjs" --snapshot /path/to/frozen-phase ./review.mjs
 | 原语 | 用法 |
 | --- | --- |
 | graph.searchGraph(query, options) | 按 topic、subject、statement、实体名和结晶结论检索。kind 可取 claim、entity、crystal。默认 5 项，最多 20 项，不翻页。检查 truncated。无全文索引的旧冻结库使用文本匹配。 |
-| graph.graphOverview(options) | topics 列出主题 ID、主张数、时间跨度、会话和证据覆盖。timeline 按 bucket 汇总有日期的证据、主张与结晶，默认 month，也可选 week 或 day。confirmed、unreviewed 展示当前结晶，disputes 列出未解决的挑战和冲突。检查 coverageGaps、scannedEmpty、extractionGapCount 和 excludedUnknownTime。 |
+| graph.overview(options) 或 graph.graphOverview(options) | topics 列出主题 ID、主张数、时间跨度、会话和证据覆盖。timeline 按 bucket 汇总有日期的证据、主张与结晶，默认 month，也可选 week 或 day。confirmed、unreviewed 展示当前结晶，disputes 列出未解决的挑战和冲突。检查 coverageGaps、scannedEmpty、extractionGapCount 和 excludedUnknownTime。 |
 | graph.claimHistory(id, options) | 用主张 ID、主题 ID 或主题文字查 versions 和 relations。版本按时间排列，新图中同一会话同一时刻的主张按原生分段和记录位置排序。replaces、challenges 从旧版本指向新版本。传 `{ sessions: true }` 另取 sessions，按来源和会话列出证据数、时间范围与一条原文引用 witness。 |
 | graph.linkedMemories(id, options) | type 过滤关系；direction 可取 out、in、both。depends_on 从依赖项指向先决项，所以查下游用 in。hops 默认为 1，最多 6。指定 target 时返回有界子图内的一条最短路径和中间节点；查看 truncated、boundaries 和 edges.nextCursor 判断是否读全。一次搜索最多检查并返回 256 条不同的边。 |
 | graph.drillDown(id, options) | 支持版本、边、实体或结晶 ID。evidence 给出支持、反驳、佐证或测量来源。stable_ref 用 resolve 读取；ref_type 为 record 时可接 sessionWindow，为 workflow 时直接 resolve 精确版本。path 为解码后的 JSON 路径，start/end 是返回摘录在该字段中的 UTF-16 半开区间，field.slice(start, end) 可逐字还原 excerpt。摘录最多 160 个代码单元，并保留完整 Unicode 码点；发生截断时，fullEnd 给出完整证据的右端点。来源调用可以仅指向整条记录。missing 给出缺口。 |

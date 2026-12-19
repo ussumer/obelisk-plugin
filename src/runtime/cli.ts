@@ -5,7 +5,7 @@ import { ensureGeneration } from './store/generation.js';
 import { prepareHistory } from './store/schema.js';
 import { syncWorkspace } from './store/project.js';
 import { track, refresh } from './store/refresh.js';
-import { runQuery } from './query.js';
+import { queryMain } from './query.js';
 import { expand, resolveRef } from './archive.js';
 import { openHistory } from './store/database.js';
 import { callRecords, importDirectory, migratePenguinToolNames, resolve, search } from './store/trace.js';
@@ -21,7 +21,6 @@ const arity = new Map([
   ['search', 1],
   ['call', 2],
   ['resolve', 1],
-  ['query', 1],
   ['expand', 1],
 ]);
 let source;
@@ -45,13 +44,13 @@ if (command === 'sync') {
   console.log(JSON.stringify({ database: file }));
 } else if (command === 'graph') {
   await graphMain(database, args);
+} else if (command === 'query' || command === '--query') {
+  await queryMain(process.argv.slice(command === 'query' ? 3 : 2));
 } else if (!database || arity.get(command) !== args.length) {
   console.error(
-    'Usage: node trace.mjs {sync [--source NAME] [--changed PATH ... | --force] | migrate DB | graph COMMAND [OPTIONS] | track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | query DB SCRIPT.mjs}',
+    'Usage: node trace.mjs {sync [--source NAME] [--changed PATH ... | --force] | migrate DB | graph COMMAND [OPTIONS] | track DB [--source NAME] DIR | refresh DB | import DB [--source NAME] DIR | search DB [--source NAME] PHRASE | call DB [--source NAME] SESSION CALL_ID | resolve DB CITATION_JSON | expand DB CITATION_JSON | --query [DB] SCRIPT.js | query [DB] SCRIPT.mjs}',
   );
   process.exit(2);
-} else if (command === 'query') {
-  process.exitCode = runQuery(database, args[0]);
 } else if (command === 'refresh') {
   console.log(JSON.stringify(refresh(database)));
 } else {

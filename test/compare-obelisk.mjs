@@ -1,4 +1,4 @@
-// Optional differential test. Supply the reference executable explicitly;
+// Optional differential test. Supply the reference executable or packages/cli/src/obelisk.ts;
 // normal builds, tests and installed Penguin Skills need no Obelisk package.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -11,6 +11,7 @@ const reference = realpathSync(process.argv[2]);
 const cli = fileURLToPath(new URL('../trace.mjs',import.meta.url));
 const work = mkdtempSync(join(tmpdir(),'penguin-parity-'));
 const home = join(work,'home');
+const workspace = join(work,'study');
 const env = {PATH:process.env.PATH,HOME:home,USERPROFILE:home,OBELISK_HOME:join(work,'reference-index')};
 const sid = '76193d44-6b1d-439a-93e7-d4d4dd72601f';
 const csid = 'a074d69f-8d57-4f06-810d-99b771ece125';
@@ -26,9 +27,10 @@ function run(executable,args) {
   return execFileSync(executable,args,{cwd:work,env,encoding:'utf8',timeout:90000,maxBuffer:8*1024*1024}).trim();
 }
 try {
-  assert.equal(run(reference,['--version']),'0.3.2');
+  const official = (...args) => reference.endsWith('.ts') ? run(process.execPath,[reference,...args]) : run(reference,args);
+  const version = official('--version');
   const codexRoot=join(home,'.codex','sessions');
-  const codex=[{type:'session_meta',timestamp:stamp(10,1),payload:{id:csid,cwd:'/study',timestamp:stamp(10,1)}}];
+  const codex=[{type:'session_meta',timestamp:stamp(10,1),payload:{id:csid,cwd:workspace,timestamp:stamp(10,1)}}];
   for(let day=1;day<=31;day++) {
     codex.push({type:'event_msg',timestamp:stamp(10,day),payload:{type:'agent_message',message:
       day===31 ? verdicts[0] : 'October daily durability observation '+day}});
@@ -39,7 +41,7 @@ try {
   const claude=[];
   function addClaude(day,role,content) {
     const uuid='nov-'+claude.length;
-    claude.push({type:role,cwd:'/study',sessionId:sid,uuid,parentUuid:claude.at(-1)?.uuid??null,
+    claude.push({type:role,cwd:workspace,sessionId:sid,uuid,parentUuid:claude.at(-1)?.uuid??null,
       timestamp:stamp(11,day),message:{role,content}});
   }
   for(let day=1;day<=30;day++) addClaude(day,'assistant','November daily observation '+day);
@@ -55,7 +57,7 @@ try {
     type:'assistant',sessionId:sid,uuid:'reviewer-1',timestamp:stamp(11,30),message:{role:'assistant',content:'Read crash report.'}}]));
   const dshRoot=join(home,'.dsh','sessions');
   write(join(dshRoot,'--study--',dshId,'session.v4.jsonl'),lines([
-    {type:'session',version:4,id:dshId,createdAt:Date.parse(stamp(12,1)),cwd:'/study'},
+    {type:'session',version:4,id:dshId,createdAt:Date.parse(stamp(12,1)),cwd:workspace},
     {type:'user/message',seq:0,time:Date.parse(stamp(12,1)),data:{id:'followup',role:'user',
       source:{kind:'user'},content:[{type:'text',text:verdicts[2]}]}},
   ]));
@@ -64,35 +66,34 @@ try {
     run(process.execPath,[cli,'import',db,'--source',source,root]);
   }
   const refFile=join(work,'reference-query.js');
-  write(refFile,`const hits=search('storageverdict',{projectPath:'/study',contextLimit:0});
+  write(refFile,`const hits=search('storageverdict',{projectPath:${JSON.stringify(workspace)},contextLimit:0});
+    const {uuid}=hits.find(h=>h.message.source==='claude').message;
+    const first=messages({sessionId:'${sid}',limit:2});
     return {
+      session:sessions({sessionId:'${sid}',source:'claude'}).map(s=>s.id),
+      page:messages({sessionId:'${sid}',limit:2,cursor:first.nextCursor}).messages.map(m=>m.text),
+      context:context(uuid).message.text,
+      // Verify the path by native identity. The plugin labels tool results as tool even in user envelopes.
+      parents:messages({around:uuid,relation:'parents',beforeCount:2}).messages.map(m=>JSON.parse(raw(m.uuid).text).uuid),
+      excerpt:raw(uuid,{offset:2,limit:30}).text,
       records:hits.map(h=>JSON.parse(raw(h.message.uuid).text)).sort((a,b)=>(a.timestamp??'').localeCompare(b.timestamp??'')),
-      november:search('storageverdict',{projectPath:'/study',after:'2026-11-01T00:00:00Z',before:'2026-12-01T00:00:00Z',contextLimit:0}).length,
+      november:search('storageverdict',{projectPath:${JSON.stringify(workspace)},after:'2026-11-01T00:00:00Z',before:'2026-12-01T00:00:00Z',contextLimit:0}).length,
       failed:failures({source:'claude'}).map(h=>[h.toolCall.name,h.result.content]),
       files:fileHistory('${path}',{source:'claude'}).map(h=>h.toolCall.name),
       run:workflows({sessionId:'${sid}'}).map(r=>[r.run_id,r.status,workflowTree(r.run_id).agents.length])
     };`);
-  const localFile=join(work,'local-query.mjs');
-  write(localFile,`export default ({fts,resolve,sql})=>{
-    const hits=fts('storageverdict',{projectPath:'/study'});
-    return {
-      records:hits.map(h=>JSON.parse(resolve(h.stable_ref))).sort((a,b)=>(a.timestamp??'').localeCompare(b.timestamp??'')),
-      november:hits.filter(r=>r.timestamp?.startsWith('2026-11')).length,
-      failed:sql("SELECT c.name,r.content FROM tool_results r JOIN tool_calls c ON c.id=r.tool_call_id WHERE r.source='claude' AND r.is_error=1")
-        .map(r=>[r.name,r.content]),
-      files:sql("SELECT name FROM tool_calls WHERE source='claude' AND file_path=?",'${path}').map(r=>r.name),
-      run:sql("SELECT w.run_id,w.status,count(a.agent_id) AS agents FROM workflows w LEFT JOIN workflow_agents a USING(stable_ref) WHERE w.session_id=? GROUP BY w.stable_ref",'${sid}')
-        .map(r=>[r.run_id,r.status,r.agents])
-    };
-  }`);
-  const a=JSON.parse(run(reference,['--query',refFile]));
-  const b=JSON.parse(run(process.execPath,[cli,'query',db,localFile]));
+  const a=JSON.parse(official('--query',refFile));
+  const b=JSON.parse(run(process.execPath,[cli,'--query',db,refFile]));
   assert.deepEqual(b,a);
+  assert.deepEqual(a.session,[sid]);
+  assert.equal(a.context,verdicts[1]);
+  assert.equal(a.page.length,2);
+  assert.deepEqual(a.parents,['nov-30','nov-31','nov-32']);
   assert.equal(a.november,1);
   assert.equal(a.records.length,3);
   assert.deepEqual(a.records.map(r=>r.payload?.message ?? r.message?.content ?? r.data?.content[0].text).sort(),verdicts.toSorted());
   assert.deepEqual(a.failed,[['Read',failureText]]);
   assert.deepEqual(a.files,['Read']);
   assert.deepEqual(a.run,[[runId,'complete',1]]);
-  console.log('Matched official 0.3.2: three raw decision records, failed result, file call and workflow with one agent.');
+  console.log('Matched official '+version+' on raw decision records, failed result, file call and workflow.');
 } finally { rmSync(work,{recursive:true,force:true}); }

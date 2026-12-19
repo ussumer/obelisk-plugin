@@ -57,6 +57,12 @@ export async function checkInstallation(bundle, home) {
   const result = JSON.parse(run([query, join(skill, 'examples', 'research.mjs'), '--', 'SQLite']));
   assert.equal(result.evidence[0].ref, recent.sessions[0].stable_ref);
   assert.equal(result.evidence[0].text, request);
+  const lookup = join(cwd, 'lookup.js');
+  writeFileSync(lookup, `const [hit] = search(args[0], { contextLimit: 0 });
+    return [hit.session.id, messages(hit.message.uuid).anchor.stable_ref,
+      JSON.parse(raw(hit.message.uuid).text).payload.text];`);
+  assert.deepEqual(JSON.parse(run([query, lookup, '--', 'SQLite'])),
+    ['previous', recent.sessions[0].stable_ref, request]);
   const tools = join(cwd, 'tools.mjs');
   writeFileSync(tools, `export default ({ sql }) => sql(
     \`SELECT m.text,m.search_text,c.path,s.title,s.message_count FROM messages m
@@ -69,5 +75,5 @@ export async function checkInstallation(bundle, home) {
   const files = readdirSync(env.OBELISK_DATA_HOME, { recursive: true });
   assert.ok(files.some((name) => name.endsWith('history.sqlite')));
   assert.ok(!files.some((name) => name.endsWith('graph.sqlite')));
-  console.log(`Verified ${plugin.packageName}@${plugin.version} — card, icons, hook, recent sessions and cited search`);
+  console.log(`Verified ${plugin.packageName}@${plugin.version} — card, icons, hook, CodeAct, recent sessions and cited search`);
 }

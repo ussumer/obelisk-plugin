@@ -96,7 +96,13 @@ export function primitives(db: DatabaseSync, preparedView?: ReturnType<typeof pr
       .all(source, session, JSON.stringify(ids));
   }
   return {
-    sql: (statement: string, ...bindings: SQLInputValue[]) => db.prepare(statement).all(...bindings),
+    sql(statement: string, ...bindings: SQLInputValue[]) {
+      const query = db.prepare(statement);
+      // SQLite only prepares the first statement. Don't silently ignore the rest.
+      if (statement.slice(query.sourceSQL.length).replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, '').trim())
+        throw Error('sql() accepts one statement per call');
+      return query.all(...bindings);
+    },
     fts,
     resolve: (ref: string) => resolveRef(db, ref),
     sessionWindow,

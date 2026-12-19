@@ -252,13 +252,13 @@ node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "List all arch
 
 [`queryMain`](../src/runtime/query.ts) 解析 `--graph` 或 `--snapshot`。普通查询不申请图库文件权限，工作区入口先同步原库。显式 `--graph HISTORY` 从原库同目录选择 `graph.sqlite`，不导入新记录。管理侧设置其他 `--graph FILE` 时，应注意 Skill 不会自动改读该自定义文件。
 
-[工作进程](../src/runtime/run.ts) 在 Node `--permission` 下运行，单次启动超时 60 秒，使用[精简环境](../src/runtime/platform.ts)。原库和图库分别打开只读连接并固定事务。[`graphBinding`](../src/runtime/graph/query-binding.ts) 校验模式、工作区、代际、前缀、抽取水位与冻结信息。两连接在加载用户脚本前安装 `setAuthorizer`，只允许查询所需的读操作，拒绝写入和 `ATTACH`。
+[运行器](../src/runtime/run.ts) 在当前进程执行可信的 CodeAct 函数体，同步阶段限制 30 秒。旧版 ESM 模块仍在 Node `--permission` 子进程中运行，使用[精简环境](../src/runtime/platform.ts)，上限 60 秒。原库和图库分别打开只读连接并固定事务。[`graphBinding`](../src/runtime/graph/query-binding.ts) 校验模式、工作区、代际、前缀、抽取水位与冻结信息。两连接在加载用户脚本前安装 `setAuthorizer`，只允许查询所需的读操作，拒绝写入和 `ATTACH`。
 
 | `graphStatus.status` | 调用者应做什么 |
 | --- | --- |
 | `ready` | 图和原库在本次快照对齐。另看 `requiresRevalidation`、`crystalsCurrent`、扫描覆盖和提案缺口 |
 | `lagging` | 图对象可读，但旧图不能证明当前有效。比较 `extracted ≤ processed ≤ head`，并查看扫描覆盖，用同一只读快照的原文核查 |
-| `fallback` | `graph=null`，检查 `reason`。图库校验失败时工作进程在载入脚本前通过专用管道返回原因和退出码 78，宿主撤去图库授权后重新启动。原库本身无法核实时停止 |
+| `fallback` | `graph=null`，检查 `reason`。图库校验失败时 CodeAct 回退到原库。ESM 工作进程通过专用管道返回原因和退出码 78，宿主撤去图库授权后重新启动。原库本身无法核实时停止 |
 
 ### 8.2 渐进读取与上限
 

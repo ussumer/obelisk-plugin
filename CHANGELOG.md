@@ -2,6 +2,8 @@
 
 ## 0.3.0
 
+- Run trusted JavaScript query bodies with `node trace.mjs --query review.js`. Use `return search("SQLite")` directly, or combine session, message, tool and workflow helpers. Existing `.mjs` exports still work.
+
 - Queries can read visible messages, tool calls, approvals, results, subagents and workflows directly. Tool outputs marked as user messages by a harness now appear as `role = 'tool'` in the message view and research example.
 - `messages.text` separates prose from tool arguments. Calls without prose have null text. Use `search_text` for the indexed content and the tool views' `path` to locate a block in the original record.
 - History schema 5 separates common record metadata, transcript fields and Codex mirror matching. It keeps native message IDs, parent IDs and working directories when available. Each Claude workflow version stores one final state per agent. The original snapshot retains the full progress log.

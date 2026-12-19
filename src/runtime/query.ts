@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { QueryGraph } from './graph/query-binding.js';
 import type { Phase } from './graph/freeze.js';
 
-export function runQuery(database: string, script: string, graph?: QueryGraph, params: string[] = []) {
+export async function runQuery(database: string, script: string, graph?: QueryGraph, params: string[] = [], codeAct = false) {
   const dir = dirname(fileURLToPath(import.meta.url)),
     db = realpathSync(database),
     query = realpathSync(script);
@@ -26,6 +26,13 @@ export function runQuery(database: string, script: string, graph?: QueryGraph, p
       graph = { ...graph, reason: 'graph_unreadable' };
     }
   }
+  const caller = process.env.PENGUIN_SESSION_ID?.trim() ?? '';
+  if (codeAct || !query.endsWith('.mjs')) {
+    const { executeQuery } = await import('./run.js');
+    return executeQuery(db, script, caller, graph, params, readFileSync(query, 'utf8'));
+  }
+
+  // Existing ESM scripts may import Node modules and rely on the restricted worker.
   function launch(request?: QueryGraph) {
     return spawnSync(
       process.execPath,
@@ -35,7 +42,7 @@ export function runQuery(database: string, script: string, graph?: QueryGraph, p
         dir + '/run.js',
         db,
         query,
-        process.env.PENGUIN_SESSION_ID?.trim() ?? '',
+        caller,
         JSON.stringify(request ?? null),
         ...params,
       ],
@@ -57,8 +64,9 @@ export function runQuery(database: string, script: string, graph?: QueryGraph, p
   if (child.error) throw child.error;
   return child.status ?? 1;
 }
-export function queryMain() {
-  const args = process.argv.slice(2);
+export async function queryMain(args = process.argv.slice(2)) {
+  const codeAct = args[0] === '--query';
+  if (codeAct) args.shift();
   const split = args.indexOf('--');
   const params = split < 0 ? [] : args.splice(split).slice(1);
   if (args[0] === '--snapshot' && args.length === 3) {
@@ -72,20 +80,16 @@ export function queryMain() {
       existsSync(history + '-journal')
     )
       throw Error('Invalid frozen history');
-    process.exitCode = runQuery(history, args[2], { phase, workspace: phase.workspace }, params);
+    process.exitCode = await runQuery(history, args[2], { phase, workspace: phase.workspace }, params, codeAct);
     return;
   }
   const requested = args[0] === '--graph';
   if (requested) args.shift();
-  if (args.length === 1)
-    process.exitCode = runQuery(
-      syncWorkspace(),
-      args[0],
-      requested ? { workspace: realpathSync(process.cwd()) } : undefined,
-      params,
-    );
-  else if (args.length === 2)
-    process.exitCode = runQuery(args[0], args[1], requested ? {} : undefined, params);
-  else throw Error('Usage: query.mjs [--graph] [DATABASE] SCRIPT.mjs | --snapshot DIR SCRIPT.mjs');
+  if (args.length !== 1 && args.length !== 2)
+    throw Error('Usage: query.mjs [--query] [--graph] [DATABASE] SCRIPT | --snapshot DIR SCRIPT');
+  const workspace = args.length === 1;
+  const graph = requested ? (workspace ? { workspace: realpathSync(process.cwd()) } : {}) : undefined;
+  process.exitCode = await runQuery(workspace ? syncWorkspace() : args[0], args.at(-1)!, graph, params, codeAct);
 }
-if (isEntry(import.meta.url)) queryMain();
+
+if (isEntry(import.meta.url)) await queryMain();
