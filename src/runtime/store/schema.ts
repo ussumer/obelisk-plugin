@@ -6,13 +6,13 @@ import { adapters } from '../adapters/index.js';
 import { retrievalPolicy, messageFlags } from '../semantics.js';
 import { type NativeRecord, select } from '../types.js';
 import { installPrefix } from './prefix.js';
-import { recordWriter, stableReference } from './foundation.js';
+import { recordWriter, stableReference, transcriptFields } from './foundation.js';
 import { installWorkflows } from './claude-workflows.js';
-import { installRelationships } from './relationships.js';
+import { installRelationships, subagentWriter } from './relationships.js';
 
 // Versions describe the writable history file, independently of graph.sqlite.
 // Version 0 is the pre-versioning records + messages(FTS5) layout.
-const version = 1;
+export const historyVersion = 2;
 
 const schema = `
   CREATE TABLE IF NOT EXISTS file_offsets (
@@ -39,7 +39,8 @@ const schema = `
     ingest_seq INTEGER NOT NULL UNIQUE REFERENCES ingest_changes(seq),
     project_path TEXT, timestamp TEXT, envelope TEXT, kind TEXT, native_role TEXT, role TEXT NOT NULL,
     form TEXT, event_group TEXT, text_key TEXT, prompt_key TEXT,
-    hidden INTEGER NOT NULL, meta INTEGER NOT NULL);
+    hidden INTEGER NOT NULL, meta INTEGER NOT NULL,
+    cwd TEXT, native_id TEXT, parent_id TEXT, content_kind TEXT, text_override TEXT);
   CREATE INDEX records_pending_attribution ON record_meta(record_id) WHERE project_path IS NULL;
   CREATE INDEX records_by_space ON record_meta(project_path,role,ingest_seq);
   -- The form filter lives on the policy join. A partial index on form would
@@ -62,11 +63,13 @@ const messageViews = `
   CREATE VIEW all_messages AS
     SELECT r.id AS record_id, r.stable_ref, r.source, r.session AS session_id, r.project_path,
       r.timestamp, r.ingest_seq, r.speaker AS role, r.role AS native_role, r.kind AS type,
-      f.body AS text, p.visibility, p.is_meta
+      CASE WHEN m.content_kind='tool_call' THEN NULL ELSE coalesce(m.text_override,f.body) END AS text,
+      p.visibility, p.is_meta, f.body AS search_text, m.cwd, m.native_id, m.parent_id, m.content_kind
     FROM logical_records r JOIN retrieval_policy p ON p.record_id=r.id
-    JOIN messages_fts f ON f.rowid=r.id;
+    JOIN record_meta m ON m.record_id=r.id JOIN messages_fts f ON f.rowid=r.id;
   CREATE VIEW messages AS
-    SELECT record_id,stable_ref,source,session_id,project_path,timestamp,ingest_seq,role,native_role,type,text
+    SELECT record_id,stable_ref,source,session_id,project_path,timestamp,ingest_seq,role,native_role,type,text,
+      search_text,cwd,native_id,parent_id,content_kind
     FROM all_messages WHERE visibility='visible' AND is_meta=0;
 `;
 
@@ -114,6 +117,7 @@ type LegacyRow = {
 function copyLegacy(db: DatabaseSync) {
   const write = recordWriter(db);
   const addTools = toolWriter(db);
+  const addAgents = subagentWriter(db);
   const insert = db.prepare('INSERT INTO raw_records VALUES(?,?,?,?,?,?,?,?,?)');
   const published = db
     .prepare("SELECT 1 FROM pragma_table_info('legacy_records') WHERE name='stable_ref'")
@@ -121,7 +125,7 @@ function copyLegacy(db: DatabaseSync) {
   const meta =
     published &&
     db.prepare(`INSERT INTO record_meta
-    SELECT id,ingest_seq,project_path,timestamp,envelope,kind,role,speaker,?,?,?,?,?,?
+    SELECT id,ingest_seq,project_path,timestamp,envelope,kind,role,speaker,?,?,?,?,?,?,?,?,?,?,?
     FROM legacy_records WHERE id=?`);
   const flags =
     has(db, 'message_semantics') &&
@@ -134,35 +138,87 @@ function copyLegacy(db: DatabaseSync) {
     const adapter = adapters.find((a) => a.id === r.source);
     const row: NativeRecord | undefined =
       adapter && !adapter.nativeRecords ? JSON.parse(Buffer.from(r.raw).toString()) : undefined;
-    const projection = row && adapter?.normalize(row);
+    const parsed = row && adapter?.parse(row, r);
     if (!meta || !r.stable_ref) {
-      if (!projection) throw Error('Cannot reconstruct legacy metadata for ' + r.source);
-      write(r, r.raw, r.envelope, projection);
+      if (!parsed) throw Error('Cannot reconstruct legacy metadata for ' + r.source);
+      write(r, r.raw, r.envelope, parsed);
     } else {
       if (stableReference(r) !== r.stable_ref) throw Error('Invalid stable reference at record ' + r.id);
       insert.run(r.id, r.source, r.session, r.segment, r.start, r.end, r.sha256, r.raw, r.stable_ref);
       const old = flags && flags.get(r.id);
+      const fields = parsed ? transcriptFields(parsed) : [null, null, null, null, null];
       if (old) {
         const group =
           old.form !== 'record' && old.role ? JSON.stringify([r.source, r.session, old.role]) : null;
-        meta.run(old.form, group, old.text_key, old.prompt_key, old.hidden, old.meta, r.id);
-      } else if (projection) {
-        meta.run(...messageFlags(r.source, r.session, projection), r.id);
+        meta.run(old.form, group, old.text_key, old.prompt_key, old.hidden, old.meta, ...fields, r.id);
+      } else if (parsed) {
+        meta.run(...messageFlags(r.source, r.session, parsed), ...fields, r.id);
       } else {
         const text = db.prepare('SELECT 1 FROM messages_fts WHERE rowid=?').get(r.id);
-        meta.run(text ? 'record' : null, null, null, null, 0, 0, r.id);
+        meta.run(text ? 'record' : null, null, null, null, 0, 0, ...fields, r.id);
       }
     }
-    if (row && projection) addTools(r.id, r.source, row, projection);
+    if (parsed) {
+      addTools(r.id, parsed);
+      addAgents(r.id, r.session, parsed);
+    }
   }
   migrateTools(db);
   db.exec('DROP TABLE IF EXISTS message_semantics; DROP TABLE legacy_records');
 }
 
+// v1 already has immutable bytes, an event log and tool IDs. Enrich its
+// derived rows in place so references and even repeated native call IDs survive.
+function upgradeTranscripts(db: DatabaseSync) {
+  db.exec(`DROP VIEW IF EXISTS messages;
+    DROP VIEW IF EXISTS all_messages;
+    DROP VIEW IF EXISTS subagents;
+    DROP VIEW IF EXISTS tool_approvals;
+    DROP VIEW IF EXISTS tool_results;
+    DROP VIEW IF EXISTS tool_calls;
+    ALTER TABLE record_meta ADD COLUMN cwd TEXT;
+    ALTER TABLE record_meta ADD COLUMN native_id TEXT;
+    ALTER TABLE record_meta ADD COLUMN parent_id TEXT;
+    ALTER TABLE record_meta ADD COLUMN content_kind TEXT;
+    ALTER TABLE record_meta ADD COLUMN text_override TEXT;
+    ALTER TABLE tool_events ADD COLUMN path TEXT;`);
+  installDerivedViews(db);
+  const update = db.prepare(
+    'UPDATE record_meta SET cwd=?,native_id=?,parent_id=?,content_kind=?,text_override=? WHERE record_id=?',
+  );
+  const upgradeTools = toolWriter(db, 'upgrade');
+  const agents = subagentWriter(db);
+  for (const r of select<LegacyRow>(db, 'SELECT * FROM raw_records ORDER BY id').iterate()) {
+    const adapter = adapters.find((a) => a.id === r.source);
+    if (!adapter || adapter.nativeRecords) continue;
+    if (r.end !== r.start + r.raw.length || createHash('sha256').update(r.raw).digest('hex') !== r.sha256)
+      throw Error('Invalid archived bytes at record ' + r.id);
+    if (stableReference(r) !== r.stable_ref) throw Error('Invalid stable reference at record ' + r.id);
+    const parsed = adapter.parse(JSON.parse(Buffer.from(r.raw).toString()), r);
+    update.run(...transcriptFields(parsed), r.id);
+    upgradeTools(r.id, parsed);
+    agents(r.id, r.session, parsed);
+  }
+}
+
+function installDerivedViews(db: DatabaseSync) {
+  db.exec(`DROP VIEW IF EXISTS workflow_agents;
+    DROP VIEW IF EXISTS workflows;
+    DROP VIEW IF EXISTS workflow_runs;`);
+  installWorkflows(db);
+  installTools(db);
+  db.exec(messageViews);
+  installRelationships(db);
+}
+
 export function prepareHistory(db: DatabaseSync) {
   if (!db.isTransaction) throw Error('History schema changes require a transaction');
   const current = Number(db.prepare('PRAGMA user_version').get()!.user_version);
-  if (current === version && has(db, 'raw_records')) {
+  if ((current === 1 || current === historyVersion) && has(db, 'raw_records')) {
+    if (current === 1) {
+      upgradeTranscripts(db);
+      db.exec('PRAGMA user_version=' + historyVersion);
+    }
     installPrefix(db);
     return;
   }
@@ -189,10 +245,7 @@ export function prepareHistory(db: DatabaseSync) {
   db.exec(schema);
   installPrefix(db);
   setupDshViews(db);
-  installWorkflows(db);
-  installTools(db);
+  installDerivedViews(db);
   if (legacy) copyLegacy(db);
-  db.exec(messageViews);
-  installRelationships(db);
-  db.exec('PRAGMA user_version=' + version);
+  db.exec('PRAGMA user_version=' + historyVersion);
 }

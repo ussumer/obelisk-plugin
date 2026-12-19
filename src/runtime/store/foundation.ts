@@ -2,7 +2,7 @@ import { posix, win32 } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { withinWorkspace } from './scope.js';
-import type { Projection } from '../adapters/contract.js';
+import { workspaceHint, type ParsedTranscript } from '../adapters/transcript.js';
 import { messageFlags } from '../semantics.js';
 
 type Key = {
@@ -29,14 +29,32 @@ export function stableReference({ source, session, segment, start, sha256 }: Key
   return 'obelisk://record/' + digest;
 }
 
+// Keep a separate string only where searchable content differs from the
+// message. A pure invocation is searchable but has no conversational text.
+export function transcriptFields(parsed: ParsedTranscript) {
+  const identity = [parsed.cwd, parsed.nativeId ?? null, parsed.parentId ?? null];
+  let kind = parsed.records[0]?.kind ?? null;
+  let output: string | undefined;
+  for (const event of parsed.records) {
+    if (event.kind === 'message' || event.kind === 'summary')
+      return [...identity, event.kind, event.text === parsed.searchText ? null : event.text];
+    if (event.kind === 'tool_call') kind = 'tool_call';
+    if (event.kind === 'tool_result')
+      output = output === undefined ? event.content : output + '\n' + event.content;
+  }
+  return [...identity, output === undefined ? kind : 'tool_result',
+    output === undefined || output === parsed.searchText ? null : output];
+}
+
 // Called inside the same savepoint as the FTS and tool projections. Never
 // update raw_records, even when the session's workspace arrives later.
 export function recordWriter(db: DatabaseSync) {
   const insert = db.prepare(`INSERT INTO raw_records
     (id,source,session,segment,start,end,sha256,raw,stable_ref) VALUES(?,?,?,?,?,?,?,?,?)`);
   const meta = db.prepare(`INSERT INTO record_meta
-    (record_id,ingest_seq,project_path,timestamp,envelope,kind,native_role,role,form,event_group,text_key,prompt_key,hidden,meta)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    (record_id,ingest_seq,project_path,timestamp,envelope,kind,native_role,role,form,event_group,text_key,prompt_key,hidden,meta,
+     cwd,native_id,parent_id,content_kind,text_override)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?) ON CONFLICT(source,id) DO UPDATE SET
     project_path=coalesce(sessions.project_path,excluded.project_path),git_branch=coalesce(excluded.git_branch,sessions.git_branch),
     started_at=coalesce(min(sessions.started_at,excluded.started_at),sessions.started_at,excluded.started_at),
@@ -47,12 +65,12 @@ export function recordWriter(db: DatabaseSync) {
   const known = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
   const assign = db.prepare(`UPDATE record_meta SET project_path=? WHERE project_path IS NULL
     AND record_id IN (SELECT id FROM raw_records WHERE source=? AND session=?)`);
-  return (key: Key, raw: Uint8Array, envelope: string | null, p: Projection) => {
+  return (key: Key, raw: Uint8Array, envelope: string | null, p: ParsedTranscript, owner = workspaceHint(p)) => {
     const { source, session: id, segment, start, sha256 } = key;
     const ref = stableReference(key);
     const ms = Date.parse(p.timestamp ?? '');
     const time = Number.isFinite(ms) ? new Date(ms).toISOString() : null;
-    const project = normalizedProject(p.projectPath);
+    const project = normalizedProject(owner);
     const late = project && known.get(source, id)?.project_path === null;
     const path = session.get(source, id, project, p.gitBranch, time, time)!.project_path;
     if (late && assign.run(path, source, id).changes)
@@ -77,10 +95,11 @@ export function recordWriter(db: DatabaseSync) {
       space,
       time,
       envelope,
-      p.kind ?? null,
-      p.role,
+      p.nativeType ?? null,
+      p.nativeRole,
       p.speaker,
       ...messageFlags(source, id, p),
+      ...transcriptFields(p),
     );
     return record;
   };

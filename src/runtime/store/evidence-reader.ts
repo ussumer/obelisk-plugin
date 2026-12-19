@@ -1,6 +1,6 @@
 import { relative, isAbsolute, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { adapterFor } from '../adapters/index.js';
+import { adapterFor, adapters } from '../adapters/index.js';
 import { claude } from '../adapters/claude.js';
 import { resolveRef } from '../archive.js';
 import { eligibleRecords, visible } from '../primitives.js';
@@ -152,22 +152,6 @@ function valueAt(doc: unknown, path: FieldPath) {
   );
 }
 
-const paths: Record<string, FieldPath[]> = {
-  penguin: [
-    ['payload', 'text'],
-    ['payload', 'output'],
-  ],
-  codex: [
-    ['payload', 'message'],
-    ['payload', 'content'],
-    ['payload', 'output'],
-  ],
-  claude: [['message', 'content'], ['summary']],
-  dsh: [
-    ['data', 'message', 'content'],
-    ['data', 'content'],
-  ],
-};
 const workflowPaths = [['workflowName'], ['status'], ['result']];
 
 // Only these original fields can be proposed as evidence. Preserve field paths
@@ -201,7 +185,8 @@ function contentFields(row: Evidence, doc: unknown) {
       for (const [k, v] of Object.entries(value)) visit(v, [...path, k], speaker);
     }
   }
-  for (const path of workflow ? workflowPaths : (paths[row.source] ?? []))
+  const paths = workflow ? workflowPaths : adapters.find((a) => a.id === row.source)?.evidencePaths;
+  for (const path of paths ?? [])
     visit(valueAt(doc, path), path, row.speaker);
   return fields;
 }
@@ -284,8 +269,8 @@ export function provenanceReader(
   function toolProof(c: Reference & { excerpt: string }, raw: NativeRecord) {
     if (!calls || !positions) return;
     const results = toolEvents(c.source, raw).filter(
-      (x): x is Extract<typeof x, { kind: 'result' }> & { id: string } =>
-        x.kind === 'result' && !!x.id && x.content.includes(c.excerpt),
+      (x): x is Extract<typeof x, { kind: 'tool_result' }> & { id: string } =>
+        x.kind === 'tool_result' && !!x.id && x.content.includes(c.excerpt),
     );
     if (results.length !== 1) return;
     const outputStart = positions.get(c.stable_ref)?.start;
@@ -296,9 +281,9 @@ export function provenanceReader(
     if (matches.length !== 1) return;
     const ref = matches[0].stable_ref;
     const events = toolEvents(c.source, JSON.parse(resolveRef(db, ref).toString())).filter(
-      (x) => x.kind === 'call' && x.id === results[0].id,
+      (x) => x.kind === 'tool_call' && x.id === results[0].id,
     );
-    if (events.length !== 1 || events[0].kind !== 'call') return;
+    if (events.length !== 1 || events[0].kind !== 'tool_call') return;
     return { ref, call: events[0], result: results[0] };
   }
   return { inspect, toolProof };

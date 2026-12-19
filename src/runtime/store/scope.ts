@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync, realpathSync, readdirSync, statSync, lstatSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, win32 } from 'node:path';
 import type { HarnessAdapter } from '../adapters/contract.js';
+import { workspaceHint } from '../adapters/transcript.js';
 import { lines } from '../adapters/contract.js';
 import { readSegment } from './sources.js';
 
@@ -97,7 +98,7 @@ export function withinWorkspace(candidate: string, workspace: string) {
 export function fileProject(adapter: HarnessAdapter, file: string): string | null {
   const firstPath = (bytes: Buffer) => {
     for (const { row } of (adapter.readLines ?? lines)(bytes)) {
-      const path = adapter.normalize(row).projectPath;
+      const path = workspaceHint(adapter.parse(row));
       if (path) return path;
     }
     return null;

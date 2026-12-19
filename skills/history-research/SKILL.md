@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.19.3
+version: 2026.12.19.4
 description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results. 在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
 ---
 
@@ -37,7 +37,8 @@ export default ({ sql }) => sql(`
 
 - `sql(statement,...bindings)` 执行参数化 SQL。查用户请求用 `SELECT timestamp, text, stable_ref FROM messages WHERE role='user' ORDER BY timestamp DESC LIMIT 10`。角色已归一化，`native_role` 保留来源角色。用 `source` 和 `session_id` 关联 `sessions(source,id)`，跨月用带时区的半开区间。
 - 工具输入查 `tool_calls.input_json`，审批查 `tool_approvals.decision`。原生 `call_id` 可重复，结果和审批用 `tool_call_id` 关联。无法配对时该列为空，保留结果引用。查父子会话和工作流用 `subagents`、`workflows`、`workflow_agents`。
-- 新视图需要 0.3 的历史库。旧版只读快照用 `fts`、`sessionWindow`、`toolChain` 和 `resolve` 查证，保持快照原样。
+- 在 0.3 历史库（`PRAGMA user_version = 2`）中，引用发言看 `messages.text` 和 `content_kind`。纯工具调用的 `text` 为空，纯结果为输出。`search_text` 和 `fts` 摘录可能含工具参数，引用前用 `resolve` 核实。工具视图的 `path` 可定位原文中的内容块。
+- 旧版只读快照用 `fts`、`sessionWindow`、`toolChain` 和 `resolve` 查证，保持快照原样。
 - `fts(expression, {limit, projectPath, includeHidden, includeMeta})` 接受 FTS5 表达式，默认上限为 20。先按可见性和可选的项目路径筛选，再按相关性和入库顺序取 limit 条。两次真实发言即使字节相同，也有各自的引用。
 - 中文连续文本的分词可能导致漏查。索引未命中时可用 `fts(["数据库", "本地文件"], {limit: 10})` 扫描正文，按命中的不同字面片段数、再按入库时间从新到旧排序。数组最多 32 项，区分大小写，沿用可见性和项目过滤。大库扫描较慢。
 - `sessionWindow(ref, before, after, options)` 在同一来源、会话和项目中按原始分段与字节位置取邻居，默认前后各 3 条。两侧只计符合可见性规则的记录，审批等没有全文正文的上下文也可返回。已知但本次不可见的锚点返回空数组，未知引用报错。

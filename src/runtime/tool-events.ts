@@ -1,10 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { adapterFor } from './adapters/index.js';
-import type { Projection } from './adapters/contract.js';
+import type { ParsedTranscript } from './adapters/transcript.js';
 import type { NativeRecord } from './types.js';
 
 export function toolEvents(source: string, row: NativeRecord) {
-  return adapterFor(source).tools?.(row) ?? [];
+  return adapterFor(source).parse(row).records.filter(
+    (r) => r.kind === 'tool_call' || r.kind === 'tool_result',
+  );
 }
 
 function has(db: DatabaseSync, name: string) {
@@ -28,7 +30,7 @@ const pairedCall = `coalesce(
         AND c.timestamp IS NOT NULL AND c.timestamp<=r.timestamp
     ) END)`;
 
-const eventColumns = `t.id,t.call_id,t.record_id,t.ordinal,
+const eventColumns = `t.id,t.call_id,t.record_id,t.ordinal,t.path,
     r.source,r.session AS session_id,r.project_path,r.timestamp,r.stable_ref,r.segment,r.start`;
 // Keep call_id probes on the event index before checking visibility and
 // generation. A result without a visible matching call is still evidence.
@@ -40,7 +42,7 @@ const schema = `
   CREATE TABLE IF NOT EXISTS tool_events (
     id INTEGER PRIMARY KEY, record_id INTEGER NOT NULL REFERENCES raw_records(id), ordinal INTEGER NOT NULL,
     kind TEXT NOT NULL CHECK(kind IN ('call','result','link')), call_id TEXT NOT NULL,
-    name TEXT, file_path TEXT, failed INTEGER, payload TEXT, link_kind TEXT,
+    name TEXT, file_path TEXT, failed INTEGER, payload TEXT, link_kind TEXT, path TEXT,
     CHECK((kind='link') = (link_kind IS NOT NULL)),
     UNIQUE(record_id,ordinal)
   );
@@ -66,58 +68,45 @@ const schema = `
     SELECT ${eventColumns},${pairedCall} AS tool_call_id,t.payload AS decision
     ${visibleEvents} AND t.link_kind='approval_decision';`;
 
-export function toolWriter(db: DatabaseSync) {
+// Ordinals count native tool blocks, including an unpairable block without
+// an ID. A message or a subagent observation never changes those positions.
+export function toolWriter(db: DatabaseSync, mode: 'insert' | 'upgrade' = 'insert') {
   const insert = db.prepare(
-    'INSERT INTO tool_events(record_id,ordinal,kind,call_id,name,file_path,failed,payload,link_kind) VALUES(?,?,?,?,?,?,?,?,?)',
+    'INSERT INTO tool_events(record_id,ordinal,kind,call_id,name,file_path,failed,payload,link_kind,path) VALUES(?,?,?,?,?,?,?,?,?,?)',
   );
-  return (recordId: number | bigint, source: string, row: NativeRecord, projection: Projection) => {
-    const events = toolEvents(source, row);
-    if (!events.length && !projection.links.length) return;
-    // Adapter ordinal identifies the exact block even when IDs repeat.
-    const linked = new Set<string>();
-    for (const [ordinal, event] of events.entries()) {
+  const updatePath = mode === 'upgrade' && db.prepare(
+    'UPDATE tool_events SET path=? WHERE record_id=? AND ordinal=? AND call_id=? AND kind=?',
+  );
+  // v1 read only top-level output blocks, so nested output can change both
+  // the stored text and the derived exit status. Preserve the event's ID.
+  const updateResult = mode === 'upgrade' && db.prepare(
+    `UPDATE tool_events SET path=?,payload=?,failed=?
+     WHERE record_id=? AND ordinal=? AND call_id=? AND kind='result'`,
+  );
+  return (recordId: number | bigint, parsed: ParsedTranscript) => {
+    let ordinal = 0;
+    for (const event of parsed.records) {
+      if (event.kind !== 'tool_call' && event.kind !== 'tool_result' &&
+          event.kind !== 'tool_approval' && event.kind !== 'tool_link') continue;
+      const index = ordinal++;
       if (typeof event.id !== 'string' || !event.id) continue;
-      const kind = event.kind === 'call' ? 'tool_call' : 'tool_call_output';
-      linked.add(kind + '\0' + event.id);
-      if (event.kind === 'call') {
-        insert.run(
-          recordId,
-          ordinal,
-          event.kind,
-          event.id,
-          event.name,
-          event.filePath,
-          0,
-          JSON.stringify(event.input),
-          null,
-        );
+      const path = 'path' in event && event.path ? JSON.stringify(event.path) : null;
+      if (event.kind === 'tool_result') {
+        // Only omit the payload when the FTS row can restore it exactly.
+        const content = event.content && event.content === parsed.searchText ? null : event.content;
+        const failed = Number(event.failed);
+        if (updateResult) updateResult.run(path, content, failed, recordId, index, event.id);
+        else insert.run(recordId, index, 'result', event.id, null, null, failed, content, null, path);
+      } else if (updatePath) {
+        if (path) updatePath.run(path, recordId, index, event.id, event.kind === 'tool_call' ? 'call' : 'link');
+      } else if (event.kind === 'tool_call') {
+        insert.run(recordId, index, 'call', event.id, event.name, event.filePath, 0,
+          JSON.stringify(event.input), null, path);
       } else {
-        // Single-result messages usually already own exactly this text.
-        const content = event.content && event.content === projection.body ? null : event.content;
-        insert.run(recordId, ordinal, event.kind, event.id, null, null, Number(event.failed), content, null);
+        const decision = event.kind === 'tool_approval' && typeof event.decision === 'string' ? event.decision : null;
+        insert.run(recordId, index, 'link', event.id, null, null, null, decision,
+          event.kind === 'tool_approval' ? 'approval_decision' : event.linkKind, path);
       }
-    }
-    // An approval refers to a call but never implies the tool ran.
-    let ordinal = events.length;
-    for (const { kind, id } of projection.links) {
-      const key = kind + '\0' + id;
-      if (linked.has(key)) continue;
-      linked.add(key);
-      const decision =
-        kind === 'approval_decision' && row.payload && 'decision' in row.payload
-          ? row.payload.decision
-          : null;
-      insert.run(
-        recordId,
-        ordinal++,
-        'link',
-        id,
-        null,
-        null,
-        null,
-        typeof decision === 'string' ? decision : null,
-        kind,
-      );
     }
   };
 }

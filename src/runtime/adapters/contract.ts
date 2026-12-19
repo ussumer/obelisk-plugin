@@ -1,19 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { ToolEvent } from './tools.js';
+import type { ParseContext, ParsedTranscript, Speaker } from './transcript.js';
 import type { DiscoverContext, IndexUnit } from './discovery.js';
 import type { NativeRecord } from '../types.js';
 
-export interface Projection {
-  annotation?: { form?: 'event' | 'response'; hidden?: boolean; meta?: boolean; promptText?: string };
-  kind?: string;
-  timestamp?: string;
-  body: string;
-  links: { id: string; kind: string }[];
-  role: string | null;
-  speaker: 'user' | 'assistant' | 'tool' | 'system' | 'unknown';
-  projectPath: string | null;
-  gitBranch: string | null;
-}
 export type SkippedLine = (start: number, end: number, blank: boolean) => void;
 export interface HarnessAdapter {
   readLines?: typeof lines;
@@ -26,7 +15,6 @@ export interface HarnessAdapter {
     sidecar?(file: string, segment: string): number | undefined;
     finish?(session: string, segment: string): void;
   };
-  tools?(row: NativeRecord): ToolEvent[];
   id: string;
   discover(ctx: DiscoverContext): Iterable<IndexUnit>;
   // Resolve moves only after reading the native identity inside the file transaction.
@@ -38,10 +26,13 @@ export interface HarnessAdapter {
     unit: IndexUnit,
   ): Iterable<{ session: string; segment: string; start: number; raw: Buffer; row: NativeRecord }>;
   sessionId?(segment: string, bytes: Buffer): string | undefined;
-  normalize(row: NativeRecord): Projection;
+  parse(row: NativeRecord, context?: ParseContext): ParsedTranscript;
+  // Only these raw fields can be sent to graph extraction. Tool inputs,
+  // paths and transport metadata are searchable but not evidence by default.
+  evidencePaths?: string[][];
 }
 export const jsonl = (names: string[]) => names.filter((n) => n.endsWith('.jsonl'));
-export function speaker(role: string | null | undefined): Projection['speaker'] {
+export function speaker(role: string | null | undefined): Speaker {
   return role === 'user' || role === 'assistant' || role === 'tool' || role === 'system'
     ? role
     : role === 'developer'

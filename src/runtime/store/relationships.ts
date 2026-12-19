@@ -1,30 +1,35 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { ParsedTranscript } from '../adapters/transcript.js';
+import { installWorkflowAgents } from './claude-workflows.js';
+
+export function subagentWriter(db: DatabaseSync) {
+  const insert = db.prepare('INSERT INTO subagent_observations VALUES(?,?,?,?)');
+  return (record: number | bigint, session: string, parsed: ParsedTranscript) => {
+    for (const event of parsed.records) {
+      if (event.kind === 'subagent') {
+        const parent = event.parentId ?? session;
+        const child = event.agentId ?? session;
+        if (parent && child && parent !== child)
+          insert.run(record, parent, child, event.callId ?? null);
+      }
+    }
+  };
+}
 
 // Native observations remain citable even before a child transcript arrives.
 // Codex may report the same edge at both ends; prefer the spawn's call ID.
 export function installRelationships(db: DatabaseSync) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS subagent_observations (
+      record_id INTEGER NOT NULL REFERENCES raw_records(id), session_id TEXT NOT NULL,
+      agent_id TEXT NOT NULL, parent_tool_use_id TEXT,
+      PRIMARY KEY(record_id,session_id,agent_id)
+    );
     CREATE VIEW IF NOT EXISTS subagents AS
       WITH observations AS (
-        SELECT source,project_path,stable_ref,timestamp,ingest_seq,
-          CASE
-            WHEN source='dsh' THEN json_extract(CAST(raw AS TEXT),'$.parentSession')
-            WHEN source='codex' AND envelope='session_meta' THEN coalesce(
-              json_extract(CAST(raw AS TEXT),'$.payload.source.subagent.thread_spawn.parent_thread_id'),
-              json_extract(CAST(raw AS TEXT),'$.payload.source.subagent.parent_thread_id'))
-            WHEN source='claude' THEN substr(session,1,instr(session,'/agent-')-1)
-            ELSE session END AS session_id,
-          CASE
-            WHEN source='penguin' THEN json_extract(CAST(raw AS TEXT),'$.payload.session_id')
-            WHEN source='codex' AND envelope='event_msg' THEN json_extract(CAST(raw AS TEXT),'$.payload.new_thread_id')
-            ELSE session END AS agent_id,
-          CASE WHEN source='codex' AND envelope='event_msg'
-            THEN json_extract(CAST(raw AS TEXT),'$.payload.call_id') END AS parent_tool_use_id
-        FROM logical_records WHERE
-          (source='penguin' AND envelope='event_msg' AND kind='subagent') OR
-          (source='codex' AND (envelope='session_meta' OR kind='collab_agent_spawn_end')) OR
-          (source='dsh' AND envelope='session') OR
-          (source='claude' AND start=0 AND instr(session,'/agent-')>0)
+        SELECT r.source,r.project_path,r.stable_ref,r.timestamp,r.ingest_seq,
+               a.session_id,a.agent_id,a.parent_tool_use_id
+        FROM subagent_observations a JOIN logical_records r ON r.id=a.record_id
       ), edges AS (
         SELECT o.*,row_number() OVER (
           PARTITION BY o.source,o.session_id,o.agent_id ORDER BY parent_tool_use_id IS NULL,ingest_seq
@@ -46,21 +51,6 @@ export function installRelationships(db: DatabaseSync) {
       FROM workflow_runs w JOIN workflow_refs f USING(segment,sha256)
       LEFT JOIN logical_records p ON p.source=w.source AND p.session=w.session AND p.start=0
         AND p.segment=substr(w.segment,1,instr('/'||w.segment,'/'||w.session||'/workflows/')-1)||w.session||'.jsonl';
-
-    CREATE VIEW IF NOT EXISTS workflow_agents AS
-      WITH progress AS (
-        SELECT w.*,j.value AS item,j.key AS step
-        FROM workflows w JOIN workflow_versions v USING(segment,sha256)
-        JOIN json_each(CAST(v.raw AS TEXT),'$.workflowProgress') j
-        WHERE j.type='object' AND json_extract(j.value,'$.type')='workflow_agent'
-          AND json_type(j.value,'$.agentId')='text' AND json_extract(j.value,'$.agentId')<>''
-      ), agents AS (
-        SELECT *,json_extract(item,'$.agentId') AS agent_id,
-          row_number() OVER (PARTITION BY stable_ref,json_extract(item,'$.agentId') ORDER BY step DESC) AS position
-        FROM progress
-      )
-      SELECT source,session_id,project_path,run_id,agent_id,session_id||'/agent-'||agent_id AS agent_session_id,
-        json_extract(item,'$.label') AS label,json_extract(item,'$.state') AS state,stable_ref
-      FROM agents WHERE position=1;
   `);
+  installWorkflowAgents(db);
 }

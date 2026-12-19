@@ -56,6 +56,9 @@ export interface ContentBlock {
   isError?: boolean;
 }
 export interface NativeRecord {
+  uuid?: string;
+  parentUuid?: string | null;
+  parentSession?: string;
   cwd?: string;
   gitBranch?: string;
   type: string;
@@ -71,8 +74,11 @@ export interface NativeRecord {
   isMeta?: boolean;
   isCompactSummary?: boolean;
   interruptedMessageId?: string;
-  message?: { role?: string; content?: string | ContentBlock[]; isMeta?: boolean };
+  message?: { id?: string; role?: string; content?: string | ContentBlock[]; isMeta?: boolean };
   payload?: {
+    new_thread_id?: string;
+    source?: string | { subagent?: { thread_spawn?: { parent_thread_id?: string }; parent_thread_id?: string } };
+    decision?: unknown;
     sender?: string;
     cwd?: string;
     workspace?: string;

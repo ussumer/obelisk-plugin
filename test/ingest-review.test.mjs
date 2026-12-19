@@ -52,13 +52,13 @@ test('a growing zstd container cannot replace an archived prefix outside the tai
   assert.equal(db.prepare('SELECT count(*) AS n FROM records').get().n, 2);
 });
 
-test('message projections handle plain text and sparse content blocks', () => {
-  const response = content => codex.normalize({ type: 'response_item', payload: { type: 'message', content } });
-  assert.equal(response('plain').body, 'plain');
+test('message parsers handle plain text and sparse content blocks', () => {
+  const response = content => codex.parse({ type: 'response_item', payload: { type: 'message', content } });
+  assert.equal(response('plain').searchText, 'plain');
   const blocks = [null, { type: 'text', text: 'hello' }];
   assert.equal(response(blocks).annotation.promptText, 'hello');
-  assert.equal(claude.normalize({ type: 'user', message: { content: blocks } }).body, 'hello');
+  assert.equal(claude.parse({ type: 'user', message: { content: blocks } }).searchText, 'hello');
   const content = [null, { type: 'tool-result', toolCallId: 'a' }];
-  assert.deepEqual(dsh.normalize({ type: 'tool/result', data: { message: { content } } }).links,
-    [{ id: 'a', kind: 'tool_call_output' }]);
+  assert.deepEqual(dsh.parse({ type: 'tool/result', data: { message: { content } } }).records.map(({ id, kind }) => ({id, kind})),
+    [{ id: 'a', kind: 'tool_result' }]);
 });

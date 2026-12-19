@@ -6,6 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { importDirectory } from '../src/trace.mjs';
 import { installTools, migrateTools } from '../skills/history-research/scripts/tool-events.js';
+import { primitives } from '../skills/history-research/scripts/primitives.js';
+import { claude } from '../skills/history-research/scripts/adapters/claude.js';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'tool-schema-'));
@@ -20,6 +22,40 @@ function fixture(t) {
   }
   return { db, ingest };
 }
+
+test('one provider parse routes mixed blocks to prose, FTS and citable tool observations', (t) => {
+  const { db, ingest } = fixture(t);
+  const parse = t.mock.method(claude, 'parse');
+  const use = (id) => ({ type: 'tool_use', id, name: 'Read', input: { file_path: 'onlyInArgs' } });
+  const row = (uuid, content) => ({
+    type: 'assistant', sessionId: 's', uuid, cwd: '/workspace',
+    message: { role: 'assistant', content },
+  });
+  const rows = [
+    row('m1', [use('first')]),
+    { ...row('m2', [{ type: 'text', text: 'inspect' }, use(undefined), use('second')]), parentUuid: 'm1' },
+    { type: 'user', sessionId: 's', message: { role: 'user', content: [
+      { type: 'tool_result', tool_use_id: 'second', content: [{ content: [{ text: 'nested output' }] }] },
+    ] } },
+  ];
+  ingest('claude', 'tools.jsonl', rows);
+  assert.equal(parse.mock.callCount(), rows.length);
+  const api = primitives(db);
+  const messages = api.sql('SELECT * FROM messages ORDER BY ingest_seq');
+  assert.deepEqual(messages.map((m) => m.text), [null, 'inspect', 'nested output']);
+  assert.deepEqual(messages.map((m) => m.content_kind), ['tool_call', 'message', 'tool_result']);
+  assert.equal(messages[0].native_id, 'm1');
+  assert.equal(messages[1].native_id, 'm2');
+  assert.equal(messages[1].parent_id, 'm1');
+  assert.match(messages[1].search_text, /onlyInArgs/);
+  assert.equal(api.fts('onlyInArgs').length, 2);
+  const event = api.sql("SELECT * FROM tool_calls WHERE call_id='second'")[0];
+  assert.equal(event.stable_ref, messages[1].stable_ref);
+  assert.equal(event.ordinal, 1); // An unidentified call still occupied slot zero.
+  const original = JSON.parse(api.resolve(event.stable_ref));
+  assert.deepEqual(JSON.parse(event.path).reduce((value, key) => value[key], original), use('second'));
+  assert.equal(api.sql('SELECT content FROM tool_results')[0].content, messages[2].text);
+});
 
 test('the public tool views preserve each block and match results to a scoped preceding call', (t) => {
   const { db, ingest } = fixture(t);

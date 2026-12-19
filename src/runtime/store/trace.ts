@@ -3,7 +3,9 @@ import { readDelta, type Cursor } from './delta.js';
 import { prepareHistory } from './schema.js';
 import { recordWriter, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
-import { lines, type Projection } from '../adapters/contract.js';
+import { lines } from '../adapters/contract.js';
+import { workspaceHint, type ParsedTranscript } from '../adapters/transcript.js';
+import { subagentWriter } from './relationships.js';
 import { type NativeRecord, select } from '../types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { prepareDshViews, logicalView } from '../dsh-seeds.js';
@@ -69,6 +71,7 @@ export function importSource(
     const checkpoint = db.prepare('INSERT OR REPLACE INTO file_offsets VALUES(?,?,?,?,?,?,?,?,?)');
     const clearIssue = db.prepare('DELETE FROM import_issues WHERE root=? AND source=? AND segment=?');
     const writeTools = toolWriter(db);
+    const writeAgents = subagentWriter(db);
     const existing = db.prepare(
       'SELECT sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=?',
     );
@@ -94,21 +97,22 @@ export function importSource(
     let added = 0;
     function ingest(
       session: string, segment: string, start: number, raw: Buffer, row: NativeRecord,
-      projection: Projection, inherited?: string,
+      parsed: ParsedTranscript, inherited?: string,
     ) {
-      if (workspace && projection.projectPath && !withinWorkspace(projection.projectPath, workspace))
+      let owner = workspaceHint(parsed);
+      if (workspace && owner && !withinWorkspace(owner, workspace))
         throw new Error('Record belongs to another workspace');
-      if (workspace && projection.projectPath) projection.projectPath = workspace;
-      projection.projectPath ??= inherited ?? null;
+      if (workspace && owner) owner = workspace;
+      owner ??= inherited ?? null;
       // An explicit archive may receive two unrelated sessions with the same native ID.
       // Detect that ambiguity even if the first colliding raw line is byte-identical.
-      if (projection.projectPath) {
+      if (owner) {
         const known = knownSpace.get(source, session)?.project_path;
-        if (typeof known === 'string' && withinWorkspace(projection.projectPath, known))
-          projection.projectPath = known;
+        if (typeof known === 'string' && withinWorkspace(owner, known))
+          owner = known;
         if (
           typeof known === 'string' &&
-          normalizedProject(projection.projectPath) !== known &&
+          normalizedProject(owner) !== known &&
           (start === 0 || !seenSegment.get(source, session, segment))
         )
           throw new Error('Conflicting workspace for native session ID; use a separate project archive');
@@ -120,9 +124,10 @@ export function importSource(
         if (prior.sha256 !== digest) throw new Error(`Trace changed at byte ${start}`);
         return;
       }
-      const id = write({ source, session, segment, start, sha256: digest }, raw, row.type ?? null, projection);
-      if (projection.body) index.run(id, projection.body);
-      writeTools(id, source, row, projection);
+      const id = write({ source, session, segment, start, sha256: digest }, raw, row.type ?? null, parsed, owner);
+      if (parsed.searchText) index.run(id, parsed.searchText);
+      writeTools(id, parsed);
+      writeAgents(id, session, parsed);
       added++;
     }
     for (const unit of units) {
@@ -135,9 +140,9 @@ export function importSource(
         if (adapter.nativeRecords) {
           // Each native row carries its own workspace and immutable native coordinate.
           for (const item of adapter.nativeRecords(file, unit)) {
-            const projection = adapter.normalize(item.row);
-            if (workspace && !sameWorkspace(projection.projectPath, workspace)) continue;
-            ingest(item.session, unit.segment + '/' + item.segment, item.start, item.raw, item.row, projection);
+            const parsed = adapter.parse(item.row, item);
+            if (workspace && !sameWorkspace(workspaceHint(parsed), workspace)) continue;
+            ingest(item.session, unit.segment + '/' + item.segment, item.start, item.raw, item.row, parsed);
           }
           db.exec('RELEASE trace_file');
           continue;
@@ -233,7 +238,7 @@ export function importSource(
         for (const entry of entries) {
           const { row, raw } = entry;
           const start = base + entry.start;
-          ingest(session, segment, start, raw, row, adapter.normalize(row), inherited);
+          ingest(session, segment, start, raw, row, adapter.parse(row, { session, start }), inherited);
         }
         checkpoint.run(
           root,
@@ -285,11 +290,11 @@ export function migratePenguinToolNames(db: DatabaseSync) {
   );
   for (const { id, raw } of calls.iterate()) {
     const row = JSON.parse(Buffer.from(raw).toString());
-    if (row.payload?.type !== 'tool_call' || typeof row.payload.name !== 'string' || !row.payload.name) continue;
-    const projection = adapter.normalize(row);
+    const parsed = adapter.parse(row);
+    if (!parsed.records.some((r) => r.kind === 'tool_call' && r.name)) continue;
     const prior = current.get(id);
-    if (prior?.body === projection.body) continue;
-    index.run(id, projection.body);
+    if (prior?.body === parsed.searchText) continue;
+    index.run(id, parsed.searchText);
     if (!prior) db.prepare("UPDATE record_meta SET form='record' WHERE record_id=?").run(id);
   }
 }

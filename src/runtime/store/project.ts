@@ -3,10 +3,10 @@ import { statSync, mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { openHistory } from './database.js';
-import { prepareHistory } from './schema.js';
 import { adapters } from '../adapters/index.js';
 import { ensureGeneration } from './generation.js';
 import { WorkspaceCache } from './workspace-cache.js';
+import { historyVersion, prepareHistory } from './schema.js';
 import { importSource } from './trace.js';
 import { discoveryRoots, type ScanOptions } from './discovery.js';
 
@@ -35,8 +35,13 @@ export function syncWorkspace(
   try {
     // A prompt should never wait for a full archive rewrite. The next complete
     // workspace sync will migrate the database and catch up from its cursor.
-    if (timeout === 0 && changedPaths && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get())
-      return database;
+    if (timeout === 0 && changedPaths) {
+      const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
+      if (version < 0 || version > historyVersion) throw Error('Unsupported history schema version ' + version);
+      if (version < historyVersion &&
+          db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('records','raw_records')").get())
+        return database;
+    }
     ensureGeneration(db, workspace);
     db.exec(
       'CREATE TABLE IF NOT EXISTS workspace_scans(source TEXT PRIMARY KEY,root TEXT NOT NULL,status TEXT NOT NULL,diagnostic TEXT)',

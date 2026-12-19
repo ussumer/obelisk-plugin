@@ -1,14 +1,7 @@
-export type ToolEvent = ReturnType<typeof call> | ReturnType<typeof result>;
-function outputText(value: unknown) {
-  if (Array.isArray(value))
-    return value
-      .map((block) => block?.text ?? '')
-      .filter(Boolean)
-      .join('\n');
-  return typeof value === 'string' ? value : JSON.stringify(value ?? '');
-}
+import { contentText } from './contract.js';
 
-function toolInput(value: unknown) {
+export type ToolEvent = ReturnType<typeof call> | ReturnType<typeof result>;
+function toolInput(value: unknown): unknown {
   if (typeof value !== 'string') return value ?? null;
   try {
     return JSON.parse(value);
@@ -17,20 +10,22 @@ function toolInput(value: unknown) {
   }
 }
 
-export function call(id: string | undefined, name: string | undefined, value: unknown) {
+export function call(id: string | undefined, name: string | undefined, value: unknown, path?: (string | number)[]) {
   const input = toolInput(value);
   const filePath =
-    typeof input?.file_path === 'string' &&
+    input && typeof input === 'object' && 'file_path' in input && typeof input.file_path === 'string' &&
     typeof name === 'string' &&
     ['read', 'edit', 'write', 'notebookedit'].includes(name.toLowerCase())
-      ? (input?.file_path ?? null)
+      ? input.file_path
       : null;
-  return { kind: 'call' as const, id, name: name ?? null, input, filePath };
+  return { kind: 'tool_call' as const, id, name: name ?? null, input, filePath, path };
 }
 
-export function result(id: string | undefined, value: unknown, explicitError?: boolean) {
-  const content = outputText(value);
+export function result(id: string | undefined, value: unknown, explicitError?: boolean, path?: (string | number)[]) {
+  const content = typeof value === 'string' || Array.isArray(value)
+    ? contentText(value)
+    : JSON.stringify(value ?? '');
   const exit = /^(?:Exit code\s*:?\s*|Process exited with code\s+)(-?\d+)\b/i.exec(content);
   const failed = explicitError === true || (exit !== null && Number(exit[1]) !== 0);
-  return { kind: 'result' as const, id, content, failed };
+  return { kind: 'tool_result' as const, id, content, failed, path };
 }

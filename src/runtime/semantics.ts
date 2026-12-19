@@ -1,6 +1,6 @@
 import { logicalView, prepareDshViews } from './dsh-seeds.js';
 import { adapterFor } from './adapters/index.js';
-import type { Projection } from './adapters/contract.js';
+import type { ParsedTranscript } from './adapters/transcript.js';
 import { select } from './types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
@@ -9,13 +9,13 @@ import { createHash } from 'node:crypto';
 // sessions and repeated real user events are independent evidence.
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
-export function messageFlags(source: string, session: string, p: Projection) {
+export function messageFlags(source: string, session: string, p: ParsedTranscript) {
   const a = p.annotation;
   return [
     // A bodyless tool result can still be hidden or marked as metadata.
-    p.body || a?.hidden || a?.meta ? (a?.form ?? 'record') : null,
-    a?.form && p.role ? JSON.stringify([source, session, p.role]) : null,
-    a?.form ? digest(p.body) : null,
+    p.searchText || a?.hidden || a?.meta ? (a?.form ?? 'record') : null,
+    a?.form && p.nativeRole ? JSON.stringify([source, session, p.nativeRole]) : null,
+    a?.form ? digest(p.searchText) : null,
     a?.promptText === undefined ? null : digest(a.promptText),
     Number(!!a?.hidden),
     Number(!!a?.meta),
@@ -78,8 +78,8 @@ function rebuildLegacySemantics(db: DatabaseSync) {
     db,
     'SELECT r.id,source,session,raw,body FROM messages m JOIN records r ON r.id=m.rowid',
   ).iterate()) {
-    const p = adapterFor(r.source).normalize(JSON.parse(Buffer.from(r.raw).toString()));
-    const [form, , text, prompt, hidden, meta] = messageFlags(r.source, r.session, { ...p, body: r.body });
-    insert.run(r.id, r.source, r.session, p.role, form, text, prompt, hidden, meta);
+    const p = adapterFor(r.source).parse(JSON.parse(Buffer.from(r.raw).toString()));
+    const [form, , text, prompt, hidden, meta] = messageFlags(r.source, r.session, { ...p, searchText: r.body });
+    insert.run(r.id, r.source, r.session, p.nativeRole, form, text, prompt, hidden, meta);
   }
 }

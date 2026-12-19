@@ -113,14 +113,14 @@ test('a registered SQLite adapter archives immutable native BLOBs and an indepen
         db.close();
       }
     },
-    normalize: (row) => ({
-      kind: row.type,
-      body: row.content,
-      links: [],
-      projectPath: root,
+    parse: (row) => ({
+      nativeType: row.type,
+      searchText: row.content,
+      records: [{ kind: 'message', text: row.content }],
+      cwd: root,
       gitBranch: null,
       speaker: 'user',
-      role: 'user',
+      nativeRole: 'user',
     }),
   };
   adapters.push(adapter);

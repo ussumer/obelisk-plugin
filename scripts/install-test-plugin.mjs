@@ -45,6 +45,7 @@ export async function checkInstallation(bundle, home) {
   writeFileSync(log, [
     { type: 'session_meta', payload: { session_id: 'previous', workspace: realpathSync(cwd) } },
     { type: 'model_msg', timestamp: '2026-12-01T12:00:00Z', payload: { type: 'text', role: 'user', text: request } },
+    { type: 'model_msg', payload: { type: 'tool_call', name: 'read', tool_call_id: 'a', arguments: 'notes.txt' } },
   ].map((row) => JSON.stringify(row) + '\n').join(''));
   run([join(hook, 'sync.mjs')], JSON.stringify({ trace_path: log }));
   // Disable rediscovery. The query must find the record written by the hook.
@@ -56,6 +57,13 @@ export async function checkInstallation(bundle, home) {
   const result = JSON.parse(run([query, join(skill, 'examples', 'research.mjs'), '--', 'SQLite']));
   assert.equal(result.evidence[0].ref, recent.sessions[0].stable_ref);
   assert.equal(result.evidence[0].text, request);
+  const tools = join(cwd, 'tools.mjs');
+  writeFileSync(tools, `export default ({ sql }) => sql(
+    "SELECT m.text,m.search_text,c.path FROM messages m JOIN tool_calls c USING(record_id)"
+  )`);
+  assert.deepEqual(JSON.parse(run([query, tools])), [
+    { text: null, search_text: 'read\nnotes.txt', path: '["payload"]' },
+  ]);
   const files = readdirSync(env.OBELISK_DATA_HOME, { recursive: true });
   assert.ok(files.some((name) => name.endsWith('history.sqlite')));
   assert.ok(!files.some((name) => name.endsWith('graph.sqlite')));

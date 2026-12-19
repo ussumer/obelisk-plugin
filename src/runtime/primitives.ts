@@ -23,7 +23,7 @@ export function visible(row: Record<string, SQLOutputValue>, options: Visibility
   // Older indexes have no policy entry for bodyless JSONL. Use the source's
   // annotation for those rows; native adapters may archive non-JSON bytes.
   const adapter = adapters.find(a => a.id === row.source && !a.nativeRecords);
-  const flags = adapter?.normalize(JSON.parse(Buffer.from(raw).toString())).annotation;
+  const flags = adapter?.parse(JSON.parse(Buffer.from(raw).toString())).annotation;
   return (!flags?.hidden || options.includeHidden === true) && (!flags?.meta || options.includeMeta === true);
 }
 

@@ -1,12 +1,5 @@
-import { call, result, type ToolEvent } from './tools.js';
-import {
-  type HarnessAdapter,
-  controlText,
-  lines,
-  contentText,
-  printable,
-  speaker,
-} from './contract.js';
+import { parseClaude } from './parse-claude.js';
+import { type HarnessAdapter, lines } from './contract.js';
 import { discoverFiles } from './discovery.js';
 import { prepareWorkflows } from '../store/claude-workflows.js';
 import { homedir } from 'node:os';
@@ -103,69 +96,6 @@ export const claude: HarnessAdapter = {
     if (typeof id !== 'string' || !id) throw new Error('Missing session identity');
     return id;
   },
-  tools(row) {
-    const content = row.message?.content;
-    if (!Array.isArray(content)) return [];
-    return content.flatMap<ToolEvent>((block) => {
-      if (block?.type === 'tool_use') return [call(block.id, block.name, block.input)];
-      if (block?.type === 'tool_result') return [result(block.tool_use_id, block.content, block.is_error)];
-      return [];
-    });
-  },
-  normalize(row) {
-    const { type } = row;
-    const parts = [];
-    const links: { id: string; kind: string }[] = [];
-    const link = (id: unknown, kind: string | undefined) => {
-      if (typeof id === 'string' && id && kind) links.push({ id, kind });
-    };
-    const kind = type;
-    const timestamp = row.timestamp;
-
-    const content = row.message?.content;
-    parts.push(contentText(content), row.summary);
-    for (const block of Array.isArray(content) ? content : []) {
-      if (block?.type === 'tool_use') {
-        link(block.id, 'tool_call');
-        parts.push(block.name, printable(block.input));
-      }
-      if (block?.type === 'tool_result') link(block.tool_use_id, 'tool_call_output');
-    }
-
-    const role = row.message?.role ?? (type === 'user' || type === 'assistant' ? type : null);
-    const meta = !!(
-      row.isMeta ||
-      row.message?.isMeta ||
-      row.isCompactSummary ||
-      typeof row.interruptedMessageId === 'string' ||
-      controlText(
-        typeof content === 'string'
-          ? content
-          : Array.isArray(content)
-            ? content
-                .filter((b) => b?.type === 'text')
-                .map((b) => b.text)
-                .join('\n')
-            : '',
-      )
-    );
-    return {
-      annotation: { meta },
-      kind,
-      timestamp,
-      links,
-      body: parts.filter((v) => typeof v === 'string' && v).join('\n'),
-      role,
-      speaker:
-        row.isMeta || row.message?.isMeta
-          ? 'system'
-          : meta
-            ? 'unknown'
-            : links.length && links.every((l) => l.kind === 'tool_call_output')
-              ? 'tool'
-              : speaker(role),
-      projectPath: row.cwd ?? null,
-      gitBranch: row.gitBranch ?? null,
-    };
-  },
+  evidencePaths: [['message', 'content'], ['summary']],
+  parse: parseClaude,
 };

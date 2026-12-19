@@ -1,5 +1,5 @@
-import { call, result } from './tools.js';
-import { type HarnessAdapter, type SkippedLine, lines, jsonl, speaker } from './contract.js';
+import { parsePenguin } from './parse-penguin.js';
+import { type HarnessAdapter, type SkippedLine, lines, jsonl } from './contract.js';
 import { discoverFiles } from './discovery.js';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -40,36 +40,6 @@ export const penguin: HarnessAdapter = {
     if (typeof id !== 'string' || !id) throw new Error('Missing session identity');
     return id;
   },
-  tools(row) {
-    const p = row.payload ?? {};
-    if (p.type === 'tool_call') return [call(p.tool_call_id, p.name, p.arguments)];
-    if (p.type === 'tool_call_output')
-      return [result(p.tool_call_id, p.output, p.status === 'failed' || p.is_error === true)];
-    return [];
-  },
-  normalize(row) {
-    const p = row.payload ?? {};
-    const kind = p.type ?? row.type;
-    const links = p.tool_call_id ? [{ id: p.tool_call_id, kind }] : [];
-    const parts = [p.type === 'tool_call' ? p.name : null, p.text, p.output, p.arguments];
-    const timestamp = row.timestamp;
-    const role = p.role ?? null;
-    return {
-      kind,
-      timestamp,
-      links,
-      body: parts.filter((v) => typeof v === 'string' && v).join('\n'),
-      role,
-      speaker:
-        p.sender === 'harness' || p.type === 'approval_decision'
-          ? 'system'
-          : p.type === 'tool_call'
-            ? 'assistant'
-            : p.type === 'tool_call_output'
-              ? 'tool'
-              : speaker(role),
-      projectPath: p.workspace ?? null,
-      gitBranch: null,
-    };
-  },
+  evidencePaths: [['payload', 'text'], ['payload', 'output']],
+  parse: parsePenguin,
 };

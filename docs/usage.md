@@ -85,7 +85,7 @@ Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话�
 
 ## 历史库升级与查询
 
-**从 0.2 升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。降级时恢复备份，避免用旧插件写入新库。
+**从 0.2 或 0.3 开发版升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。当前历史库的 `PRAGMA user_version` 为 2。降级时恢复备份，避免用旧插件写入新库。
 
 工作区第一次完整同步、`import`、`track` 或已登记目录的刷新会自动升级。提示钩子发现旧库时会跳过本次同步。升级在一个事务内校验原文字节长度、摘要与已有引用，保留变更序号和已绑定的图。失败时回滚。迁移期间新旧表需要额外磁盘空间，迁移后空闲页可复用，文件不会自动缩小。
 
@@ -110,11 +110,15 @@ export default ({ sql }) => sql(`
 | 查询目标 | 0.3 接口 |
 | --- | --- |
 | 会话与消息 | 用 `sessions.source = messages.source AND sessions.id = messages.session_id` 关联。直接查 `messages` 的 `text`、`timestamp` 和 `stable_ref`。筛选用户请求用 `role='user'`，来源角色看 `native_role`。 |
+| 消息内容 | `content_kind` 标明主要内容。只有工具调用时 `text` 为 NULL，只有结果时为输出，发言和工具混在同一行时只显示发言。检索工具名和参数用 `fts()`，查看索引文本用 `search_text`。 |
+| 来源信息 | `native_id` 和 `parent_id` 保留来源提供的消息标识，可能为空。引用原文用 `stable_ref`。按工作区筛选用 `project_path`，`cwd` 只记录该行报告的工作目录。 |
 | 可见性 | `messages` 默认排除隐藏、重复镜像和元信息。查 `all_messages.visibility` 和 `is_meta` 可定位这些行。两者都排除 DSH 已失效的分段和从父会话继承的内容。 |
 | 全文检索 | 原 `messages MATCH ?` 改用 `fts()`。底层索引名为 `messages_fts`，`rowid` 对应 `messages.record_id`。直接检索索引会绕过可见性过滤。 |
 | 工具 | 原 `records.call_id` 无法表示一行中的多次调用。查 `tool_calls`、`tool_results` 和 `tool_approvals`。原生 `call_id` 可重复，按 `tool_call_id` 关联调用的 `id`。无法可靠配对时该字段为空。审批本身不能证明工具已执行。 |
 | 子任务与工作流 | `subagents.session_id` 是父会话，`agent_id` 是子会话。`workflows` 和 `workflow_agents` 按 `stable_ref` 关联 Claude 工作流的当前版本和各 Agent 的最后状态。 |
 | 原文与增量 | 用 `resolve(stable_ref)` 校验并读取原始字节。`raw_records` 只保存身份、原生坐标、摘要、原文与引用。`record_meta` 保存派生信息。`records` 是兼容视图，其中 `role` 仍表示来源角色，`speaker` 表示归一化角色。增量按 `ingest_changes.seq` 读取。 |
+
+同一行的多个工具事件共用一个 `stable_ref`。`ordinal` 从 0 开始，按行内工具事件排序。缺少调用 ID 的工具块保留原始位置，不生成配对记录。定位原文中的块时用工具视图的 `path`，例如 `["message","content",3]` 指向 Claude 消息的第 4 个内容块。旧记录的路径可能为空。
 
 ### 来源与扩展
 
@@ -133,6 +137,8 @@ node trace.mjs sync --source codex --force
 `--changed` 要求指定来源，可重复传文件或目录。相对路径从每个日志根解析，绝对路径只作用于包含它的根。局部同步显示 `partial`，下次普通查询会补扫遗漏文件。Claude 会同时检查关联的父会话、子代理或工作流，DSH 会重查同目录的日志版本。`--force` 从头复核已有记录，与 `--changed` 互斥，不删除历史。
 
 新增来源在 `src/runtime/adapters/` 实现 `HarnessAdapter` 并登记到 `index.ts`。用 `defaultRoots()` 提供日志根，`discover(ctx)` 返回输入文件、游标键和证据分段。`changedPaths` 未提供时扫描全目录，空数组表示没有变更。JSONL 复用字节游标，SQLite 等存储可实现 `nativeRecords` 返回不可变原文与原生记录坐标。
+
+实现 `parse(row, context)`，按原始顺序返回该行的消息、工具事件和父子关系，另用 `searchText` 提供检索文本。入库时 `context` 含会话 ID 和字节起点，探测工作区时可以省略。写入器统一生成原文引用。用 `evidencePaths` 明确允许 Graph View 读取的原文字段。
 
 图消费者在每个 Space 独立保存游标。在只读连接顺序读取 `ingest_changes`，用 `stable_ref` 取证，再用自己的数据库事务同时写图和游标。事件包括 `record`、`session-attributed`、`active-segment` 和 `workflow-head`。重新建库后应重新消费，证据引用可复现，序号属于单个数据库实例。显式跨项目归档可能包含未知归属，下游须按项目验证证据归属。
 
