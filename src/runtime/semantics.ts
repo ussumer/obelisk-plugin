@@ -9,91 +9,77 @@ import { createHash } from 'node:crypto';
 // sessions and repeated real user events are independent evidence.
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
-function properties({ role, annotation: a }: Projection, body: string) {
+export function messageFlags(source: string, session: string, p: Projection) {
+  const a = p.annotation;
   return [
-    role,
-    a?.form ?? 'record',
-    a?.form ? digest(body) : null,
+    // A bodyless tool result can still be hidden or marked as metadata.
+    p.body || a?.hidden || a?.meta ? (a?.form ?? 'record') : null,
+    a?.form && p.role ? JSON.stringify([source, session, p.role]) : null,
+    a?.form ? digest(p.body) : null,
     a?.promptText === undefined ? null : digest(a.promptText),
     Number(!!a?.hidden),
     Number(!!a?.meta),
   ];
 }
 
-export function hasSemantics(db: DatabaseSync) {
-  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='message_semantics'").get();
+// Old snapshots keep their FTS5 table under the original name. SQL identifiers
+// must come from this fixed pair, never from a query argument.
+export function searchTable(db: DatabaseSync) {
+  return db.prepare("SELECT 1 FROM sqlite_master WHERE name='messages_fts'").get()
+    ? 'messages_fts'
+    : 'messages';
 }
 
-function retrievalPolicy(schema: 'main' | 'temp') {
+export function retrievalPolicy(schema: 'main' | 'temp', legacy = false) {
+  const rows = legacy ? 'message_semantics' : 'record_meta';
+  const same = legacy
+    ? 'e.source=s.source AND e.session=s.session AND e.role=s.role'
+    : 'e.event_group=s.event_group';
+  const role = legacy ? 's.role' : 's.native_role';
   return `CREATE VIEW ${schema}.retrieval_policy AS
-      SELECT s.record_id,s.role,
-        CASE WHEN s.hidden THEN 'hidden'
-          WHEN s.form='response' AND EXISTS (
-            SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
-              AND e.role=s.role AND e.form='event' AND e.text_key=s.text_key)
-          THEN 'duplicate' ELSE 'visible' END AS visibility,
-        (s.meta OR (s.form='response' AND s.role='user'
-          AND EXISTS (SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
-            AND e.role='user' AND e.form='event')
-          AND NOT EXISTS (SELECT 1 FROM message_semantics e WHERE e.source=s.source AND e.session=s.session
-            AND e.role='user' AND e.form='event' AND e.text_key IN (s.text_key,s.prompt_key)))) AS is_meta
-      FROM message_semantics s;`;
+    SELECT s.record_id,${role} AS role,
+      CASE WHEN s.hidden THEN 'hidden'
+        WHEN s.form='response' AND EXISTS (
+          SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event' AND e.text_key=s.text_key)
+        THEN 'duplicate' ELSE 'visible' END AS visibility,
+      (s.meta OR (s.form='response' AND ${role}='user'
+        AND EXISTS (SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event')
+        AND NOT EXISTS (SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event'
+          AND e.text_key IN (s.text_key,s.prompt_key)))) AS is_meta
+    FROM ${rows} s WHERE s.form IS NOT NULL;`;
 }
 
-// Prepare compatibility views on the trusted connection before running a query script.
+// Only legacy read-only databases can be missing these views. Reconstruct them
+// on this connection before the query worker disables writes.
 export function prepareRetrieval(db: DatabaseSync) {
   prepareDshViews(db, true);
-  const policy = db.prepare(
-    "SELECT 1 FROM sqlite_master WHERE name='retrieval_policy' UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name='retrieval_policy' LIMIT 1",
-  ).get();
-  if (!policy) {
-    if (hasSemantics(db)) db.exec(retrievalPolicy('temp'));
-    else prepareSemantics(db, true);
+  const exists = (name: string) =>
+    db
+      .prepare(
+        'SELECT 1 FROM sqlite_master WHERE name=? UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name=? LIMIT 1',
+      )
+      .get(name, name);
+  if (!exists('retrieval_policy')) {
+    const legacy = !exists('record_meta');
+    if (legacy && !exists('message_semantics')) rebuildLegacySemantics(db);
+    db.exec(retrievalPolicy('temp', legacy));
   }
   return logicalView(db);
 }
 
-// Older read-only indexes receive the same derived data in TEMP for this
-// connection. Their raw database and persisted citations remain untouched.
-type Classify = (
-  id: number | bigint,
-  source: string,
-  session: string,
-  projection: Projection,
-  body: string,
-) => void;
-export function prepareSemantics(db: DatabaseSync, temporary?: false): Classify;
-export function prepareSemantics(db: DatabaseSync, temporary: true): Classify | undefined;
-export function prepareSemantics(db: DatabaseSync, temporary = false): Classify | undefined {
-  const schema = temporary ? 'temp' : 'main';
-  const cached = db.prepare("SELECT 1 FROM sqlite_temp_master WHERE name='message_semantics'").get();
-  if (temporary && cached) return;
-  if (cached) db.exec('DROP VIEW temp.retrieval_policy; DROP TABLE temp.message_semantics');
-  const fresh = !hasSemantics(db);
-  if (fresh) {
-    db.exec(`CREATE TABLE ${schema}.message_semantics (
-      record_id INTEGER PRIMARY KEY, source TEXT, session TEXT, role TEXT, form TEXT,
-      text_key TEXT, prompt_key TEXT, hidden INTEGER, meta INTEGER
-    );
-    CREATE INDEX ${schema}.event_keys ON message_semantics(source,session,role,form,text_key);
-    ${retrievalPolicy(schema)}`);
+function rebuildLegacySemantics(db: DatabaseSync) {
+  db.exec(`CREATE TEMP TABLE message_semantics (
+    record_id INTEGER PRIMARY KEY, source TEXT, session TEXT, role TEXT, form TEXT,
+    text_key TEXT, prompt_key TEXT, hidden INTEGER, meta INTEGER
+  );
+  CREATE INDEX temp.event_keys ON message_semantics(source,session,role,form,text_key)`);
+  const insert = db.prepare('INSERT INTO temp.message_semantics VALUES(?,?,?,?,?,?,?,?,?)');
+  for (const r of select<{ id: number; source: string; session: string; raw: Uint8Array; body: string }>(
+    db,
+    'SELECT r.id,source,session,raw,body FROM messages m JOIN records r ON r.id=m.rowid',
+  ).iterate()) {
+    const p = adapterFor(r.source).normalize(JSON.parse(Buffer.from(r.raw).toString()));
+    const [form, , text, prompt, hidden, meta] = messageFlags(r.source, r.session, { ...p, body: r.body });
+    insert.run(r.id, r.source, r.session, p.role, form, text, prompt, hidden, meta);
   }
-  const insert = db.prepare(`INSERT INTO ${schema}.message_semantics VALUES(?,?,?,?,?,?,?,?,?)`);
-  const add = (id: number | bigint, source: string, session: string, projection: Projection, body: string) =>
-    insert.run(id, source, session, ...properties(projection, body));
-  if (fresh) {
-    for (const r of select<{ id: number; source: string; session: string; raw: Uint8Array; body: string }>(
-      db,
-      'SELECT r.id,source,session,raw,body FROM messages m JOIN records r ON r.id=m.rowid',
-    ).iterate()) {
-      add(
-        r.id,
-        r.source,
-        r.session,
-        adapterFor(r.source).normalize(JSON.parse(Buffer.from(r.raw).toString())),
-        r.body,
-      );
-    }
-  }
-  return add;
 }

@@ -83,9 +83,9 @@ node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "List all arch
 
 | 对象 | 写入和复核 |
 | --- | --- |
-| 记录 | [`foundation.add`](../src/runtime/store/foundation.ts) 将 `[source,session,segment,start,sha256]` 做 JSON 序列化和 SHA-256，Base64URL 编码后加 `obelisk://record/`。`records.raw` 保存原始字节，`start/end` 是原生坐标。相同文本的两次真实发言有独立引用。 |
+| 记录 | [`stableReference`](../src/runtime/store/foundation.ts) 将 `[source,session,segment,start,sha256]` 做 JSON 序列化和 SHA-256，Base64URL 编码后加 `obelisk://record/`。`raw_records.raw` 保存原始字节，`start/end` 是原生坐标。相同文本的两次真实发言有独立引用。 |
 | Claude 工作流 | [`prepareWorkflows`](../src/runtime/store/claude-workflows.ts) 以 `segment + sha256` 保存 `workflow_versions`，用 `workflow_heads` 指向当前版本。`obelisk://workflow/` 的摘要输入含来源、分段和版本摘要。旧版不因 head 改变而被覆盖。 |
-| 检索和取证 | `messages` 为 FTS5 正文，[逻辑可见性](../src/runtime/semantics.ts) 排除隐藏、元信息与重复镜像，[DSH 视图](../src/runtime/dsh-seeds.ts) 处理活动代际和继承。[`resolveRef`](../src/runtime/archive.ts) 按授权引用取回特定版本，重新核对 SHA-256，包括原始行尾。 |
+| 检索和取证 | `messages` 提供默认可见的消息，`messages_fts` 保存 FTS5 正文，[逻辑可见性](../src/runtime/semantics.ts) 排除隐藏、元信息与重复镜像，[DSH 视图](../src/runtime/dsh-seeds.ts) 处理活动代际和继承。[`resolveRef`](../src/runtime/archive.ts) 按授权引用取回特定版本，重新核对 SHA-256，包括原始行尾。 |
 | 时钟 | 能解析的事实时间归一为 UTC ISO 字符串，未知写 `NULL`。`ingest_changes.seq` 只表示这一代原库的提交顺序。迟到的十月记录可以拥有十二月才写入的较高序号。 |
 
 [`installPrefix`](../src/runtime/store/prefix.ts) 在原库事务内为每个事件维护 `ingest_prefix`。滚动摘要从固定种子起，将上一摘要、换行和 `[seq,kind,stable_ref,source,session,project_path]` 的 JSON 串一起哈希，带 `chain1:` 前缀。更新或删除事件会使相应后缀摘要失效。旧库可读取兼容摘要，必要时按序重算。**同一个最大序号无法排除从备份恢复后发生分叉。**
@@ -94,6 +94,8 @@ node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "List all arch
 ## 4. M1 如何从原库投影可见证据
 
 ### 4.1 固定快照和绑定
+
+图通过[证据读取器](../src/runtime/store/evidence-reader.ts)取得指定工作区的可见记录、工作流版本和原文字段。项目归属、原生坐标与工具调用证明由历史库一侧核对。图按 `ingest_changes` 的顺序消费变更，持久化 `stable_ref`，不依赖工具事件的本地行号。
 
 [管理器](../src/runtime/graph/cli.ts) 先排除图库与原库、SQLite 伴生文件或同一文件身份冲突。写者先在图连接执行 `BEGIN IMMEDIATE`，再打开原库只读事务。[`binding`](../src/runtime/graph/binding.ts) 读取工作区、归档代际、来源扫描状态和 `H = max(ingest_changes.seq)`，空库取 0。
 
@@ -141,7 +143,7 @@ node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "List all arch
 
 数组只展开支持的文本或工具结果块。逐字段按编号事实行、句子和行切分，去掉外围空白后保留实际起点。对于单字段、至多 2,048 字节且含多段内容的合格消息，附 `document.kind=message-field` 和单元数，提示这些片段来自同一条消息。每个单元携带 `ref/source/session/speaker/time/path/start/text`，包内再分配 `e1…eN`。
 
-**位置有两套单位。** `records.start` 定位原生字节或原生行坐标。`support.start` 和 `mention.start` 定位 JSON 解码后指定字符串的 UTF-16 代码单元。两者不可相加。原文里含转义字符或 emoji 时，必须先按 `path` 取字段再 `slice`。
+**位置有两套单位。** `raw_records.start` 定位原生字节或原生行坐标。`support.start` 和 `mention.start` 定位 JSON 解码后指定字符串的 UTF-16 代码单元。两者不可相加。原文里含转义字符或 emoji 时，必须先按 `path` 取字段再 `slice`。
 
 ### 5.3 分包、历史端点及网络请求
 
@@ -302,7 +304,7 @@ export default function verify({ graph, graphStatus, resolve }, [id]) {
 - [`research.mjs`](../skills/history-research/examples/research.mjs) 接收问题和 `auto/coverage/point`。取至多 5 条候选，对精确命名的主体补同主题版本，保留起点直接关系的两端及理由。从正文中的实体提及继续追查至多四跳。第五跳发现新的主张、递归状态达到 65 行或去重引用超过 24 条时标记截断，恢复原文预算。循环走回已访问主张不会单凭深度触发截断。
 - v12 非列举问题还能从最多 240 字符的短引文补查缺失的提及。枚举词边界，用前三字符在 `claim_subject` 做范围查询，再按整个主体名、左右分隔符和目标引文复核，排除自身主体的一部分和已命中的显式提及。SQLite 的 `NOCASE` 仅折叠 ASCII 大小写。命名不足三字符、无空格连续文本、别名及多义词可能漏查或误连。`subject_candidate` 仅用于取回原文。起点、直接关系优先，其余依层次、分支是否有更新、主题命中和时间排序。中间主张不必复述问句关键词。旧版本仍参与查证。
 - 条件词补查至多两轮，每轮 4 条。v12 有日期的条件点查另沿 `depends_on` 最多两跳，同主体同主题的条件版本可连接第二跳。沿依赖主题取较晚的用户原文及连接语句。多探一行，依赖状态超过 32 行或更新超过 4 对即标记截断。即使后续声明只出现新名称，也可能找到。共用主题不证明替换发生，`condition_candidate` 不写入图库。所有遍历均限于本次选中的图，严格历史重放使用冻结库对。
-- 原文第一轮使用至多 32 个词，第二轮从前 12 条结果提取至多 16 个大写开头的词组扩展，只有可用词组存在时才执行。中文问题在首轮零命中时可多做一次字面扫描。总预算 96 次，通常最多读取 89 条不同原文，启用扫描后为 88 条。验证入口见[三组反例](../test/graph-queries.test.mjs)和[逐跳诊断](../eval/diagnosis.zh.md)。
+- 原文第一轮使用至多 32 个词，第二轮从前 12 条结果提取至多 16 个大写开头的词组扩展，只有可用词组存在时才执行。中文问题在首轮零命中时可多做一次字面扫描。总预算 96 次，混合查询批量读取图证据的时间和角色，通常最多读取 88 条不同原文，启用扫描后为 87 条。验证入口见[三组反例](../test/graph-queries.test.mjs)和[逐跳诊断](../eval/diagnosis.zh.md)。
 - 广覆盖问题保留两轮原文召回及原始候选前缀。弱命中、争议、仅关键词候选截断、关系遍历不完整时也保留每轮至多 40 条的原文预算。聚焦问题在命中足够具体、没有未解决冲突且指针遍历未触顶时才缩至每轮 8 条。先保留原文首条，再优先给出后续条件见证与图命中。按原生引用去重。检查 `reason`、`graphTruncated`、`rawMayHaveMore`，不要把截断后的空结果解释成未发生。此策略可由 Agent 的 JS 更换，基准中的 Reader 上限由评测端另行执行。
 
 <a id="freeze"></a>

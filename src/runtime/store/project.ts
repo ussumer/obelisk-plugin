@@ -26,6 +26,10 @@ export function syncWorkspace(
   const db = openHistory(database, 'live', timeout);
   const cache = new WorkspaceCache(join(dirname(database), 'discovery.sqlite'));
   try {
+    // A prompt should never wait for a full archive rewrite. The next complete
+    // workspace sync will migrate the database and catch up from its cursor.
+    if (current && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get())
+      return database;
     ensureGeneration(db, workspace);
     db.exec(
       'CREATE TABLE IF NOT EXISTS workspace_scans(source TEXT PRIMARY KEY,root TEXT NOT NULL,status TEXT NOT NULL,diagnostic TEXT)',

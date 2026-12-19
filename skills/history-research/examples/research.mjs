@@ -238,7 +238,7 @@ export default function research(api, [question, intent = 'auto'] = []) {
       }
     }
   }
-  function read(ref, via) {
+  function read(ref, via, metadata) {
     if (!context.has(ref)) {
       const raw = api.resolve(ref).toString('utf8');
       const record = JSON.parse(raw);
@@ -248,8 +248,8 @@ export default function research(api, [question, intent = 'auto'] = []) {
       context.set(ref, {
         ref,
         via,
-        time: record.timestamp ?? null,
-        speaker: record.payload?.role ?? record.message?.role ?? null,
+        time: metadata?.timestamp ?? null,
+        speaker: metadata?.speaker ?? null,
         text,
       });
     }
@@ -272,7 +272,7 @@ export default function research(api, [question, intent = 'auto'] = []) {
     literalScan = literals.length > 0;
     if (literalScan) initial = api.fts([...new Set(literals)].slice(0, 32), { limit });
   }
-  const seeds = initial.map((hit) => read(hit.stable_ref, literalScan ? 'substring' : 'fts'));
+  const seeds = initial.map((hit) => read(hit.stable_ref, literalScan ? 'substring' : 'fts', hit));
   const phrases = new Set();
   for (const text of seeds.slice(0, 12)) {
     for (const [s] of text.matchAll(/\b[\p{Lu}][\p{L}'’-]*(?:\s+[\p{Lu}][\p{L}'’-]*)*/gu)) {
@@ -282,21 +282,27 @@ export default function research(api, [question, intent = 'auto'] = []) {
     if (phrases.size >= 16) break;
   }
   const expanded = phrases.size ? api.fts(expression([...phrases]), { limit }) : [];
-  for (const hit of expanded) read(hit.stable_ref, 'expansion');
+  for (const hit of expanded) read(hit.stable_ref, 'expansion', hit);
   const candidates = [...context.values()];
+  // Native role can be 'user' on a tool output. Use the same normalized
+  // attribution as FTS, including for graph-only evidence and workflows.
+  const pending = [...new Set([...later, ...refs.keys()])].filter((ref) => !context.has(ref));
+  if (pending.length) {
+    // Two FTS calls, search, pointers, a dependency check, two condition
+    // lookups, one metadata lookup and optionally one literal scan.
+    const capacity = 96 - 8 - Number(literalScan) - context.size;
+    truncated ||= pending.length > capacity;
+    const selected = pending.slice(0, capacity);
+    const meta = graph.graphSql(
+      'SELECT stable_ref,speaker,event_time AS timestamp FROM evidence WHERE stable_ref IN (SELECT value FROM json_each(?))',
+      JSON.stringify(selected),
+    );
+    const byRef = new Map(meta.map((row) => [row.stable_ref, row]));
+    for (const ref of selected) read(ref, 'graph', byRef.get(ref));
+  }
   // Keep the full raw prefix on coverage requests. Reserve the first raw
   // hit for point lookups and expose later condition witnesses before a cap
   // can crowd them out, even when the graph contains an open dispute.
-  // Reserve two FTS calls, search, pointers, a dependency check, two
-  // condition lookups and the optional literal scan. Each new ref costs one resolve.
-  const maxReads = 96 - 7 - Number(literalScan);
-  for (const ref of new Set([...later, ...refs.keys()])) {
-    if (context.size >= maxReads && !context.has(ref)) {
-      truncated = true;
-      break;
-    }
-    read(ref, 'graph');
-  }
   const priority = extensive ? [] : [...later, ...(focused ? refs.keys() : [])];
   const ordered = [
     ...new Set([

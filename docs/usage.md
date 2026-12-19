@@ -83,9 +83,40 @@ node trace.mjs query history.sqlite ./review.mjs
 
 Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话精确匹配时，SQL 函数 `invoking_session()` 返回当前会话 ID，用于区分当前 Agent 的检索操作与独立的历史证据。
 
-### 来源与扩展
+## 历史库升级与查询
 
-默认 CodeAct 脚本接收五个函数：`sql`、`fts`、`resolve`、`sessionWindow`、`toolChain`。在 `records`、`sessions`、`record_calls` 和 `ingest_changes` 上用参数化 SQL 组合领域问题。旧版本的专题查询实现仅用于开发期回归对照，打包的 Skill 不携带这些模块。升级已有数据库请先运行 `node trace.mjs migrate DATABASE`。
+**从 0.2 升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。降级时恢复备份，避免用旧插件写入新库。
+
+工作区第一次完整同步、`import`、`track` 或已登记目录的刷新会自动升级。提示钩子发现旧库时会跳过本次同步。升级在一个事务内校验原文字节长度、摘要与已有引用，保留变更序号和已绑定的图。失败时回滚。迁移期间新旧表需要额外磁盘空间，迁移后空闲页可复用，文件不会自动缩小。
+
+未登记目录的旧归档仍可只读检索和取证。要在旧库上使用新 SQL 或 `recent.mjs`，先准备可写副本，再运行下列命令。含 `phase.json` 的快照依赖文件摘要，须保留原件。
+
+```sh
+node trace.mjs migrate copy.sqlite
+node trace.mjs query copy.sqlite ./review.mjs
+```
+
+查询脚本可用 `sql`、`fts`、`resolve`、`sessionWindow` 和 `toolChain`。例如查最近失败的命令和原始结果引用，可将以下内容保存为 `review.mjs`。
+
+```js
+export default ({ sql }) => sql(`
+  SELECT r.timestamp, r.session_id, c.name, c.input_json, r.content, r.stable_ref
+  FROM tool_results r LEFT JOIN tool_calls c ON c.id = r.tool_call_id
+  WHERE r.source = ? AND r.is_error = 1
+  ORDER BY r.timestamp DESC, r.record_id DESC LIMIT 10
+`, 'penguin');
+```
+
+| 查询目标 | 0.3 接口 |
+| --- | --- |
+| 会话与消息 | 用 `sessions.source = messages.source AND sessions.id = messages.session_id` 关联。直接查 `messages` 的 `text`、`timestamp` 和 `stable_ref`。筛选用户请求用 `role='user'`，来源角色看 `native_role`。 |
+| 可见性 | `messages` 默认排除隐藏、重复镜像和元信息。查 `all_messages.visibility` 和 `is_meta` 可定位这些行。两者都排除 DSH 已失效的分段和从父会话继承的内容。 |
+| 全文检索 | 原 `messages MATCH ?` 改用 `fts()`。底层索引名为 `messages_fts`，`rowid` 对应 `messages.record_id`。直接检索索引会绕过可见性过滤。 |
+| 工具 | 原 `records.call_id` 无法表示一行中的多次调用。查 `tool_calls`、`tool_results` 和 `tool_approvals`。原生 `call_id` 可重复，按 `tool_call_id` 关联调用的 `id`。无法可靠配对时该字段为空。审批本身不能证明工具已执行。 |
+| 子任务与工作流 | `subagents.session_id` 是父会话，`agent_id` 是子会话。`workflows` 和 `workflow_agents` 按 `stable_ref` 关联 Claude 工作流的当前版本和各 Agent 的最后状态。 |
+| 原文与增量 | 用 `resolve(stable_ref)` 校验并读取原始字节。`raw_records` 只保存身份、原生坐标、摘要、原文与引用。`record_meta` 保存派生信息。`records` 是兼容视图，其中 `role` 仍表示来源角色，`speaker` 表示归一化角色。增量按 `ingest_changes.seq` 读取。 |
+
+### 来源与扩展
 
 默认日志根依次来自 Penguin 当前 project/agent 的 traces、`$CODEX_HOME/sessions`、`$CLAUDE_CONFIG_DIR/projects` 和 `$DSH_HOME/sessions`。后面三个环境变量的缺省目录分别是 `~/.codex`、`~/.claude` 和 `~/.dsh`。用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 覆盖相应的绝对路径。默认发现要求文件中出现可归属的工作区，同一批内出现冲突路径会跳过该文件的本次写入。对于编排进程不可见的宿主目录，需挂载可读路径或导入已有归档。
 

@@ -64,8 +64,8 @@ test('migrate attributes legacy rows with pending references in original record 
   run('import', current, '--source', 'claude', traces);
   using db = new DatabaseSync(legacy);
   db.prepare('ATTACH DATABASE ? AS original').run(current);
-  db.exec('CREATE TABLE records AS SELECT id,source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw FROM original.records');
-  db.exec('CREATE VIRTUAL TABLE messages USING fts5(body); INSERT INTO messages(rowid,body) SELECT rowid,body FROM original.messages');
+  db.exec('CREATE TABLE records AS SELECT id,source,session,segment,start,end,sha256,timestamp,envelope,kind,NULL AS call_id,raw FROM original.records');
+  db.exec('CREATE VIRTUAL TABLE messages USING fts5(body); INSERT INTO messages(rowid,body) SELECT rowid,body FROM original.messages_fts');
   const records = schema => db.prepare('SELECT stable_ref,project_path,ingest_seq FROM '+schema+'.records ORDER BY id').all();
   const changes = schema => db.prepare('SELECT * FROM '+schema+'.ingest_changes ORDER BY seq').all();
   for (let pass = 0; pass < 2; pass++) {

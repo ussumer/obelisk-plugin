@@ -1,13 +1,14 @@
 import type { WorkspaceCache } from './workspace-cache.js';
 import { matchesCursor, readDelta, type Cursor } from './delta.js';
-import { foundation, normalizedProject } from './foundation.js';
+import { prepareHistory } from './schema.js';
+import { recordWriter, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
 import type { Projection } from '../adapters/contract.js';
 import { type NativeRecord, select } from '../types.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { setupDshViews, prepareDshViews, logicalView } from '../dsh-seeds.js';
-import { prepareToolFacts } from '../tool-events.js';
-import { prepareRetrieval, prepareSemantics } from '../semantics.js';
+import { prepareDshViews, logicalView } from '../dsh-seeds.js';
+import { toolWriter } from '../tool-events.js';
+import { prepareRetrieval, searchTable } from '../semantics.js';
 import { fileProject, resolvedOwner, sameDirectory, sameWorkspace, withinWorkspace } from './scope.js';
 import { segments, lines } from './sources.js';
 import { lstatSync, statSync, type BigIntStats } from 'node:fs';
@@ -32,28 +33,7 @@ export function importDirectory(
   const nested = db.isTransaction;
   db.exec(nested ? 'SAVEPOINT trace_import' : 'BEGIN IMMEDIATE');
   try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS file_offsets (
-        root TEXT,source TEXT,segment TEXT,session TEXT,byte_end INTEGER,tail_hash TEXT,file_size INTEGER,modified TEXT,identity TEXT,
-        PRIMARY KEY(root,source,segment));
-      CREATE TABLE IF NOT EXISTS import_issues (
-        root TEXT, source TEXT, segment TEXT, message TEXT NOT NULL,
-        PRIMARY KEY(root,source,segment));
-      CREATE TABLE IF NOT EXISTS records (
-        id INTEGER PRIMARY KEY, source TEXT NOT NULL, session TEXT NOT NULL,
-        segment TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
-        sha256 TEXT NOT NULL, timestamp TEXT, envelope TEXT, kind TEXT, call_id TEXT,
-        raw BLOB NOT NULL, UNIQUE(source, session, segment, start)
-      );
-
-      CREATE INDEX IF NOT EXISTS calls ON records(source, session, call_id);
-      CREATE VIRTUAL TABLE IF NOT EXISTS messages USING fts5(body);
-      CREATE TABLE IF NOT EXISTS record_calls (
-        record_id INTEGER NOT NULL, call_id TEXT NOT NULL, kind TEXT NOT NULL,
-        PRIMARY KEY(record_id,call_id,kind)
-      );
-      CREATE INDEX IF NOT EXISTS call_ids ON record_calls(call_id,record_id);
-    `);
+    prepareHistory(db);
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='archive_space'").get()) {
       const bound = select<{ workspace: string }>(
         db,
@@ -62,8 +42,7 @@ export function importDirectory(
       if (workspace && workspace !== bound) throw new Error('Mismatched workspace');
       workspace = bound;
     }
-    const materialize = foundation(db);
-    setupDshViews(db);
+    const write = recordWriter(db);
     const cursorFor = select<Cursor>(
       db,
       'SELECT * FROM file_offsets WHERE root=? AND source=? AND segment=?',
@@ -77,16 +56,11 @@ export function importDirectory(
         )
       : null;
     const checkpoint = db.prepare('INSERT OR REPLACE INTO file_offsets VALUES(?,?,?,?,?,?,?,?,?)');
-    const addToolFacts = prepareToolFacts(db);
-    const classify = prepareSemantics(db);
+    const writeTools = toolWriter(db);
     const existing = db.prepare(
-      'SELECT sha256 FROM records WHERE source=? AND session=? AND segment=? AND start=?',
+      'SELECT sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=?',
     );
-    const insert = db.prepare(
-      'INSERT INTO records(source,session,segment,start,end,sha256,timestamp,envelope,kind,call_id,raw) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-    );
-    const index = db.prepare('INSERT INTO messages(rowid,body) VALUES(?,?)');
-    const addLink = db.prepare('INSERT OR IGNORE INTO record_calls VALUES(?,?,?)');
+    const index = db.prepare('INSERT INTO messages_fts(rowid,body) VALUES(?,?)');
     const knownSpace = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
     const seenSegment = db.prepare(
       'SELECT 1 FROM records WHERE source=? AND session=? AND segment=? AND project_path IS NOT NULL LIMIT 1',
@@ -143,24 +117,9 @@ export function importDirectory(
         if (prior.sha256 !== digest) throw new Error(`Trace changed at byte ${start}`);
         return;
       }
-      const { kind, timestamp, links, body } = projection;
-      const { lastInsertRowid } = insert.run(
-        ...key,
-        start + raw.length,
-        digest,
-        timestamp ?? null,
-        row.type ?? null,
-        kind ?? null,
-        links[0]?.id ?? null,
-        raw,
-      );
-      materialize({ id: lastInsertRowid, source, session, segment, start, sha256: digest }, projection);
-      addToolFacts(lastInsertRowid, source, row);
-      for (const { id, kind } of links) addLink.run(lastInsertRowid, id, kind);
-      if (body) {
-        index.run(lastInsertRowid, body);
-        classify(lastInsertRowid, source, session, projection, body);
-      }
+      const id = write({ source, session, segment, start, sha256: digest }, raw, row.type ?? null, projection);
+      if (projection.body) index.run(id, projection.body);
+      writeTools(id, source, row, projection);
       added++;
     }
     for (const file of files ?? segments(root, source)) {
@@ -321,32 +280,31 @@ export function importDirectory(
 // Called inside the explicit migrate transaction, including when the source logs are gone.
 export function migratePenguinToolNames(db: DatabaseSync) {
   const adapter = adapterFor('penguin');
-  const classify = prepareSemantics(db);
-  const current = db.prepare('SELECT body FROM messages WHERE rowid=?');
-  const index = db.prepare('INSERT OR REPLACE INTO messages(rowid,body) VALUES(?,?)');
-  const calls = select<{ id: number; session: string; raw: Uint8Array }>(
+  const current = db.prepare('SELECT body FROM messages_fts WHERE rowid=?');
+  const index = db.prepare('INSERT OR REPLACE INTO messages_fts(rowid,body) VALUES(?,?)');
+  const calls = select<{ id: number; raw: Uint8Array }>(
     db,
-    "SELECT id, session, raw FROM records WHERE source='penguin' AND kind='tool_call'",
+    "SELECT id, raw FROM records WHERE source='penguin' AND kind='tool_call'",
   );
-  for (const { id, session, raw } of calls.iterate()) {
+  for (const { id, raw } of calls.iterate()) {
     const row = JSON.parse(Buffer.from(raw).toString());
     if (row.payload?.type !== 'tool_call' || typeof row.payload.name !== 'string' || !row.payload.name) continue;
     const projection = adapter.normalize(row);
     const prior = current.get(id);
     if (prior?.body === projection.body) continue;
     index.run(id, projection.body);
-    // A name-only call previously had neither an FTS row nor a retrieval-policy entry.
-    if (!prior) classify(id, 'penguin', session, projection, projection.body);
+    if (!prior) db.prepare("UPDATE record_meta SET form='record' WHERE record_id=?").run(id);
   }
 }
 
 export function search(db: DatabaseSync, phrase: string, source: string | null = null) {
   const view = prepareRetrieval(db);
   const literal = /\p{Script=Han}/u.test(phrase);
-  const match = literal ? 'instr(body,?)>0' : 'messages MATCH ?';
+  const table = searchTable(db);
+  const match = literal ? 'instr(body,?)>0' : `${table} MATCH ?`;
   const order = literal ? '' : 'rank,';
   return db.prepare(
-    `SELECT ${fields}, kind, body FROM messages JOIN ${view} r ON r.id=messages.rowid
+    `SELECT ${fields}, kind, body FROM ${table} JOIN ${view} r ON r.id=${table}.rowid
      JOIN retrieval_policy p ON p.record_id=r.id
      WHERE ${match} AND p.visibility='visible' AND p.is_meta=0 AND (? IS NULL OR source=?)
      ORDER BY ${order} source, session, segment, start`,
@@ -355,10 +313,7 @@ export function search(db: DatabaseSync, phrase: string, source: string | null =
 
 export function callRecords(db: DatabaseSync, session: string, callId: string, source = 'penguin') {
   prepareDshViews(db, true);
-  if (
-    logicalView(db) === 'records' ||
-    !db.prepare("SELECT 1 FROM sqlite_master WHERE name='record_calls'").get()
-  )
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='record_calls'").get())
     return db
       .prepare(
         `SELECT ${fields},kind FROM records WHERE source=? AND session=? AND call_id=? ORDER BY segment,start`,
@@ -366,7 +321,7 @@ export function callRecords(db: DatabaseSync, session: string, callId: string, s
       .all(source, session, callId);
   return db
     .prepare(
-      `SELECT ${fields}, c.kind FROM logical_records r JOIN record_calls c ON r.id=c.record_id
+      `SELECT ${fields}, c.kind FROM ${logicalView(db)} r JOIN record_calls c ON r.id=c.record_id
     WHERE r.source=? AND r.session=? AND c.call_id=? ORDER BY segment,start,c.kind`,
     )
     .all(source, session, callId);

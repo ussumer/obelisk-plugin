@@ -293,7 +293,7 @@ test('installed hook and Skill: active WAL exposes only committed evidence and p
     hook();
     // Starting a default query also runs a writer for auto-sync. Let a short
     // competing write roll back and verify that this path reads the committed rows.
-    writer.exec('BEGIN IMMEDIATE; DELETE FROM messages');
+    writer.exec('BEGIN IMMEDIATE; DELETE FROM messages_fts');
     const release = setTimeout(() => writer.exec('ROLLBACK'), 500);
     try {
       assert.deepEqual(await query(), after);

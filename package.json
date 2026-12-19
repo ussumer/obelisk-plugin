@@ -1,6 +1,6 @@
 {
   "name": "penguin-harness-obelisk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Recover engineering decisions from Penguin, Claude Code, Codex and DeepSeek Harness sessions in this workspace. Search locally, cite the original messages and tool results, and optionally trace changes and dependencies with Graph View.",
   "keywords": ["penguin-plugin", "penguinharness", "skills", "agent-memory", "history"],

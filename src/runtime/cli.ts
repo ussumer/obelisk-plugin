@@ -1,7 +1,7 @@
+import { realpathSync } from 'node:fs';
 import { graphMain } from './graph/cli.js';
 import { ensureGeneration } from './store/generation.js';
-import { indexWorkflowRefs } from './store/claude-workflows.js';
-import { foundation } from './store/foundation.js';
+import { prepareHistory } from './store/schema.js';
 import { track, refresh } from './store/refresh.js';
 import { runQuery } from './query.js';
 import { expand, resolveRef } from './archive.js';
@@ -42,16 +42,14 @@ if (command === 'graph') {
 } else {
   if (command === 'search' || command === 'call') refresh(database);
   const mode = command === 'track' ? 'live' : ['import', 'migrate'].includes(command) ? 'write' : 'read';
-  const db = openHistory(database, mode);
+  const db = openHistory(command === 'migrate' ? realpathSync(database) : database, mode);
   try {
     switch (command) {
       case 'migrate':
         db.exec('BEGIN IMMEDIATE');
         ensureGeneration(db);
-        foundation(db);
+        prepareHistory(db);
         migratePenguinToolNames(db);
-        if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='workflow_versions'").get())
-          indexWorkflowRefs(db);
         db.exec('COMMIT');
         break;
       case 'track':

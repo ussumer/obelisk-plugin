@@ -64,10 +64,10 @@ test('Penguin tool names find the actual call in fresh and migrated FTS indexes'
   const db = new DatabaseSync(database);
   try {
     const getId = ref => db.prepare('SELECT id FROM records WHERE stable_ref=?').get(ref).id;
-    db.prepare('UPDATE messages SET body=? WHERE rowid=?').run(call.payload.arguments, getId(expected.args[0]));
+    db.prepare('UPDATE messages_fts SET body=? WHERE rowid=?').run(call.payload.arguments, getId(expected.args[0]));
     const previouslyEmpty = getId(expected.only[0]);
-    db.prepare('DELETE FROM messages WHERE rowid=?').run(previouslyEmpty);
-    db.prepare('DELETE FROM message_semantics WHERE record_id=?').run(previouslyEmpty);
+    db.prepare('DELETE FROM messages_fts WHERE rowid=?').run(previouslyEmpty);
+    db.prepare("UPDATE record_meta SET form=NULL WHERE record_id=?").run(previouslyEmpty);
   } finally {
     db.close();
   }

@@ -1,10 +1,8 @@
 import { resolve, isAbsolute } from 'node:path';
 import { hash } from './extractor.js';
 import type { DatabaseSync } from 'node:sqlite';
-import { resolveRef } from '../archive.js';
-import { adapterFor } from '../adapters/index.js';
-import { toolEvents } from '../tool-events.js';
-import { has } from './binding.js';
+import { provenanceReader } from '../store/evidence-reader.js';
+import { select } from '../types.js';
 
 export interface Citation {
   stable_ref: string;
@@ -62,14 +60,18 @@ function measurement(input: unknown, cwd: unknown) {
 
 export function originReader(history: DatabaseSync, graph: DatabaseSync) {
   const present = graph.prepare('SELECT event_time FROM evidence WHERE stable_ref=?');
-  const header = history.prepare(
-    'SELECT raw FROM records WHERE source=? AND session=? AND segment=? AND start=0',
+  const parents = (by: 'segment' | 'session') => select<{ session: string; segment: string }>(
+    graph, `SELECT DISTINCT session,segment FROM evidence WHERE source=? AND ${by}=? LIMIT 2`,
   );
-  const lookup =
-    has(history, 'tool_facts') &&
-    history.prepare(
-      "SELECT r.stable_ref,r.start FROM tool_facts f JOIN records r ON r.id=f.record_id WHERE f.call_id=? AND f.kind='call' AND r.source=? AND r.session=? AND r.segment=? AND r.start<=?",
-    );
+  const bySegment = parents('segment'), bySession = parents('session');
+  const native = provenanceReader(
+    history,
+    (source, by, id) => {
+      const matches = (by === 'segment' ? bySegment : bySession).all(source, id);
+      return matches.length === 1 ? matches[0] : undefined;
+    },
+    (ref) => !!present.get(ref),
+  );
   return (c: Citation, authority: string, stance: string): Origin | null => {
     if (
       c.ref_type !== 'record' ||
@@ -80,44 +82,9 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
       )
     )
       return null;
-    const raw = JSON.parse(resolveRef(history, c.stable_ref).toString('utf8'));
-    const native = header.get(c.source, c.session, c.segment)?.raw;
-    const h = native instanceof Uint8Array ? JSON.parse(Buffer.from(native).toString()) : {};
-    let session = c.session,
-      segment = c.segment,
-      first = h;
-    const visited = new Set<string>();
-    while (true) {
-      if (visited.has(session)) return null;
-      visited.add(session);
-      const file = adapterFor(c.source).parentTranscript?.(segment);
-      const sub = first.payload?.source?.subagent;
-      const parent =
-        first.parentSession ??
-        first.parentSessionId ??
-        first.payload?.forked_from_id ??
-        first.payload?.parent_session_id ??
-        sub?.thread_spawn?.parent_thread_id ??
-        (session === c.session ? raw.parentSessionId : undefined);
-      if (!file && !parent) {
-        if (sub || first.isSidechain || (session === c.session && raw.isSidechain)) return null;
-        break;
-      }
-      const matches = graph
-        .prepare(
-          'SELECT DISTINCT session,segment FROM evidence WHERE source=? AND ' +
-            (file ? 'segment=?' : 'session=?') +
-            ' LIMIT 2',
-        )
-        .all(c.source, file ?? parent);
-      if (matches.length !== 1) return null;
-      session = String(matches[0].session);
-      segment = String(matches[0].segment);
-      const bytes = header.get(c.source, session, segment)?.raw;
-      if (!(bytes instanceof Uint8Array)) return null;
-      first = JSON.parse(Buffer.from(bytes).toString());
-    }
-    const lineage = JSON.stringify([c.source, session]);
+    const origin = native.inspect(c);
+    if (!origin) return null;
+    const lineage = JSON.stringify([c.source, origin.root]);
     if (
       (authority === 'user_decision' && stance === 'adopted' && c.speaker === 'user') ||
       (authority === 'firsthand_account' &&
@@ -128,7 +95,7 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
         channel: 'conversation',
         target: lineage,
         output: hash(
-          String(JSON.parse(c.path).reduce((v: any, k: string | number) => v?.[k], raw))
+          String(origin.field)
             .normalize('NFKC')
             .replace(/\s+/g, ' ')
             .trim(),
@@ -138,27 +105,12 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
         proof_time: c.event_time,
         description: authority === 'user_decision' ? 'direct adoption' : 'firsthand account',
       };
-    if (authority !== 'tool_fact' || stance !== 'observed' || c.speaker !== 'tool' || !lookup) return null;
-    const results = toolEvents(c.source, raw).filter(
-      (x): x is Extract<typeof x, { kind: 'result' }> & { id: string } =>
-        x.kind === 'result' && !!x.id && x.content.includes(c.excerpt),
-    );
-    if (results.length !== 1) return null;
-    const outputStart = history
-      .prepare('SELECT start FROM records WHERE stable_ref=?')
-      .get(c.stable_ref)?.start;
-    if (typeof outputStart !== 'number') return null;
-    const calls = lookup
-      .all(results[0].id, c.source, c.session, c.segment, outputStart)
-      .filter((r) => present.get(r.stable_ref));
-    if (calls.length !== 1) return null;
-    const ref = String(calls[0].stable_ref);
-    const events = toolEvents(c.source, JSON.parse(resolveRef(history, ref).toString())).filter(
-      (x) => x.kind === 'call' && x.id === results[0].id,
-    );
-    if (events.length !== 1 || events[0].kind !== 'call') return null;
-    const args = events[0].input as Record<string, unknown> | null;
-    const cwd = args?.workdir ?? args?.cwd ?? h.payload?.cwd ?? h.payload?.workspace ?? h.cwd ?? raw.cwd;
+    if (authority !== 'tool_fact' || stance !== 'observed' || c.speaker !== 'tool') return null;
+    const proof = native.toolProof(c, origin.raw);
+    if (!proof) return null;
+    const { ref, call, result } = proof;
+    const args = call.input as Record<string, unknown> | null;
+    const cwd = args?.workdir ?? args?.cwd ?? origin.cwd;
     const measured = measurement(args, cwd);
     const canonical = (_: string, value: unknown) =>
       value && typeof value === 'object' && !Array.isArray(value)
@@ -166,13 +118,13 @@ export function originReader(history: DatabaseSync, graph: DatabaseSync) {
         : value;
     return {
       ...measured,
-      input: hash(JSON.stringify([events[0].name, cwd ?? null, args], canonical)),
-      output: hash(results[0].content.normalize('NFKC').replace(/\s+/g, ' ').trim()),
+      input: hash(JSON.stringify([call.name, cwd ?? null, args], canonical)),
+      output: hash(result.content.normalize('NFKC').replace(/\s+/g, ' ').trim()),
       lineage,
       proof: ref,
       proof_time: present.get(ref)!.event_time as string | null,
       description:
-        (results[0].failed ? 'failed' : 'observed') +
+        (result.failed ? 'failed' : 'observed') +
         ' native ' +
         measured.channel +
         (measured.target ? ' on ' + measured.target : ''),

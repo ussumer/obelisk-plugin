@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 // A DSH child can start with a copy of the parent's transcript. Store the
-// bytes in records; restrict message/tool queries to the child's own events.
+// bytes in raw_records; restrict message/tool queries to the child's own events.
 export function prepareDshViews(db: DatabaseSync, temporary = false) {
   const exists = (schema: string, name: string) =>
     !!db.prepare(`SELECT 1 FROM ${schema}.sqlite_master WHERE name=?`).get(name);

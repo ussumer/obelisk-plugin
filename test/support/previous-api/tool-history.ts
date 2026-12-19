@@ -64,7 +64,7 @@ export function toolHistory(db: DatabaseSync, visible: string, message: Cite) {
       r.session=? AND f.call_id=? AND f.kind='call' AND (r.segment,r.start)<=(?,?)
       ORDER BY r.segment DESC,r.start DESC LIMIT 1`
     );
-    const next = db.prepare(`SELECT ${fields},m.body AS text FROM ${visible} r JOIN messages m ON m.rowid=r.id
+    const next = db.prepare(`SELECT ${fields},m.body AS text FROM ${visible} r JOIN messages_fts m ON m.rowid=r.id
       JOIN retrieval_policy p ON p.record_id=r.id WHERE ${eligible} AND r.source=? AND r.session=?
       AND julianday(r.timestamp)>julianday(?) ORDER BY julianday(r.timestamp),r.segment,r.start LIMIT 3`);
     return rows.map((r) => {

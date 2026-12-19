@@ -10,7 +10,6 @@ export function track(db: DatabaseSync, directory: string, source = 'penguin') {
   db.exec('BEGIN IMMEDIATE');
   try {
     const added = importDirectory(db, root, source);
-    db.exec('CREATE TABLE IF NOT EXISTS tracked_roots (source TEXT, root TEXT, PRIMARY KEY(source,root))');
     db.prepare('INSERT OR IGNORE INTO tracked_roots VALUES(?,?)').run(source, root);
     db.exec('COMMIT');
     return { source, root, added };

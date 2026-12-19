@@ -111,26 +111,53 @@ test('default Skill extraction, windows and read-only legacy archives share logi
     assert.deepEqual(node.neighbors,neighbors.get(node.ref).map(ref=>({ref,bytes:bytes.get(ref)})));
   }
   assert.deepEqual(query(),actual);
+  writeFileSync(script, `export default ({sql}) => ({
+    visible: sql("SELECT stable_ref FROM messages WHERE role='user' ORDER BY ingest_seq").map(r=>r.stable_ref),
+    all: sql("SELECT stable_ref FROM all_messages WHERE native_role='user' ORDER BY ingest_seq").map(r=>r.stable_ref),
+  })`);
+  assert.deepEqual(query(), { visible: [c[4],c[5],d[3]], all: [c[1],c[2],c[3],c[4],c[5],d[3]] });
+  writeFileSync(script,'export default '+inspect.toString());
 
   const projects=join(env.OBELISK_DATA_HOME,'projects');
-  const live=new DatabaseSync(join(projects,readdirSync(projects)[0],'history.sqlite'),{readOnly:true});
-  try {
-    for (const missingTable of [false,true]) {
-      const dir=join(home,'legacy-'+missingTable), file=join(dir,'frozen.sqlite');
-      mkdirSync(dir);
-      live.prepare('VACUUM INTO ?').run(file);
-      const oldDb=new DatabaseSync(file);
-      try {
-        oldDb.exec('PRAGMA journal_mode=DELETE; DROP VIEW logical_records; DROP VIEW dsh_seed_bounds; DROP VIEW retrieval_policy');
-        if (missingTable) oldDb.exec('DROP TABLE message_semantics');
-      } finally { oldDb.close(); }
-      chmodSync(file,0o444); chmodSync(dir,0o555);
-      try {
-        const original=readFileSync(file);
-        assert.deepEqual(query(file),actual);
-        assert.deepEqual(readFileSync(file),original);
-        assert.deepEqual(readdirSync(dir),['frozen.sqlite']);
-      } finally { chmodSync(dir,0o755); chmodSync(file,0o600); }
+  const live = join(projects, readdirSync(projects)[0], 'history.sqlite');
+  for (const missingTable of [false, true]) {
+    const dir = join(home, 'legacy-' + missingTable), file = join(dir, 'frozen.sqlite');
+    mkdirSync(dir);
+    // Recreate the pre-split layout. Copying the modern file and dropping
+    // views would leave record_meta and messages_fts available to the reader.
+    {
+      using old = new DatabaseSync(file);
+      old.prepare('ATTACH DATABASE ? AS live').run(live);
+      old.exec(`
+        CREATE TABLE records AS SELECT r.id,r.source,r.session,r.segment,r.start,r.end,r.sha256,
+          m.timestamp,m.envelope,m.kind,
+          (SELECT call_id FROM live.tool_events WHERE record_id=r.id ORDER BY ordinal LIMIT 1) AS call_id,
+          r.raw,r.stable_ref,m.ingest_seq,m.native_role AS role,m.role AS speaker,m.project_path
+          FROM live.raw_records r JOIN live.record_meta m ON m.record_id=r.id;
+        CREATE VIRTUAL TABLE messages USING fts5(body);
+        INSERT INTO messages(rowid,body) SELECT rowid,body FROM live.messages_fts;
+        CREATE TABLE sessions AS SELECT * FROM live.sessions;
+        CREATE TABLE ingest_changes AS SELECT * FROM live.ingest_changes;
+        CREATE TABLE record_calls AS SELECT * FROM live.record_calls;
+        CREATE TABLE dsh_current AS SELECT * FROM live.dsh_current;
+        CREATE VIEW visible_records AS SELECT r.* FROM records r
+          WHERE source!='dsh' OR EXISTS (SELECT 1 FROM dsh_current d
+            WHERE d.session=r.session AND d.segment=r.segment);
+      `);
+      if (!missingTable) old.exec(`
+        CREATE TABLE message_semantics AS
+          SELECT m.record_id,r.source,r.session,m.native_role AS role,coalesce(m.form,'record') AS form,
+            m.text_key,m.prompt_key,m.hidden,m.meta
+          FROM live.record_meta m JOIN records r ON r.id=m.record_id
+          JOIN messages f ON f.rowid=m.record_id;
+      `);
     }
-  } finally { live.close(); }
+    chmodSync(file,0o444); chmodSync(dir,0o555);
+    try {
+      const original=readFileSync(file);
+      assert.deepEqual(query(file),actual);
+      assert.deepEqual(readFileSync(file),original);
+      assert.deepEqual(readdirSync(dir),['frozen.sqlite']);
+    } finally { chmodSync(dir,0o755); chmodSync(file,0o600); }
+  }
 });

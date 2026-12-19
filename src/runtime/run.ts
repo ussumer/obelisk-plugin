@@ -2,7 +2,7 @@ import { openHistory } from './store/database.js';
 import { DatabaseSync, constants as c } from 'node:sqlite';
 import { closeSync, writeSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { prepareRetrieval } from './semantics.js';
+import { prepareRetrieval, searchTable } from './semantics.js';
 import { primitives } from './primitives.js';
 import type { QueryGraph } from './graph/query-binding.js';
 
@@ -30,7 +30,7 @@ try {
       ? caller
       : null;
   db.function('invoking_session', () => current);
-  db.prepare('SELECT rowid FROM messages LIMIT 0').all();
+  db.prepare(`SELECT rowid FROM ${searchTable(db)} LIMIT 0`).all();
   const api = primitives(db, prepareRetrieval(db));
   let graph = null;
   let bindingStatus: Record<string, unknown> = {};

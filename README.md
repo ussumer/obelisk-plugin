@@ -18,11 +18,13 @@ Obelisk 是一个 PenguinHarness 插件。它让 Agent 在当前工作区的 Pen
 
 需要 Node.js 24.14 以上的 24.x，或 26.13 及以上版本。宿主安装使用 PenguinHarness 0.2.20 验证过。
 
-1. 准备 `penguin-harness-obelisk-0.2.0.tgz`。从源码构建时，在仓库根目录依次运行 `npm ci` 和 `npm pack`。已有安装包可跳过构建。
+1. 准备 `penguin-harness-obelisk-0.3.0.tgz`。从源码构建时，在仓库根目录依次运行 `npm ci` 和 `npm pack`。已有安装包可跳过构建。
 2. 在宿主机器上把安装包解压到一个新的空目录，运行 `penguin plugin install /绝对路径/package`。路径指向解压出的 `package` 目录。
 3. 在 Penguin 插件库中选择 Obelisk，安装到目标 Agent。升级时也要更新 Agent 上的副本。打开新的会话，使用快速开始。
 
 安装包带一个 `history-research` Skill 和一个 `user_prompt` 钩子。不需要常驻进程或独立数据库服务。
+
+从 0.2 升级时，请先备份需要保留的历史库。首次完整同步会升级当前工作区的索引。自定义 SQL 请改用 `messages.role` 和 `messages.text`，全文检索用 `fts()`。[旧库迁移与 SQL 示例](docs/usage.md#历史库升级与查询)
 
 ## 用示例数据试查
 
@@ -46,7 +48,8 @@ node trace.mjs search demo.sqlite SQLite
 ## 开发与验证
 
 - `npm test` 构建插件并运行回归测试。
-- `npm run test:package` 使用临时 Agent 安装打包产物，验证双语卡片、图标、钩子、快速开始和原文引用。也可用 `npm run test:package -- ./penguin-harness-obelisk-0.2.0.tgz` 核验本地构建的包。
+- 构建后运行 `node scripts/bench-stage1.mjs`，用 5,010 条合成记录对比 0.2.0 与当前版的导入、查询和库大小，并核对迁移前后的引用、原文和变更水位。需要本地 Git 中有 `f81b7fe`。
+- `npm run test:package` 使用临时 Agent 安装打包产物，验证双语卡片、图标、钩子、快速开始和原文引用。也可用 `npm run test:package -- ./penguin-harness-obelisk-0.3.0.tgz` 核验本地构建的包。
 - `python -B eval/verify.py` 离线复算 2026-12-12 的历史配对评测。每个基准仅覆盖一份历史，部分问题用于调试。当前版本已调整中文检索与候选截断处理，旧分数不能直接代表当前版本。
 
 在[源码仓库](https://github.com/ussumer/obelisk-plugin)中，`docs/graph-view.md` 说明图的构建与更新机制，`eval/README.md` 记录配对结果和局限。

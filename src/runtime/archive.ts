@@ -1,7 +1,21 @@
 import { type Citation, type Locator, type MessageRef, type RunRef, select } from './types.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-const fields = 'source,session,segment,start,end,sha256';
+
+// Legacy archives keep the original bytes in the records table.
+function rawTable(db: DatabaseSync) {
+  return db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='raw_records'").get()
+    ? 'raw_records'
+    : 'records';
+}
+
+type Original = { raw: Uint8Array; sha256: string };
+function checkedBytes(row: Original | undefined) {
+  if (!row || createHash('sha256').update(row.raw).digest('hex') !== row.sha256)
+    throw new Error('Invalid trace citation');
+  return Buffer.from(row.raw);
+}
+
 export function message(row: Locator): MessageRef {
   const { source, session, segment, start, end, sha256 } = row;
   if (
@@ -18,13 +32,11 @@ export function message(row: Locator): MessageRef {
 
 export function resolve(db: DatabaseSync, row: Locator) {
   const { source, session, segment, start, end, sha256 } = message(row);
-  const record = select<{ raw: Uint8Array }>(
+  const record = select<Original>(
     db,
-    'SELECT raw FROM records WHERE source=? AND session=? AND segment=? AND start=? AND end=? AND sha256=?',
+    `SELECT raw,sha256 FROM ${rawTable(db)} WHERE source=? AND session=? AND segment=? AND start=? AND end=? AND sha256=?`,
   ).get(source, session, segment, start, end, sha256);
-  if (!record || createHash('sha256').update(record.raw).digest('hex') !== sha256)
-    throw new Error('Invalid trace citation');
-  return Buffer.from(record.raw);
+  return checkedBytes(record);
 }
 
 export function runBytes(db: DatabaseSync, ref: RunRef) {
@@ -59,12 +71,12 @@ export function* expand(db: DatabaseSync, ref: Citation) {
       yield bytes;
       continue;
     }
-    for (const row of select<Locator>(
+    for (const row of select<Original>(
       db,
-      `SELECT ${fields} FROM records WHERE source=? AND session=? AND segment=? AND end<=?
+      `SELECT raw,sha256 FROM ${rawTable(db)} WHERE source=? AND session=? AND segment=? AND end<=?
         ORDER BY start`,
     ).iterate(member.source, member.session, member.segment, member.end))
-      yield resolve(db, row);
+      yield checkedBytes(row);
   }
 }
 export function resolveRef(db: DatabaseSync, ref: string) {
@@ -78,7 +90,7 @@ export function resolveRef(db: DatabaseSync, ref: string) {
       throw new Error('Invalid workflow evidence');
     return Buffer.from(hit.raw);
   }
-  const row = select<Locator>(db, `SELECT ${fields} FROM records WHERE stable_ref=?`).get(ref);
+  const row = select<Original>(db, `SELECT raw,sha256 FROM ${rawTable(db)} WHERE stable_ref=?`).get(ref);
   if (!row) throw new Error('Unknown evidence reference');
-  return resolve(db, row);
+  return checkedBytes(row);
 }

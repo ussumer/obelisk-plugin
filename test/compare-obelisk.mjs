@@ -73,17 +73,16 @@ try {
       run:workflows({sessionId:'${sid}'}).map(r=>[r.run_id,r.status,workflowTree(r.run_id).agents.length])
     };`);
   const localFile=join(work,'local-query.mjs');
-  write(localFile,`export default ({fts,resolve,sql,toolChain})=>{
+  write(localFile,`export default ({fts,resolve,sql})=>{
     const hits=fts('storageverdict',{projectPath:'/study'});
-    const calls=sql("SELECT f.*,r.stable_ref FROM tool_facts f JOIN records r ON r.id=f.record_id WHERE r.source='claude'");
     return {
       records:hits.map(h=>JSON.parse(resolve(h.stable_ref))).sort((a,b)=>(a.timestamp??'').localeCompare(b.timestamp??'')),
       november:hits.filter(r=>r.timestamp?.startsWith('2026-11')).length,
-      failed:calls.filter(f=>f.failed).map(f=>[calls.find(c=>c.kind==='call'&&c.call_id===f.call_id).name,
-        JSON.parse(resolve(f.stable_ref)).message.content.find(b=>b.tool_use_id===f.call_id).content]),
-      files:calls.filter(f=>f.file_path==='${path}').map(f=>f.name),
-      run:sql("SELECT raw FROM workflow_versions JOIN workflow_heads USING(segment,sha256) WHERE session=?",'${sid}')
-        .map(r=>JSON.parse(Buffer.from(r.raw))).map(r=>[r.runId,r.status,r.workflowProgress.filter(a=>a.type==='workflow_agent').length])
+      failed:sql("SELECT c.name,r.content FROM tool_results r JOIN tool_calls c ON c.id=r.tool_call_id WHERE r.source='claude' AND r.is_error=1")
+        .map(r=>[r.name,r.content]),
+      files:sql("SELECT name FROM tool_calls WHERE source='claude' AND file_path=?",'${path}').map(r=>r.name),
+      run:sql("SELECT w.run_id,w.status,count(a.agent_id) AS agents FROM workflows w LEFT JOIN workflow_agents a USING(stable_ref) WHERE w.session_id=? GROUP BY w.stable_ref",'${sid}')
+        .map(r=>[r.run_id,r.status,r.agents])
     };
   }`);
   const a=JSON.parse(run(reference,['--query',refFile]));

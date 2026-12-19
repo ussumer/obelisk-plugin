@@ -83,7 +83,7 @@ test('append reads last 4 KiB and suffix; malformed Penguin sibling without work
   );
   assert.equal(warn.length, 1);
   assert.equal(cursor().byte_end, statSync(a).size);
-  assert.equal(db.prepare("select count(*) n from messages where messages match 'rollback'").get().n, 0);
+  assert.equal(db.prepare("select count(*) n from messages_fts where messages_fts match 'rollback'").get().n, 0);
   assert.equal(db.prepare('select segment from import_issues').get().segment, 'b.jsonl');
   writeFileSync(b, header('b') + message('repaired'));
   assert.equal(importDirectory(db, dir), 1);

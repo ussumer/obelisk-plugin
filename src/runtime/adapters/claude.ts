@@ -20,9 +20,6 @@ export const claude: HarnessAdapter = {
     return match && !segment.startsWith('../') ? match[1] + '.jsonl' : undefined;
   },
   prepare(db) {
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS claude_uuid ON records(session,json_extract(CAST(raw AS TEXT),'$.uuid')) WHERE source='claude'",
-    );
     const importRun = prepareWorkflows(db);
     return { sidecar: (file, segment) => (segment.endsWith('.json') ? importRun(file, segment) : undefined) };
   },

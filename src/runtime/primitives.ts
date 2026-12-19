@@ -1,5 +1,5 @@
 import { adapters } from './adapters/index.js';
-import { prepareRetrieval } from './semantics.js';
+import { prepareRetrieval, searchTable } from './semantics.js';
 import { resolveRef } from './archive.js';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 
@@ -36,7 +36,8 @@ export function primitives(db: DatabaseSync, preparedView?: ReturnType<typeof pr
     if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('Expected nonnegative limit');
     const records = eligibleRecords(preparedView ?? prepareRetrieval(db), options);
     const columns = 'r.stable_ref,r.source,r.session,r.project_path,r.speaker,r.timestamp';
-    const from = `FROM messages JOIN ${records} r ON r.id=messages.rowid`;
+    const index = searchTable(db);
+    const from = `FROM ${index} JOIN ${records} r ON r.id=${index}.rowid`;
     const project = '(? IS NULL OR r.project_path=?)';
     // unicode61 treats a run of Han characters as one token. Explicit literal
     // searches can trade a full scan for recall without interpreting FTS syntax.
@@ -52,8 +53,8 @@ export function primitives(db: DatabaseSync, preparedView?: ReturnType<typeof pr
       ).all(JSON.stringify([...new Set(expression)]), projectPath, projectPath, limit);
     }
     return db.prepare(
-      `SELECT ${columns},snippet(messages,0,'[',']','…',24) AS excerpt
-       ${from} WHERE messages MATCH ? AND ${project} ORDER BY rank,r.ingest_seq LIMIT ?`,
+      `SELECT ${columns},snippet(${index},0,'[',']','…',24) AS excerpt
+       ${from} WHERE ${index} MATCH ? AND ${project} ORDER BY rank,r.ingest_seq LIMIT ?`,
     ).all(expression, projectPath, projectPath, limit);
   }
 

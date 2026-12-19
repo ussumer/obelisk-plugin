@@ -1,4 +1,4 @@
-import { relative, isAbsolute, sep } from 'node:path';
+import { isolatedHistory } from '../store/evidence-reader.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { binding, fileDigest, has, historyPrefix } from './binding.js';
 import { validatorVersion } from './extraction.js';
@@ -33,15 +33,7 @@ export function checkRaw(db: DatabaseSync, path: string, options: QueryGraph) {
     throw Error('Frozen history prefix or cutoff mismatch');
   // Raw SQL and resolve expose the whole authorized database. A graph filter
   // cannot turn a physically shared raw archive into an isolated phase.
-  const outside = db
-    .prepare('SELECT DISTINCT project_path FROM records')
-    .all()
-    .some((r) => {
-      if (typeof r.project_path !== 'string' || !isAbsolute(r.project_path)) return true;
-      const path = relative(phase.workspace, r.project_path);
-      return isAbsolute(path) || path === '..' || path.startsWith('..' + sep);
-    });
-  if (!raw.bound || outside) throw Error('Frozen Skill queries require a workspace-isolated history archive');
+  if (!raw.bound || !isolatedHistory(db, phase.workspace)) throw Error('Frozen Skill queries require a workspace-isolated history archive');
 }
 export function graphBinding(history: DatabaseSync, db: DatabaseSync, path: string, options: QueryGraph) {
   const phase = options.phase;

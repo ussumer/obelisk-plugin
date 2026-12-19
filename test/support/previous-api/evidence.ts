@@ -52,18 +52,11 @@ export function evidence(db: DatabaseSync, caller?: string) {
     const ids = [...new Set(callIds)];
     for (const id of ids) {
       const args = [source, sessionId, id];
-      const hits =
-        source === 'penguin'
-          ? select<Locator>(
-              db,
-              `SELECT ${fields} FROM records
-        WHERE source=? AND session=? AND call_id=?`
-            ).all(...args)
-          : select<Locator>(
-              db,
-              `SELECT ${fields} FROM ${visible} r JOIN record_calls c ON c.record_id=r.id
-          WHERE r.source=? AND r.session=? AND c.call_id=?`
-            ).all(...args);
+      const hits = select<Locator>(
+        db,
+        `SELECT ${fields} FROM ${visible} r JOIN record_calls c ON c.record_id=r.id
+         WHERE r.source=? AND r.session=? AND c.call_id=?`
+      ).all(...args);
       if (!hits.length) throw new Error(`Unknown workflow call: ${id}`);
       for (const hit of hits) rows.set(JSON.stringify([hit.segment, hit.start]), message(hit));
     }

@@ -8,9 +8,11 @@ Obelisk helps a PenguinHarness agent trace an engineering decision back to its o
 
 Use Node.js 24.x from 24.14.0, or Node.js 26.13.0 or later. The installer is tested with PenguinHarness 0.2.20.
 
-1. Start with the local `penguin-harness-obelisk-0.2.0.tgz` archive. To build it from source, run `npm ci` and then `npm pack` in the repository root.
+1. Start with the local `penguin-harness-obelisk-0.3.0.tgz` archive. To build it from source, run `npm ci` and then `npm pack` in the repository root.
 2. Extract the archive into a new empty directory on the host. Run `penguin plugin install /absolute/path/to/package` with the extracted `package` directory.
 3. Open Plugins, select Obelisk and install it on the target agent. When upgrading, update the agent's copy too. Start a new session in the original workspace.
+
+**Upgrading from 0.2** — Back up any history you need to keep. The first full workspace sync upgrades the local index. To try the new SQL on an untracked archive, run `node trace.mjs migrate copy.sqlite` on a writable SQLite backup. Keep frozen snapshots intact. Use `messages.text` and the normalized `messages.role` in custom queries. Use `fts()` for full-text search. [Migration notes](CHANGELOG.md#030)
 
 ## First query
 

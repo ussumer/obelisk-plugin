@@ -47,7 +47,7 @@ test('live query commits complete appends, identifies the Penguin caller, and is
   assert.match(failure.stderr,/prefix changed/);
   assert.equal(JSON.parse(failure.stdout).hits.length,2);
   const db=new DatabaseSync(database,{readOnly:true});
-  try {assert.equal(db.prepare("SELECT count(*) n FROM messages WHERE messages MATCH 'third'").get().n,1);}
+  try {assert.equal(db.prepare("SELECT count(*) n FROM messages_fts WHERE messages_fts MATCH 'third'").get().n,1);}
   finally {db.close();}
   assert.deepEqual(run('resolve',result.quote),Buffer.from(text('initial')));
 });

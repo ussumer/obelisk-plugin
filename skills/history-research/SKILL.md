@@ -1,6 +1,6 @@
 ---
 name: history-research
-version: 2026.12.19.2
+version: 2026.12.19.3
 description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results. 在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
 ---
 
@@ -27,16 +27,17 @@ For a specific question, run `scripts/query.mjs` with `examples/research.mjs`, f
 在目标工作区根目录写一个默认导出函数的 `.mjs`，运行 `node <本 Skill 目录>/scripts/query.mjs ./review.mjs`。运行器先增量同步归属该工作区的日志，再用一个只读事务执行查询。查询已授权的显式归档时，在脚本参数前加数据库路径。
 
 ```js
-export default ({ fts, resolve, toolChain }) => {
-  const [hit] = fts('SQLite', { limit: 1 });
-  if (!hit) return [];
-  const decision = resolve(hit.stable_ref).toString('utf8');
-  const id = decision.match(/call_\d+/)?.[0];
-  return { decision, ref: hit.stable_ref, workflow: id ? toolChain(hit.source, hit.session, id) : [] };
-};
+export default ({ sql }) => sql(`
+  SELECT c.name, r.session_id, r.timestamp, r.content, r.stable_ref
+  FROM tool_results r LEFT JOIN tool_calls c ON c.id = r.tool_call_id
+  WHERE r.source = ? AND r.is_error = 1
+  ORDER BY r.timestamp DESC LIMIT 10
+`, 'penguin');
 ```
 
-- `sql(statement,...bindings)` 执行参数化 SQL。查 `sessions` 的来源、项目、分支与起止时间。查 `records` 的时间、role、speaker、stable_ref 和原文。跨月查询用带时区的半开区间。
+- `sql(statement,...bindings)` 执行参数化 SQL。查用户请求用 `SELECT timestamp, text, stable_ref FROM messages WHERE role='user' ORDER BY timestamp DESC LIMIT 10`。角色已归一化，`native_role` 保留来源角色。用 `source` 和 `session_id` 关联 `sessions(source,id)`，跨月用带时区的半开区间。
+- 工具输入查 `tool_calls.input_json`，审批查 `tool_approvals.decision`。原生 `call_id` 可重复，结果和审批用 `tool_call_id` 关联。无法配对时该列为空，保留结果引用。查父子会话和工作流用 `subagents`、`workflows`、`workflow_agents`。
+- 新视图需要 0.3 的历史库。旧版只读快照用 `fts`、`sessionWindow`、`toolChain` 和 `resolve` 查证，保持快照原样。
 - `fts(expression, {limit, projectPath, includeHidden, includeMeta})` 接受 FTS5 表达式，默认上限为 20。先按可见性和可选的项目路径筛选，再按相关性和入库顺序取 limit 条。两次真实发言即使字节相同，也有各自的引用。
 - 中文连续文本的分词可能导致漏查。索引未命中时可用 `fts(["数据库", "本地文件"], {limit: 10})` 扫描正文，按命中的不同字面片段数、再按入库时间从新到旧排序。数组最多 32 项，区分大小写，沿用可见性和项目过滤。大库扫描较慢。
 - `sessionWindow(ref, before, after, options)` 在同一来源、会话和项目中按原始分段与字节位置取邻居，默认前后各 3 条。两侧只计符合可见性规则的记录，审批等没有全文正文的上下文也可返回。已知但本次不可见的锚点返回空数组，未知引用报错。

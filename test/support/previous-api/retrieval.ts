@@ -49,7 +49,7 @@ function bounded(n: number, maximum: number) {
 }
 
 export function retrieval(db: DatabaseSync, visible: string, invoking: string | null) {
-  const indexed = `FROM ${visible} r JOIN messages ON messages.rowid=r.id JOIN retrieval_policy policy ON policy.record_id=r.id`;
+  const indexed = `FROM ${visible} r JOIN messages_fts ON messages_fts.rowid=r.id JOIN retrieval_policy policy ON policy.record_id=r.id`;
   const visibleMessage = "policy.visibility='visible'";
   const eligible = (includeMeta: boolean) => visibleMessage + (includeMeta ? '' : ' AND policy.is_meta=0');
   function window({
@@ -78,8 +78,8 @@ export function retrieval(db: DatabaseSync, visible: string, invoking: string | 
       );
       const lookup = select<Hit>(
         db,
-        `SELECT ${fields},messages.body AS text
-        FROM ${visible} r LEFT JOIN messages ON messages.rowid=r.id LEFT JOIN retrieval_policy policy ON policy.record_id=r.id
+        `SELECT ${fields},messages_fts.body AS text
+        FROM ${visible} r LEFT JOIN messages_fts ON messages_fts.rowid=r.id LEFT JOIN retrieval_policy policy ON policy.record_id=r.id
         WHERE r.source='claude' AND session=? AND json_extract(CAST(raw AS TEXT),'$.uuid')=? LIMIT 2`
       );
       const path: Hit[] = [anchor];
@@ -210,7 +210,7 @@ export function retrieval(db: DatabaseSync, visible: string, invoking: string | 
     if (fallback !== undefined && fallback !== 'or') throw new Error('Expected fallback: or');
     if (snippetTokens === 0) throw new Error('snippetTokens must be positive');
     const body =
-      snippetTokens === undefined ? 'body' : `snippet(messages,0,'[',']','…',${bounded(snippetTokens, 64)})`;
+      snippetTokens === undefined ? 'body' : `snippet(messages_fts,0,'[',']','…',${bounded(snippetTokens, 64)})`;
     const scoped = project !== null || projectPath !== null;
     const scopeClause = scoped
       ? `AND (r.source,r.session) IN (SELECT source,id FROM catalog
@@ -220,7 +220,7 @@ export function retrieval(db: DatabaseSync, visible: string, invoking: string | 
       db,
       `${scoped ? sessionCatalog(visible) : ''}
       SELECT ${fields},${body} AS text,rank ${snippetTokens === undefined ? '' : ',length(body) AS textLength'}
-      ${indexed} WHERE ${eligible(includeMeta)} AND messages MATCH ?
+      ${indexed} WHERE ${eligible(includeMeta)} AND messages_fts MATCH ?
       AND (? IS NULL OR r.source=?) AND (? IS NULL OR r.session=?)
       AND (? IS NULL OR julianday(timestamp)>=julianday(?)) AND (? IS NULL OR julianday(timestamp)<julianday(?))
       ${scopeClause} ORDER BY rank,r.source,r.session,r.segment,r.start LIMIT ?`
