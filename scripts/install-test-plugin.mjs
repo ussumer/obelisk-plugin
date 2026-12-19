@@ -1,11 +1,63 @@
-// Install the unpacked npm artifact into a fresh agent using Penguin's host installer.
+// Exercise the package exactly as Penguin sees it, including the files it
+// copies to Agent State. Never point the test agent at the user's history.
+import assert from 'node:assert/strict';
 import { agentStateDir, installPlugin, readLibraryPackage } from '@prismshadow/penguin-core';
-import { mkdirSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
-const [bundle, destination] = process.argv.slice(2);
-const server = resolve(destination);
-mkdirSync(server); // Refuse to reuse or modify an existing agent.
-await installPlugin(server, 'graph_eval', 'baseline', readLibraryPackage(realpathSync(bundle)));
-const state = agentStateDir(server, 'graph_eval', 'baseline');
-console.log(realpathSync(join(state, 'skills', 'history-research', 'scripts', 'query.mjs')));
+export async function checkInstallation(bundle, home) {
+  const plugin = readLibraryPackage(realpathSync(bundle));
+  assert.equal(plugin.title, 'Obelisk');
+  assert.ok(plugin.titleZh && plugin.descriptionZh && plugin.shortDescription && plugin.shortDescriptionZh);
+  assert.equal(plugin.category, 'software-development');
+  assert.equal(plugin.icon?.format, 'svg');
+  assert.equal(plugin.icon.tint, true);
+  assert.equal(plugin.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version);
+  assert.ok(readFileSync(join(bundle, 'color-icon.svg'), 'utf8').includes('<svg'));
+  assert.equal(plugin.modules, false);
+  assert.deepEqual(plugin.quickStart.skills, ['history-research']);
+  for (const prompt of [plugin.quickStart.prompt, plugin.quickStart.promptZh]) {
+    assert.ok(prompt.includes('history-research') && prompt.includes('recent.mjs'));
+  }
+
+  const server = join(home, 'server');
+  mkdirSync(server);
+  await installPlugin(server, 'demo', 'reviewer', plugin);
+  const state = agentStateDir(server, 'demo', 'reviewer');
+  const skill = join(state, 'skills', 'history-research');
+  const front = readFileSync(join(skill, 'SKILL.md'), 'utf8');
+  assert.ok(front.includes(plugin.shortDescriptionZh) && front.includes(plugin.shortDescription));
+  const hook = join(state, 'hooks', plugin.hooks.manifest.name);
+  const manifest = JSON.parse(readFileSync(join(hook, 'hooks.json'), 'utf8'));
+  assert.equal(manifest.user_prompt[0].command, 'sync.mjs');
+
+  const cwd = join(home, 'workspace');
+  mkdirSync(cwd);
+  const env = { ...process.env, OBELISK_DATA_HOME: join(home, 'data'), PENGUIN_SESSION_ID: 'current' };
+  for (const id of ['PENGUIN', 'CODEX', 'CLAUDE', 'DSH']) {
+    env['OBELISK_' + id + '_ROOT'] = join(home, id);
+  }
+  const run = (args, input) => execFileSync(process.execPath, args, { cwd, env, input, encoding: 'utf8' });
+  const log = join(env.OBELISK_PENGUIN_ROOT, '2026-12-01', 'history.jsonl');
+  mkdirSync(dirname(log), { recursive: true });
+  const request = 'Why did we keep SQLite?';
+  writeFileSync(log, [
+    { type: 'session_meta', payload: { session_id: 'previous', workspace: realpathSync(cwd) } },
+    { type: 'model_msg', timestamp: '2026-12-01T12:00:00Z', payload: { type: 'text', role: 'user', text: request } },
+  ].map((row) => JSON.stringify(row) + '\n').join(''));
+  run([join(hook, 'sync.mjs')], JSON.stringify({ trace_path: log }));
+  // Disable rediscovery. The query must find the record written by the hook.
+  env.OBELISK_PENGUIN_ROOT = join(home, 'absent');
+  const query = join(skill, 'scripts', 'query.mjs');
+  const recent = JSON.parse(run([query, join(skill, 'examples', 'recent.mjs')]));
+  assert.equal(recent.sessions.length, 1);
+  assert.equal(recent.sessions[0].excerpt, request);
+  const result = JSON.parse(run([query, join(skill, 'examples', 'research.mjs'), '--', 'SQLite']));
+  assert.equal(result.evidence[0].ref, recent.sessions[0].stable_ref);
+  assert.equal(result.evidence[0].text, request);
+  const files = readdirSync(env.OBELISK_DATA_HOME, { recursive: true });
+  assert.ok(files.some((name) => name.endsWith('history.sqlite')));
+  assert.ok(!files.some((name) => name.endsWith('graph.sqlite')));
+  console.log(`Verified ${plugin.packageName}@${plugin.version} — card, icons, hook, recent sessions and cited search`);
+}

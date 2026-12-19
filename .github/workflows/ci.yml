@@ -25,18 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm pack --dry-run
-      - name: Install the packed plugin and load its query runner
-        if: runner.os == 'Linux'
-        run: |
-          bundle=$(mktemp -d)
-          archive=$(npm pack --ignore-scripts --silent --pack-destination "$bundle")
-          tar -xzf "$bundle/$archive" -C "$bundle"
-          query=$(node scripts/install-test-plugin.mjs "$bundle/package" "$bundle/server")
-          QUERY="$query" node --input-type=module -e '
-            const { queryMain } = await import(process.env.QUERY)
-            if (typeof queryMain !== "function") process.exit(1)
-          '
+      - name: Install the tarball and exercise the hook and quick start
+        run: npm run test:package
       - name: Verify offline evaluation receipts
         if: runner.os == 'Linux'
         run: python3 -B eval/verify.py

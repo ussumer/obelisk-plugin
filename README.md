@@ -1,16 +1,28 @@
 # Obelisk · 跨会话记忆检索
 
+[English](README.en.md) · [使用手册](docs/usage.md) · [更新记录](CHANGELOG.md)
+
 Obelisk 是一个 PenguinHarness 插件。它让 Agent 在当前工作区的 Penguin、Claude Code、Codex 和 DeepSeek Harness 历史中查找决策、工具调用和执行结果，并给出可回查的原文引用。
 
-例如，可以问 Agent “上次为什么决定保留 SQLite？找出做决定的消息、相关测试命令和失败输出，附上会话引用。”
+## 快速开始
 
-## 从源码安装
+把 Obelisk 安装到目标 Agent 后，在原项目工作区使用插件卡片的**快速开始**。它会列出最多三个会话中最近的用户请求，附上日期、来源、会话 ID 和原文引用。第一次使用无需配置模型。
+
+也可以直接向 Agent 提问。
+
+> 用 history-research 查一下上次为什么保留 SQLite。找出做决定的消息、相关测试命令和失败输出，附上会话引用。
+
+如果只看到当前会话或没有记录，请先核对工作区与日志目录。[排查扫描状态](docs/usage.md#第一次使用)
+
+## 安装与升级
 
 需要 Node.js 24.14 以上的 24.x，或 26.13 及以上版本。宿主安装使用 PenguinHarness 0.2.20 验证过。
 
-1. 在仓库根目录运行 `npm ci`，再运行 `npm pack`。打包时会编译运行时并生成 `ifaces.json`。
-2. 将生成的 `.tgz` 解压到一个空目录。在宿主机器上运行 `penguin plugin install /绝对路径/package`，路径指向解压出来的 `package` 目录。
-3. 在 Penguin 插件库中把插件安装到目标 Agent。在项目工作区提问，指定使用 `history-research`，要求附上原文引用。
+1. 准备 `penguin-harness-obelisk-0.2.0.tgz`。从源码构建时，在仓库根目录依次运行 `npm ci` 和 `npm pack`。已有安装包可跳过构建。
+2. 在宿主机器上把安装包解压到一个新的空目录，运行 `penguin plugin install /绝对路径/package`。路径指向解压出的 `package` 目录。
+3. 在 Penguin 插件库中选择 Obelisk，安装到目标 Agent。升级时也要更新 Agent 上的副本。打开新的会话，使用快速开始。
+
+安装包带一个 `history-research` Skill 和一个 `user_prompt` 钩子。不需要常驻进程或独立数据库服务。
 
 ## 用示例数据试查
 
@@ -28,12 +40,17 @@ node trace.mjs search demo.sqlite SQLite
 
 - 提示钩子启动 Node 进程，同步当前 Penguin 轨迹。Skill 查询前会扫描项目目录之外的本地会话目录，按工作区归属导入记录。
 - SQLite 索引保留原文，包括工具输入和输出。默认位置为 `~/.local/share/penguin-obelisk`，可用 `OBELISK_DATA_HOME` 修改。显式指定归档时，查询可读取该库的全部内容。
-- 默认检索使用本地 SQLite、FTS5 和只读查询接口，不调用模型。实验性 Graph View 可追踪结论版本与依赖。启用模型抽取、更新或结晶综合时，所选历史片段会发送给配置的模型服务。
+- 默认检索使用本地 SQLite、FTS5 和只读查询接口。插件本身不调用模型，查询结果会返回给发起请求的 Agent。只运行可信的 JavaScript 查询脚本。
+- 实验性 Graph View 可追踪结论版本与依赖。显式启用模型抽取、更新或结晶综合时，所选历史片段会发送给配置的模型服务。请先核对[模型服务与调用预算](docs/usage.md#配置模型与抽取)。
 
 ## 开发与验证
 
-`npm test` 会构建插件并运行回归测试。运行 `python -B eval/verify.py` 可离线复算 2026-12-12 的历史配对评测。该评测包含用于调试的问题，且每个基准仅覆盖一份历史。当前分支已调整中文检索与候选截断处理，旧分数不能直接代表当前版本。
+- `npm test` 构建插件并运行回归测试。
+- `npm run test:package` 使用临时 Agent 安装打包产物，验证双语卡片、图标、钩子、快速开始和原文引用。也可用 `npm run test:package -- ./penguin-harness-obelisk-0.2.0.tgz` 核验本地构建的包。
+- `python -B eval/verify.py` 离线复算 2026-12-12 的历史配对评测。每个基准仅覆盖一份历史，部分问题用于调试。当前版本已调整中文检索与候选截断处理，旧分数不能直接代表当前版本。
 
-[使用手册](docs/usage.md) · [Graph View 设计](docs/graph-view.md) · [Skill 接口](skills/history-research/SKILL.md) · [评测与局限](eval/README.md) · [社区任务 #91](https://github.com/Prism-Shadow/penguin-harness-community/issues/91)
+在[源码仓库](https://github.com/ussumer/obelisk-plugin)中，`docs/graph-view.md` 说明图的构建与更新机制，`eval/README.md` 记录配对结果和局限。
+
+[Skill 接口](skills/history-research/SKILL.md) · [社区任务 #91](https://github.com/Prism-Shadow/penguin-harness-community/issues/91) · [反馈问题](https://github.com/ussumer/obelisk-plugin/issues)
 
 插件原创代码采用 [MIT 许可证](LICENSE)。测试样本和评测数据保留各自的来源与许可。

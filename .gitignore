@@ -2,6 +2,7 @@ node_modules/
 ifaces.json
 skills/history-research/scripts/
 *.tgz
+/dist/
 
 # Generated compatibility entry points
 /trace.mjs

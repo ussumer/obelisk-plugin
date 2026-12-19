@@ -1,5 +1,24 @@
 # Obelisk 使用手册
 
+## 第一次使用
+
+在 Penguin 的插件库把 Obelisk 安装到目标 Agent，打开目标工作区，使用卡片的快速开始。它按用户请求的时间倒序返回最多三个会话，每个会话取最近一条可见请求。日期未知的记录排在已知日期后。摘录最多 240 个字符，核对完整记录要用返回的 `stable_ref`。
+
+也可以把 `SKILL_DIR` 设为 Agent State 中 `skills/history-research` 的绝对路径，直接从工作区运行随包脚本。
+
+```sh
+node "$SKILL_DIR/scripts/query.mjs" "$SKILL_DIR/examples/recent.mjs"
+node "$SKILL_DIR/scripts/query.mjs" "$SKILL_DIR/examples/research.mjs" -- "为什么保留 SQLite？"
+```
+
+| 情况 | 怎么检查 |
+| --- | --- |
+| 没有历史请求 | 检查是否在原工作区根目录运行。新工作区可能只有当前会话，已识别的当前 Penguin 会话会被排除。 |
+| `currentSessionExcluded` 为假 | 宿主未提供可匹配的会话 ID。忽略当前提问本身。 |
+| `scans` 出现 `unscanned-missing-root` 或 `scanned-empty` | 该来源的目录不存在或没有候选文件。只使用部分宿主时很常见。需要时设置下方的日志根路径。 |
+| `read-failed` | 本次读取不完整。检查宿主进程能否读取日志，以及终端中的导入警告。已有缓存可能仍可查询。 |
+| 升级后没有新的入口 | 重新将新版插件安装到目标 Agent，检查该 Agent 的 Skill 目录里是否有 `examples/recent.mjs`。 |
+
 ## 导入与查询
 
 从指定目录导入 Penguin、Codex、Claude Code、DeepSeek Harness 的会话历史，共用一个 SQLite/FTS5 索引。下面的命令从仓库根目录运行，已在 Node.js 26.13.1 验证。显式归档命令由调用者指定数据库路径。导入会保存原文，包括工具输入和输出。
@@ -122,7 +141,7 @@ node /path/to/plugin/trace.mjs graph status --after 2026-10-01 --before 2026-11-
 
 抽取使用严格的 `response_format.type=json_schema`，服务须支持该格式。每个证据包一次请求同时给出 `claims`、`entities`、`relations`、`dependencies` 和 `syntheses` 五组提案，无提案的组返回空数组。宿主逐项核对角色、引文、端点和演化时序，拒绝的条目留下缺口。工具观测不能取代用户决定，这类替代提案降级为 `challenges`。条件保存在主张的 `condition` 字段。`depends_on` 从依赖项指向先决项，`blocks` 从阻塞项指向受阻项。
 
-查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 的 `resolve`，在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。抽取回归用例见 [graph-extractor.test.mjs](../test/graph-extractor.test.mjs)。
+查看 `claim_version`、`evolution`、`memory_link`、`entity_relation` 和 `mention` 可复核发布结果。用 `support.owner` 关联主张或边的 ID，对 `support.stable_ref` 执行 Stage 1 的 `resolve`，在返回的 JSON 中按 `path` 取字符串，再以 UTF-16 偏移 `start` 和摘录长度定位原句。`extraction_attempt` 为管理审计表，保留证据包和模型返回。
 
 ### 审阅综合结论与冻结阶段
 
