@@ -3,6 +3,8 @@
   "compilerOptions": {
     "rootDir": "src/runtime",
     "outDir": "skills/history-research/scripts",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": false,
     "noEmitOnError": true
   },

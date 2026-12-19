@@ -4,7 +4,6 @@ import {
   controlText,
   lines,
   walk,
-  jsonl,
   contentText,
   printable,
   speaker,
@@ -94,7 +93,7 @@ export const claude: HarnessAdapter = {
           ? content
           : Array.isArray(content)
             ? content
-                .filter((b) => b.type === 'text')
+                .filter((b) => b?.type === 'text')
                 .map((b) => b.text)
                 .join('\n')
             : '',

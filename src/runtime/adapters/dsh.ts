@@ -38,8 +38,9 @@ export const dsh: HarnessAdapter = {
   },
   discover: (root) =>
     walk(root, (names) => {
+      const present = new Set(names);
       return names
-        .filter((n) => generation.test(n) && !names.includes(n + '.zstd'))
+        .filter((n) => generation.test(n) && !present.has(n + '.zstd'))
         .sort((a, b) => versionOf(a) - versionOf(b));
     }),
   sessionId(segment, bytes) {
@@ -72,7 +73,8 @@ export const dsh: HarnessAdapter = {
     return [];
   },
   normalize(row) {
-    const { type, data = {} } = row;
+    const { type } = row;
+    const data = row.data ?? {};
     const parts = [];
     const links: { id: string; kind: string }[] = [];
     const link = (id: unknown, kind: string | undefined) => {
@@ -92,7 +94,8 @@ export const dsh: HarnessAdapter = {
     }
     if (type === 'tool/result') {
       link(msg?.toolCallId ?? msg?.source?.callId, 'tool_call_output');
-      for (const block of msg?.content ?? []) link(block.toolCallId, 'tool_call_output');
+      if (Array.isArray(msg?.content))
+        for (const block of msg.content) link(block?.toolCallId, 'tool_call_output');
     }
     if (type === 'tool/ptc-dispatch' || type === 'tool/code-dispatch') {
       parts.push(data.name, printable(data.arguments), contentText(data.content));

@@ -30,7 +30,7 @@ export const penguin: HarnessAdapter = {
     return existsSync(join(root, 'projects')) ? join(root, 'projects', agent) : join(root, agent);
   },
   discover: (root) => walk(root, jsonl),
-  sessionId(segment, bytes) {
+  sessionId(_segment, bytes) {
     const first = traceLines(bytes).next().value?.row;
     if (!first) return;
     let id;

@@ -40,7 +40,8 @@ export function readDelta(path: string, cursor?: Cursor) {
       return null;
     const compressed = /\.zstd?$/.test(path);
     const offset = cursor?.byte_end ?? 0;
-    const fullCheck = !!cursor && (identity !== cursor.identity || size <= cursor.file_size);
+    // Growth of a compressed file says nothing about its decompressed prefix.
+    const fullCheck = !!cursor && (compressed || identity !== cursor.identity || size <= cursor.file_size);
     const base = fullCheck ? 0 : Math.max(0, offset - tailSize);
     if (!compressed && size < offset) throw new Error('Previously imported trace prefix changed (truncated)');
     const bytes = compressed

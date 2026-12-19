@@ -105,16 +105,24 @@ export function fileProject(adapter: HarnessAdapter, file: string): string | nul
   if (/\.zstd?$/.test(file)) return firstPath(readSegment(file));
   const fd = openSync(file, 'r');
   try {
-    const chunk = Buffer.allocUnsafe(64 * 1024);
-    let pending: Buffer = Buffer.alloc(0);
+    // Keep fragments of a split line until its newline arrives. Rejoining
+    // the whole prefix on every read is quadratic for large tool outputs.
+    const pending: Buffer[] = [];
     for (;;) {
+      const chunk = Buffer.allocUnsafe(64 * 1024);
       const n = readSync(fd, chunk);
       if (!n) return null;
-      const bytes = Buffer.concat([pending, chunk.subarray(0, n)]);
+      const bytes = chunk.subarray(0, n);
       const end = bytes.lastIndexOf(10) + 1;
-      const path = firstPath(bytes.subarray(0, end));
+      if (!end) {
+        pending.push(bytes);
+        continue;
+      }
+      const complete = bytes.subarray(0, end);
+      const path = firstPath(pending.length ? Buffer.concat([...pending, complete]) : complete);
       if (path) return path;
-      pending = bytes.subarray(end);
+      pending.length = 0;
+      if (end < n) pending.push(bytes.subarray(end));
     }
   } finally {
     closeSync(fd);

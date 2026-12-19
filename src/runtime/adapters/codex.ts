@@ -14,13 +14,14 @@ export const codex: HarnessAdapter = {
   id: 'codex',
   defaultRoot: () => join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'sessions'),
   discover: (root) =>
-    walk(root, (names) =>
-      names.filter(
-        (n) => n.endsWith('.jsonl') || (n.endsWith('.jsonl.zst') && !names.includes(n.slice(0, -4))),
-      ),
-    ),
+    walk(root, (names) => {
+      const present = new Set(names);
+      return names.filter(
+        (n) => n.endsWith('.jsonl') || (n.endsWith('.jsonl.zst') && !present.has(n.slice(0, -4))),
+      );
+    }),
   segmentName: (path) => path.replace(/\.zst$/, ''),
-  sessionId(segment, bytes) {
+  sessionId(_segment, bytes) {
     const first = lines(bytes).next().value?.row;
     if (!first) return;
     let id;
@@ -41,7 +42,9 @@ export const codex: HarnessAdapter = {
     return [];
   },
   normalize(row) {
-    const { type, payload: p = {} } = row;
+    const { type } = row;
+    const p = row.payload ?? {};
+    const content = contentText(p.content);
     const parts = [];
     const links: { id: string; kind: string }[] = [];
     const link = (id: unknown, kind: string | undefined) => {
@@ -53,7 +56,7 @@ export const codex: HarnessAdapter = {
     if (type === 'compacted') parts.push(p.message);
     if (type === 'response_item') {
       parts.push(
-        contentText(p.content),
+        content,
         p.name,
         printable(p.arguments),
         printable(p.input),
@@ -65,7 +68,7 @@ export const codex: HarnessAdapter = {
         link(p.call_id, 'tool_call_output');
     }
 
-    const text = contentText(p.content) || p.message || '';
+    const text = content || p.message || '';
     const control =
       p.role === 'developer' ||
       ((p.role === 'user' || p.type === 'user_message') &&
@@ -91,7 +94,9 @@ export const codex: HarnessAdapter = {
         form,
         meta,
         hidden: control,
-        promptText: form === 'response' ? p.content?.map((b) => b.text ?? '').join('') : undefined,
+        promptText: form === 'response' && Array.isArray(p.content)
+          ? p.content.map((b) => b?.text ?? '').join('')
+          : undefined,
       },
       kind,
       timestamp,
