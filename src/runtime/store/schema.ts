@@ -3,16 +3,35 @@ import { createHash } from 'node:crypto';
 import { setupDshViews } from '../dsh-seeds.js';
 import { installTools, migrateTools, toolWriter } from '../tool-events.js';
 import { adapters } from '../adapters/index.js';
-import { retrievalPolicy, messageFlags } from '../semantics.js';
+import { retrievalPolicy } from '../semantics.js';
 import { type NativeRecord, select } from '../types.js';
 import { installPrefix } from './prefix.js';
-import { recordWriter, stableReference, transcriptFields } from './foundation.js';
+import { recordWriter, stableReference, transcriptFields, transcriptWriter } from './foundation.js';
 import { installWorkflows } from './claude-workflows.js';
 import { installRelationships, subagentWriter } from './relationships.js';
 
 // Versions describe the writable history file, independently of graph.sqlite.
 // Version 0 is the pre-versioning records + messages(FTS5) layout.
-export const historyVersion = 2;
+export const historyVersion = 3;
+
+const metadata = `
+  CREATE TABLE record_meta (
+    record_id INTEGER PRIMARY KEY REFERENCES raw_records(id),
+    ingest_seq INTEGER NOT NULL UNIQUE REFERENCES ingest_changes(seq),
+    project_path TEXT, timestamp TEXT, envelope TEXT, kind TEXT, native_role TEXT, role TEXT NOT NULL);
+  CREATE TABLE transcript_messages (
+    record_id INTEGER PRIMARY KEY REFERENCES raw_records(id),
+    hidden INTEGER NOT NULL, meta INTEGER NOT NULL,
+    cwd TEXT, native_id TEXT, parent_id TEXT, content_kind TEXT, text_override TEXT);
+  CREATE INDEX records_pending_attribution ON record_meta(record_id) WHERE project_path IS NULL;
+  CREATE INDEX records_by_space ON record_meta(project_path,role,ingest_seq);
+  CREATE INDEX messages_by_time ON record_meta(role,timestamp DESC,ingest_seq DESC);
+  CREATE TABLE codex_mirrors (
+    record_id INTEGER PRIMARY KEY REFERENCES transcript_messages(record_id),
+    session TEXT NOT NULL, role TEXT NOT NULL, form TEXT NOT NULL CHECK(form IN ('event','response')),
+    text_key TEXT NOT NULL, prompt_key TEXT);
+  CREATE INDEX event_keys ON codex_mirrors(session,role,text_key) WHERE form='event';
+`;
 
 const schema = `
   CREATE TABLE IF NOT EXISTS file_offsets (
@@ -34,19 +53,7 @@ const schema = `
     segment TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
     sha256 TEXT NOT NULL, raw BLOB NOT NULL, stable_ref TEXT NOT NULL UNIQUE,
     UNIQUE(source,session,segment,start));
-  CREATE TABLE record_meta (
-    record_id INTEGER PRIMARY KEY REFERENCES raw_records(id),
-    ingest_seq INTEGER NOT NULL UNIQUE REFERENCES ingest_changes(seq),
-    project_path TEXT, timestamp TEXT, envelope TEXT, kind TEXT, native_role TEXT, role TEXT NOT NULL,
-    form TEXT, event_group TEXT, text_key TEXT, prompt_key TEXT,
-    hidden INTEGER NOT NULL, meta INTEGER NOT NULL,
-    cwd TEXT, native_id TEXT, parent_id TEXT, content_kind TEXT, text_override TEXT);
-  CREATE INDEX records_pending_attribution ON record_meta(record_id) WHERE project_path IS NULL;
-  CREATE INDEX records_by_space ON record_meta(project_path,role,ingest_seq);
-  -- The form filter lives on the policy join. A partial index on form would
-  -- leave the message side scanning and sorting the entire archive.
-  CREATE INDEX messages_by_time ON record_meta(role,timestamp DESC,ingest_seq DESC);
-  CREATE INDEX event_keys ON record_meta(event_group,text_key) WHERE form='event';
+${metadata}
   CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(body);
 
   -- Compatibility for archived scripts. Native role is deliberately distinct
@@ -66,7 +73,7 @@ const messageViews = `
       CASE WHEN m.content_kind='tool_call' THEN NULL ELSE coalesce(m.text_override,f.body) END AS text,
       p.visibility, p.is_meta, f.body AS search_text, m.cwd, m.native_id, m.parent_id, m.content_kind
     FROM logical_records r JOIN retrieval_policy p ON p.record_id=r.id
-    JOIN record_meta m ON m.record_id=r.id JOIN messages_fts f ON f.rowid=r.id;
+    JOIN transcript_messages m ON m.record_id=r.id JOIN messages_fts f ON f.rowid=r.id;
   CREATE VIEW messages AS
     SELECT record_id,stable_ref,source,session_id,project_path,timestamp,ingest_seq,role,native_role,type,text,
       search_text,cwd,native_id,parent_id,content_kind
@@ -125,11 +132,11 @@ function copyLegacy(db: DatabaseSync) {
   const meta =
     published &&
     db.prepare(`INSERT INTO record_meta
-    SELECT id,ingest_seq,project_path,timestamp,envelope,kind,role,speaker,?,?,?,?,?,?,?,?,?,?,?
+    SELECT id,ingest_seq,project_path,timestamp,envelope,kind,role,speaker
     FROM legacy_records WHERE id=?`);
-  const flags =
-    has(db, 'message_semantics') &&
-    db.prepare('SELECT form,text_key,prompt_key,hidden,meta,role FROM message_semantics WHERE record_id=?');
+  const transcript = transcriptWriter(db);
+  const opaque = db.prepare(`INSERT INTO transcript_messages(record_id,hidden,meta)
+    SELECT rowid,0,0 FROM messages_fts WHERE rowid=?`);
   for (const r of select<LegacyRow>(db, 'SELECT * FROM legacy_records ORDER BY id').iterate()) {
     if (r.end !== r.start + r.raw.length || createHash('sha256').update(r.raw).digest('hex') !== r.sha256)
       throw Error('Invalid archived bytes at record ' + r.id);
@@ -145,24 +152,18 @@ function copyLegacy(db: DatabaseSync) {
     } else {
       if (stableReference(r) !== r.stable_ref) throw Error('Invalid stable reference at record ' + r.id);
       insert.run(r.id, r.source, r.session, r.segment, r.start, r.end, r.sha256, r.raw, r.stable_ref);
-      const old = flags && flags.get(r.id);
-      const fields = parsed ? transcriptFields(parsed) : [null, null, null, null, null];
-      if (old) {
-        const group =
-          old.form !== 'record' && old.role ? JSON.stringify([r.source, r.session, old.role]) : null;
-        meta.run(old.form, group, old.text_key, old.prompt_key, old.hidden, old.meta, ...fields, r.id);
-      } else if (parsed) {
-        meta.run(...messageFlags(r.source, r.session, parsed), ...fields, r.id);
-      } else {
-        const text = db.prepare('SELECT 1 FROM messages_fts WHERE rowid=?').get(r.id);
-        meta.run(text ? 'record' : null, null, null, null, 0, 0, ...fields, r.id);
-      }
+      meta.run(r.id);
+      if (parsed) transcript(r.id, r.source, r.session, parsed);
+      else opaque.run(r.id);
     }
     if (parsed) {
       addTools(r.id, parsed);
       addAgents(r.id, r.session, parsed);
     }
   }
+  if (has(db, 'message_semantics'))
+    db.exec(`UPDATE transcript_messages AS m SET hidden=s.hidden, meta=s.meta
+      FROM message_semantics AS s WHERE s.record_id=m.record_id`);
   migrateTools(db);
   db.exec('DROP TABLE IF EXISTS message_semantics; DROP TABLE legacy_records');
 }
@@ -207,16 +208,39 @@ function installDerivedViews(db: DatabaseSync) {
     DROP VIEW IF EXISTS workflow_runs;`);
   installWorkflows(db);
   installTools(db);
-  db.exec(messageViews);
   installRelationships(db);
+}
+
+// v1 is first enriched using its archived bytes. For v2, split the stored
+// projection directly without reparsing transcripts or changing FTS rowids.
+function splitMetadata(db: DatabaseSync) {
+  db.exec(`DROP VIEW IF EXISTS messages;
+    DROP VIEW IF EXISTS all_messages;
+    DROP VIEW IF EXISTS retrieval_policy;
+    CREATE TEMP TABLE prior_meta AS SELECT * FROM record_meta;
+    DROP TABLE record_meta;
+    ${metadata}
+    INSERT INTO record_meta
+      SELECT record_id,ingest_seq,project_path,timestamp,envelope,kind,native_role,role FROM prior_meta;
+    INSERT INTO transcript_messages
+      SELECT record_id,hidden,meta,cwd,native_id,parent_id,content_kind,text_override
+      FROM prior_meta WHERE form IS NOT NULL;
+    INSERT INTO codex_mirrors
+      SELECT m.record_id,r.session,m.native_role,m.form,m.text_key,m.prompt_key
+      FROM prior_meta m JOIN raw_records r ON r.id=m.record_id
+      WHERE r.source='codex' AND m.form IN ('event','response') AND m.native_role IS NOT NULL;
+    DROP TABLE temp.prior_meta;
+    ${retrievalPolicy('main')}
+    ${messageViews}`);
 }
 
 export function prepareHistory(db: DatabaseSync) {
   if (!db.isTransaction) throw Error('History schema changes require a transaction');
   const current = Number(db.prepare('PRAGMA user_version').get()!.user_version);
-  if ((current === 1 || current === historyVersion) && has(db, 'raw_records')) {
-    if (current === 1) {
-      upgradeTranscripts(db);
+  if (current >= 1 && current <= historyVersion && has(db, 'raw_records')) {
+    if (current < historyVersion) {
+      if (current === 1) upgradeTranscripts(db);
+      splitMetadata(db);
       db.exec('PRAGMA user_version=' + historyVersion);
     }
     installPrefix(db);
@@ -246,6 +270,7 @@ export function prepareHistory(db: DatabaseSync) {
   installPrefix(db);
   setupDshViews(db);
   installDerivedViews(db);
+  db.exec(messageViews);
   if (legacy) copyLegacy(db);
   db.exec('PRAGMA user_version=' + historyVersion);
 }

@@ -295,7 +295,8 @@ export function migratePenguinToolNames(db: DatabaseSync) {
     const prior = current.get(id);
     if (prior?.body === parsed.searchText) continue;
     index.run(id, parsed.searchText);
-    if (!prior) db.prepare("UPDATE record_meta SET form='record' WHERE record_id=?").run(id);
+    if (!prior) db.prepare(`INSERT OR IGNORE INTO transcript_messages(record_id,hidden,meta,cwd,content_kind)
+      VALUES(?,0,0,?,'tool_call')`).run(id, parsed.cwd);
   }
 }
 

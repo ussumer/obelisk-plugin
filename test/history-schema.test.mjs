@@ -21,6 +21,12 @@ test('raw identity stays independent of message attribution and tool execution',
     api.sql("SELECT name FROM pragma_table_info('raw_records')").map((r) => r.name),
     ['id', 'source', 'session', 'segment', 'start', 'end', 'sha256', 'raw', 'stable_ref'],
   );
+  assert.deepEqual(
+    api.sql("SELECT name FROM pragma_table_info('record_meta')").map((r) => r.name),
+    ['record_id', 'ingest_seq', 'project_path', 'timestamp', 'envelope', 'kind', 'native_role', 'role'],
+  );
+  assert.equal(api.sql('SELECT count(*) n FROM transcript_messages')[0].n, 4);
+  assert.equal(api.sql('SELECT count(*) n FROM codex_mirrors')[0].n, 0);
   const [failure] = api.sql(`
     SELECT m.stable_ref, m.role, m.native_role, m.text, c.name, c.input_json, r.content, a.decision
     FROM messages m JOIN tool_results r USING(record_id)
@@ -84,7 +90,7 @@ test('migration preserves a live graph binding, then accepts new records exactly
   assert.equal(graph('refresh').processed_seq, before.processed_seq);
   {
     using db = new DatabaseSync(file);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
     assert.deepEqual(
       db.prepare('SELECT id,stable_ref,raw,ingest_seq FROM records ORDER BY id').all(),
       original,
@@ -170,5 +176,5 @@ test('the prompt hook leaves the archive upgrade to the next workspace query', (
   );
   assert.equal(JSON.parse(recent).sessions[0].excerpt, 'first request');
   using db = new DatabaseSync(file);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
 });

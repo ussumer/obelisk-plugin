@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { withinWorkspace } from './scope.js';
 import { workspaceHint, type ParsedTranscript } from '../adapters/transcript.js';
-import { messageFlags } from '../semantics.js';
+import { mirrorKeys } from '../semantics.js';
 
 type Key = {
   id?: number;
@@ -46,15 +46,32 @@ export function transcriptFields(parsed: ParsedTranscript) {
     output === undefined || output === parsed.searchText ? null : output];
 }
 
+// No message row for a header or approval. Bodyless control records still
+// need their policy flags so they stay out of context windows and tool views.
+export function transcriptWriter(db: DatabaseSync) {
+  const message = db.prepare(`INSERT INTO transcript_messages
+    (record_id,hidden,meta,cwd,native_id,parent_id,content_kind,text_override)
+    VALUES(?,?,?,?,?,?,?,?)`);
+  const mirror = db.prepare(`INSERT INTO codex_mirrors
+    (record_id,session,role,form,text_key,prompt_key) VALUES(?,?,?,?,?,?)`);
+  return (id: number | bigint, source: string, session: string, p: ParsedTranscript) => {
+    const a = p.annotation;
+    if (!p.searchText && !a?.hidden && !a?.meta) return;
+    message.run(id, Number(!!a?.hidden), Number(!!a?.meta), ...transcriptFields(p));
+    if (source === 'codex' && a?.form && p.nativeRole)
+      mirror.run(id, session, p.nativeRole, ...mirrorKeys(p));
+  };
+}
+
 // Called inside the same savepoint as the FTS and tool projections. Never
 // update raw_records, even when the session's workspace arrives later.
 export function recordWriter(db: DatabaseSync) {
   const insert = db.prepare(`INSERT INTO raw_records
     (id,source,session,segment,start,end,sha256,raw,stable_ref) VALUES(?,?,?,?,?,?,?,?,?)`);
   const meta = db.prepare(`INSERT INTO record_meta
-    (record_id,ingest_seq,project_path,timestamp,envelope,kind,native_role,role,form,event_group,text_key,prompt_key,hidden,meta,
-     cwd,native_id,parent_id,content_kind,text_override)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    (record_id,ingest_seq,project_path,timestamp,envelope,kind,native_role,role)
+    VALUES(?,?,?,?,?,?,?,?)`);
+  const transcript = transcriptWriter(db);
   const session = db.prepare(`INSERT INTO sessions VALUES(?,?,?,?,?,?) ON CONFLICT(source,id) DO UPDATE SET
     project_path=coalesce(sessions.project_path,excluded.project_path),git_branch=coalesce(excluded.git_branch,sessions.git_branch),
     started_at=coalesce(min(sessions.started_at,excluded.started_at),sessions.started_at,excluded.started_at),
@@ -89,18 +106,8 @@ export function recordWriter(db: DatabaseSync) {
       raw,
       ref,
     ).lastInsertRowid;
-    meta.run(
-      record,
-      seq,
-      space,
-      time,
-      envelope,
-      p.nativeType ?? null,
-      p.nativeRole,
-      p.speaker,
-      ...messageFlags(source, id, p),
-      ...transcriptFields(p),
-    );
+    meta.run(record, seq, space, time, envelope, p.nativeType ?? null, p.nativeRole, p.speaker);
+    transcript(record, source, id, p);
     return record;
   };
 }

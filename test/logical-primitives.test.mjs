@@ -146,9 +146,11 @@ test('default Skill extraction, windows and read-only legacy archives share logi
       `);
       if (!missingTable) old.exec(`
         CREATE TABLE message_semantics AS
-          SELECT m.record_id,r.source,r.session,m.native_role AS role,coalesce(m.form,'record') AS form,
-            m.text_key,m.prompt_key,m.hidden,m.meta
+          SELECT m.record_id,r.source,r.session,m.native_role AS role,coalesce(c.form,'record') AS form,
+            c.text_key,c.prompt_key,t.hidden,t.meta
           FROM live.record_meta m JOIN records r ON r.id=m.record_id
+          JOIN live.transcript_messages t USING(record_id)
+          LEFT JOIN live.codex_mirrors c USING(record_id)
           JOIN messages f ON f.rowid=m.record_id;
       `);
     }

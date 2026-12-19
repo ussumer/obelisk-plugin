@@ -9,17 +9,13 @@ import { createHash } from 'node:crypto';
 // sessions and repeated real user events are independent evidence.
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
-export function messageFlags(source: string, session: string, p: ParsedTranscript) {
+export function mirrorKeys(p: ParsedTranscript) {
   const a = p.annotation;
   return [
-    // A bodyless tool result can still be hidden or marked as metadata.
-    p.searchText || a?.hidden || a?.meta ? (a?.form ?? 'record') : null,
-    a?.form && p.nativeRole ? JSON.stringify([source, session, p.nativeRole]) : null,
+    a?.form ?? 'record',
     a?.form ? digest(p.searchText) : null,
     a?.promptText === undefined ? null : digest(a.promptText),
-    Number(!!a?.hidden),
-    Number(!!a?.meta),
-  ];
+  ] as const;
 }
 
 // Old snapshots keep their FTS5 table under the original name. SQL identifiers
@@ -31,22 +27,25 @@ export function searchTable(db: DatabaseSync) {
 }
 
 export function retrievalPolicy(schema: 'main' | 'temp', legacy = false) {
-  const rows = legacy ? 'message_semantics' : 'record_meta';
-  const same = legacy
-    ? 'e.source=s.source AND e.session=s.session AND e.role=s.role'
-    : 'e.event_group=s.event_group';
-  const role = legacy ? 's.role' : 's.native_role';
+  const rows = legacy ? 'message_semantics' : 'codex_mirrors';
+  const same = (legacy ? 'e.source=s.source AND ' : '') + 'e.session=s.session AND e.role=s.role';
+  // Keep a single driving table. A join inside this view would make SQLite
+  // materialize every message for a single LEFT JOIN by record_id.
+  const messages = legacy ? 'message_semantics' : 'transcript_messages';
+  const role = legacy ? 'm.role' : '(SELECT native_role FROM record_meta WHERE record_id=m.record_id)';
   return `CREATE VIEW ${schema}.retrieval_policy AS
-    SELECT s.record_id,${role} AS role,
-      CASE WHEN s.hidden THEN 'hidden'
-        WHEN s.form='response' AND EXISTS (
-          SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event' AND e.text_key=s.text_key)
+    SELECT m.record_id,${role} AS role,
+      CASE WHEN m.hidden THEN 'hidden'
+        WHEN EXISTS (SELECT 1 FROM ${rows} s
+          WHERE s.record_id=m.record_id AND s.form='response' AND EXISTS (
+            SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event' AND e.text_key=s.text_key))
         THEN 'duplicate' ELSE 'visible' END AS visibility,
-      (s.meta OR (s.form='response' AND ${role}='user'
-        AND EXISTS (SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event')
-        AND NOT EXISTS (SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event'
-          AND e.text_key IN (s.text_key,s.prompt_key)))) AS is_meta
-    FROM ${rows} s WHERE s.form IS NOT NULL;`;
+      (m.meta OR EXISTS (SELECT 1 FROM ${rows} s
+        WHERE s.record_id=m.record_id AND s.form='response' AND s.role='user'
+          AND EXISTS (SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event')
+          AND NOT EXISTS (SELECT 1 FROM ${rows} e WHERE ${same} AND e.form='event'
+            AND e.text_key IN (s.text_key,s.prompt_key)))) AS is_meta
+    FROM ${messages} m;`;
 }
 
 // Only legacy read-only databases can be missing these views. Reconstruct them
@@ -79,7 +78,7 @@ function rebuildLegacySemantics(db: DatabaseSync) {
     'SELECT r.id,source,session,raw,body FROM messages m JOIN records r ON r.id=m.rowid',
   ).iterate()) {
     const p = adapterFor(r.source).parse(JSON.parse(Buffer.from(r.raw).toString()));
-    const [form, , text, prompt, hidden, meta] = messageFlags(r.source, r.session, { ...p, searchText: r.body });
-    insert.run(r.id, r.source, r.session, p.nativeRole, form, text, prompt, hidden, meta);
+    const [form, text, prompt] = mirrorKeys({ ...p, searchText: r.body });
+    insert.run(r.id, r.source, r.session, p.nativeRole, form, text, prompt, Number(!!p.annotation?.hidden), Number(!!p.annotation?.meta));
   }
 }

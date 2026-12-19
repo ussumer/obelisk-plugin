@@ -67,7 +67,7 @@ test('Penguin tool names find the actual call in fresh and migrated FTS indexes'
     db.prepare('UPDATE messages_fts SET body=? WHERE rowid=?').run(call.payload.arguments, getId(expected.args[0]));
     const previouslyEmpty = getId(expected.only[0]);
     db.prepare('DELETE FROM messages_fts WHERE rowid=?').run(previouslyEmpty);
-    db.prepare("UPDATE record_meta SET form=NULL WHERE record_id=?").run(previouslyEmpty);
+    db.prepare("DELETE FROM transcript_messages WHERE record_id=?").run(previouslyEmpty);
   } finally {
     db.close();
   }

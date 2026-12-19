@@ -97,7 +97,7 @@ test('v1 migration backfills native transcript fields without replaying the arch
   versionOne(db);
   const before = published(db);
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
   assert.deepEqual(published(db), before);
   const message = db.prepare('SELECT * FROM messages WHERE record_id=17').get();
   assert.equal(message.text, '检查\nthen compare');
@@ -173,6 +173,34 @@ test('a failed transcript backfill rolls back schema, views and data, then permi
   assert.equal(db.prepare('SELECT text FROM messages').get().text, searchText);
   db.exec('DROP TRIGGER stop_backfill');
   migrate(db);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
   assert.deepEqual(published(db), before);
+});
+
+test('v2 separates Codex mirrors without rewriting evidence, FTS or published tool IDs', () => {
+  using db = new DatabaseSync(':memory:');
+  versionOne(db);
+  db.exec(`PRAGMA user_version=2;
+    ALTER TABLE record_meta ADD COLUMN cwd TEXT;
+    ALTER TABLE record_meta ADD COLUMN native_id TEXT;
+    ALTER TABLE record_meta ADD COLUMN parent_id TEXT;
+    ALTER TABLE record_meta ADD COLUMN content_kind TEXT;
+    ALTER TABLE record_meta ADD COLUMN text_override TEXT;
+    UPDATE record_meta SET text_override='spoken',content_kind='message' WHERE record_id=17;
+    INSERT INTO raw_records VALUES
+      (18,'codex','s','log',0,2,'a',x'7b7d','a'), (19,'codex','s','log',2,4,'b',x'7b7d','b');
+    INSERT INTO ingest_changes VALUES
+      (32,'record','a','codex','s',NULL), (33,'record','b','codex','s',NULL);
+    INSERT INTO record_meta(record_id,ingest_seq,native_role,role,form,text_key,hidden,meta)
+      VALUES(18,32,'user','user','response','same',0,0),(19,33,'user','user','event','same',0,0);
+    INSERT INTO messages_fts(rowid,body) VALUES(18,'question'),(19,'question')`);
+  const before = published(db);
+  migrate(db);
+  migrate(db);
+  assert.deepEqual(published(db), before);
+  assert.equal(db.prepare('SELECT count(*) n FROM codex_mirrors').get().n, 2);
+  assert.deepEqual(db.prepare('SELECT text FROM messages ORDER BY record_id').all().map(r => r.text),
+    ['spoken', 'question']);
+  assert.equal(db.prepare('SELECT visibility FROM all_messages WHERE record_id=18').get().visibility, 'duplicate');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

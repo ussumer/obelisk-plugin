@@ -85,7 +85,7 @@ Penguin 工具进程提供的 `PENGUIN_SESSION_ID` 与索引内 Penguin 会话�
 
 ## 历史库升级与查询
 
-**从 0.2 或 0.3 开发版升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。当前历史库的 `PRAGMA user_version` 为 2。降级时恢复备份，避免用旧插件写入新库。
+**从 0.2 或 0.3 开发版升级前，请先用 SQLite backup 备份需要保留的数据库。** 活动库可能还有未合入主文件的 WAL。当前历史库的 `PRAGMA user_version` 为 3。降级时恢复备份，避免用旧插件写入新库。
 
 工作区第一次完整同步、`import`、`track` 或已登记目录的刷新会自动升级。提示钩子发现旧库时会跳过本次同步。升级在一个事务内校验原文字节长度、摘要与已有引用，保留变更序号和已绑定的图。失败时回滚。迁移期间新旧表需要额外磁盘空间，迁移后空闲页可复用，文件不会自动缩小。
 
@@ -116,7 +116,7 @@ export default ({ sql }) => sql(`
 | 全文检索 | 原 `messages MATCH ?` 改用 `fts()`。底层索引名为 `messages_fts`，`rowid` 对应 `messages.record_id`。直接检索索引会绕过可见性过滤。 |
 | 工具 | 原 `records.call_id` 无法表示一行中的多次调用。查 `tool_calls`、`tool_results` 和 `tool_approvals`。原生 `call_id` 可重复，按 `tool_call_id` 关联调用的 `id`。无法可靠配对时该字段为空。审批本身不能证明工具已执行。 |
 | 子任务与工作流 | `subagents.session_id` 是父会话，`agent_id` 是子会话。`workflows` 和 `workflow_agents` 按 `stable_ref` 关联 Claude 工作流的当前版本和各 Agent 的最后状态。 |
-| 原文与增量 | 用 `resolve(stable_ref)` 校验并读取原始字节。`raw_records` 只保存身份、原生坐标、摘要、原文与引用。`record_meta` 保存派生信息。`records` 是兼容视图，其中 `role` 仍表示来源角色，`speaker` 表示归一化角色。增量按 `ingest_changes.seq` 读取。 |
+| 原文与增量 | 用 `resolve(stable_ref)` 校验并读取原始字节。`raw_records` 只保存身份、原生坐标、摘要、原文与引用。`record_meta` 保存通用归属与角色，`transcript_messages` 保存消息属性，`codex_mirrors` 只记录候选镜像。`records` 是兼容视图，其中 `role` 仍表示来源角色，`speaker` 表示归一化角色。增量按 `ingest_changes.seq` 读取。 |
 
 同一行的多个工具事件共用一个 `stable_ref`。`ordinal` 从 0 开始，按行内工具事件排序。缺少调用 ID 的工具块保留原始位置，不生成配对记录。定位原文中的块时用工具视图的 `path`，例如 `["message","content",3]` 指向 Claude 消息的第 4 个内容块。旧记录的路径可能为空。
 
