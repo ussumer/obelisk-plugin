@@ -1,4 +1,5 @@
 import { graphNodeRows } from './graph-fts.js';
+import { hanFragments } from '../han.js';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import type { QueryBinding } from './query-binding.js';
 import { hash } from './extractor.js';
@@ -212,35 +213,6 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
       ? `CASE WHEN n.kind='entity' THEN (SELECT max(e.event_time) FROM mention m JOIN evidence e
           USING(stable_ref) WHERE m.entity=n.id AND ${mention.sql}) ELSE n.event_time END`
       : 'n.event_time';
-    const score = scoped
-      ? `(SELECT -coalesce(sum(4*(instr(lower(n.topic),value)>0)+3*(instr(lower(n.subject),value)>0)
-          +1.5*(instr(lower(n.statement),value)>0)+2.5*(instr(lower(n.conclusion),value)>0)),0)
-          FROM json_each(?))`
-      : indexed
-        ? 'bm25(graph_fts,0,0,4,3,1.5,3,2.5,0)'
-        : '0.0';
-    const boost = crystals
-      ? "CASE WHEN n.kind='crystal' AND EXISTS(SELECT 1 FROM crystal_version v WHERE v.id=n.id AND v.status='confirmed') THEN 1.1 ELSE 1 END"
-      : '1';
-    const run = (match: string, values: string[], ranking = score) =>
-      many(
-        source +
-          'SELECT n.*, ' +
-          time +
-          ' AS visible_time, ' +
-          ranking +
-          ' * ' +
-          boost +
-          ' AS rank FROM ' +
-          (indexed ? 'graph_fts' : 'nodes') +
-          ' n WHERE ' +
-          [match, ...filters].join(' AND ') +
-          ' ORDER BY rank ASC,visible_time DESC,n.id ASC LIMIT ?',
-        ...(scoped ? [...mention.args, JSON.stringify(terms.slice(0, 32))] : []),
-        ...values,
-        ...args,
-        limit + 1,
-      );
     const tokens = [...new Set(term.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
     const meaningful = tokens.filter(
       (t) =>
@@ -249,6 +221,33 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
         ),
     );
     const terms = meaningful.length ? meaningful : tokens;
+    const localScore = `(SELECT -coalesce(sum(4*(instr(lower(n.topic),value)>0)+3*(instr(lower(n.subject),value)>0)
+          +1.5*(instr(lower(n.statement),value)>0)+2.5*(instr(lower(n.conclusion),value)>0)),0)
+          FROM json_each(?))`;
+    const fullTextScore = 'bm25(graph_fts,0,0,4,3,1.5,3,2.5,0)';
+    const boost = crystals
+      ? "CASE WHEN n.kind='crystal' AND EXISTS(SELECT 1 FROM crystal_version v WHERE v.id=n.id AND v.status='confirmed') THEN 1.1 ELSE 1 END"
+      : '1';
+    const run = (match: string, values: string[], keywords: string[] | null = scoped ? terms : null) =>
+      many(
+        source +
+          'SELECT n.*, ' +
+          time +
+          ' AS visible_time, ' +
+          (keywords ? localScore : fullTextScore) +
+          ' * ' +
+          boost +
+          ' AS rank FROM ' +
+          (indexed ? 'graph_fts' : 'nodes') +
+          ' n WHERE ' +
+          [match, ...filters].join(' AND ') +
+          ' ORDER BY rank ASC,visible_time DESC,n.id ASC LIMIT ?',
+        ...(scoped ? mention.args : []),
+        ...(keywords ? [JSON.stringify(keywords.slice(0, 32))] : []),
+        ...values,
+        ...args,
+        limit + 1,
+      );
     let rows: Row[] = [];
     if (indexed) {
       try {
@@ -271,14 +270,25 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
     // A literal Han fragment may lie inside a single unicode61 token.
     // Reuse the same type, time and evidence filters on this slower path.
     if (terms.length && (!indexed || (!rows.length && /\p{Script=Han}/u.test(term)))) {
-      const field =
-        "(coalesce(topic,'')||' '||coalesce(subject,'')||' '||coalesce(statement,'')||' '||coalesce(name,'')||' '||coalesce(conclusion,'')) LIKE ?";
+      const field = "concat_ws(' ',n.topic,n.subject,n.statement,n.name,n.conclusion)";
       const needles = terms.slice(0, 32);
       const values = needles.map((t) => '%' + t + '%');
-      const ranking = scoped ? score : '0.0';
-      const match = (op: string) => run('(' + needles.map(() => field).join(op) + ')', values, ranking);
+      const match = (op: string) =>
+        run('(' + needles.map(() => field + ' LIKE ?').join(op) + ')', values, needles);
       rows = match(' AND ');
       if (!rows.length && needles.length > 1) rows = match(' OR ');
+      if (!rows.length && /\p{Script=Han}/u.test(term)) {
+        const words = hanFragments(needles);
+        // A lone generic word in a longer question is a weak clue. Require
+        // two distinct fragments on the same node before following links.
+        if (words.length >= 2) {
+          rows = run(
+            `(SELECT count(*) FROM json_each(?) WHERE instr(lower(${field}),value)>0) >= 2`,
+            [JSON.stringify(words)],
+            words,
+          );
+        }
+      }
     }
     result.truncated = rows.length > limit;
     result.items = rows.slice(0, limit).map((r) => ({

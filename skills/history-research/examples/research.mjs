@@ -1,3 +1,5 @@
+import { hanFragments } from '../scripts/han.js';
+
 // Pass a question and optionally "coverage" (preserve both raw passes) or
 // "point" (a focused lookup). The same script runs without --graph as a control.
 export default function research(api, [question, intent = 'auto'] = []) {
@@ -43,6 +45,14 @@ export default function research(api, [question, intent = 'auto'] = []) {
           .filter((w) => keys.has(w)),
       ).size;
     const seeds = hits.items.filter((h) => overlap(h) > 0).sort((a, b) => overlap(b) - overlap(a));
+    // A Chinese phrase can be embedded in a longer token. Keep these as
+    // weak seeds only: partial matches must not reduce the raw budget.
+    if (!seeds.length && hits.items.length && /\p{Script=Han}/u.test(question)) {
+      const hints = hanFragments(terms);
+      seeds.push(...hits.items.filter((h) =>
+        hints.some((word) => [h.topic, h.subject, h.excerpt].some((text) => text?.includes(word))),
+      ));
+    }
     if (!hits.lagging && seeds.length) {
       // Only exact named anchors can start a chain across different subjects.
       // A mention is a discovery hint; it is never asserted as a dependency.
@@ -257,20 +267,12 @@ export default function research(api, [question, intent = 'auto'] = []) {
   }
   const limit = focused ? 8 : 40;
   let initial = terms.length ? api.fts(expression(terms), { limit }) : [];
-  // Only scan the archive after an indexed miss. Keep short search terms
-  // intact: ICU can split a noun such as 数据库 into 数据 and 库.
+  // Only scan the archive after an indexed miss.
   let literalScan = false;
   if (!initial.length && /\p{Script=Han}/u.test(question)) {
-    const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
-    const literals = terms.flatMap((term) => {
-      if (!/\p{Script=Han}/u.test(term)) return [];
-      if (term.length <= 4) return [term];
-      return [...segmenter.segment(term)]
-        .filter((part) => part.isWordLike && part.segment.length > 1)
-        .map((part) => part.segment);
-    });
+    const literals = hanFragments(terms);
     literalScan = literals.length > 0;
-    if (literalScan) initial = api.fts([...new Set(literals)].slice(0, 32), { limit });
+    if (literalScan) initial = api.fts(literals, { limit });
   }
   const seeds = initial.map((hit) => read(hit.stable_ref, literalScan ? 'substring' : 'fts', hit));
   const phrases = new Set();

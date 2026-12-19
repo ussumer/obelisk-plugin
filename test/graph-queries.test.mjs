@@ -346,6 +346,21 @@ async function researchFixture(t, rows) {
   };
 }
 
+test('research: Chinese questions recover graph evidence without narrowing the raw search', async (t) => {
+  const decision = '我们把数据库换成了本地文件。';
+  const reason = '部署环境不能依赖外部服务。';
+  const search = await researchFixture(t, [
+    ['存储方案', '架构', decision, { needs: 1 }],
+    ['部署环境', '约束', reason],
+    ['文件路径', '导出', '请选择文件路径。'],
+  ]);
+  const answer = search('为什么把数据库换成了本地文件？');
+  assert.equal(answer.rawLimit, 40);
+  assert.ok(answer.evidence.some((r) => r.text === decision && r.link === 'claim'));
+  assert.ok(answer.evidence.some((r) => r.text === reason && r.link === 'depends_on'));
+  assert.ok(!answer.evidence.some((r) => r.text === '请选择文件路径。' && r.link));
+});
+
 test('research: follow missing mentions, preserve both versions, reject partial names and break cycles', async (t) => {
   const search = await researchFixture(t, [
     [
@@ -632,6 +647,9 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     assert.deepEqual(names('^Alex'), ['City residence Alex']);
     writer.exec("INSERT INTO entity VALUES('han','本地数据库迁移')");
     assert.deepEqual(names('数据库'), ['本地数据库迁移']);
+    assert.deepEqual(names('为什么迁移本地数据库？'), ['本地数据库迁移']);
+    assert.deepEqual(names('为什么迁移远程服务？'), []);
+    assert.deepEqual(api.searchGraph('为什么迁移本地数据库？', { kind: 'entity', before: '2026-01-01' }).items, []);
     assert.deepEqual(api.searchGraph('数据库', { kind: 'entity', before: '2026-01-01' }).items, []);
     const entityHits = (options = {}) => api.searchGraph('atlas', { kind: 'entity', ...options }).items;
     writer.exec("INSERT INTO entity VALUES('atlas-node','Atlas')");

@@ -267,7 +267,7 @@ node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "List all arch
 | 调用 | 默认 / 最大条数 | 主要输出及使用方式 |
 | --- | --- | --- |
 | `graphOverview({bucket,after,before,readRefs})` | 每栏 6 / 20，默认月 | `timeline` 最近桶优先。`topics` 给出版本数、最早与最晚时间、支持引用数及去重会话数。另列当前已确认、未审、争议、过期数、空扫描、未知时间、缺口和水位。 |
-| `searchGraph(query,{kind})` | 5 / 20，无游标 | 可选 claim、entity、crystal。先尝试 FTS5 表达式，再做过滤停用词后的 AND、OR 匹配。旧冻结图缺 FTS 时用文本匹配。 |
+| `searchGraph(query,{kind})` | 5 / 20，无游标 | 可选 claim、entity、crystal。先尝试 FTS5 表达式，再做过滤停用词后的 AND、OR 匹配。旧冻结图缺 FTS 时用文本匹配。中文整句仍无命中时，尝试同一节点至少命中两个不同分词的结果，保留原有时间范围。 |
 | `claimHistory(id,{sessions:true})` | 每栏 10 / 100 | 主张 ID、`topic:名称` 或精确主题名定位整个主题。返回 `versions` 与 `relations`，可选 `sessions` 的证据数、时间范围和一个见证引用。新图同刻依次按来源、会话、分段、原生位置及主引文次序排序。 |
 | `linkedMemories(id,{direction,type,hops,target})` | 每页 10 / 100，默认 1 跳，最多 6 跳 | 在 memory_link 或 RELATES_TO 上做广度优先遍历，默认 out，可选 in、both。最多处理 256 条不同边。指定终点时返回限定子图内的最短路径和桥接点。检查 `boundaries.work/hops`，达到工作量上限时可达性可能为 `null`。 |
 | `drillDown(id)` | 每页 10 / 100 | 支持主张、边、实体和结晶。返回支持、提及、反驳、佐证、工具来源，标明缺失或已失去可见性的证据。通过 `extraction_gap` 定位同一证据单元被拒的提案，缺口本身不算反证。 |
