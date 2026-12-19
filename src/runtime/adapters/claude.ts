@@ -1,6 +1,6 @@
 import { parseClaude } from './parse-claude.js';
 import { type HarnessAdapter, lines } from './contract.js';
-import { discoverFiles } from './discovery.js';
+import { discoverFiles, type IndexUnit } from './discovery.js';
 import { prepareWorkflows } from '../store/claude-workflows.js';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -35,10 +35,12 @@ export const claude: HarnessAdapter = {
     const hints = ctx.changedPaths.map((path) =>
       /^agent-.+\.meta\.json$/.test(basename(path)) ? path.replace(/\.meta\.json$/, '.jsonl') : path,
     );
-    const changed = [...discoverFiles({ ...ctx, changedPaths: hints }, pick, skip)];
+    const units = new Map<string, IndexUnit>();
     const dependencies = new Set<string>();
-    const covered = new Set(hints);
-    for (const { path, segment } of changed) {
+    // Only direct changes expand their family. A child's owner must not pull in siblings.
+    for (const unit of discoverFiles({ ...ctx, changedPaths: hints }, pick, skip)) {
+      const { path, segment } = unit;
+      units.set(path, unit);
       const parent = parentTranscript(segment);
       if (parent) dependencies.add(join(ctx.root, parent));
       else if (segment.endsWith('.json')) {
@@ -55,18 +57,16 @@ export const claude: HarnessAdapter = {
       }
     }
 
-    // A directory hint already covers its entire subtree. Never recursively
-    // expand a parent added solely to establish a child's workspace.
-    function uncovered(path: string) {
+    // Directory hints and enclosing dependencies already cover their subtrees.
+    const covered = new Set(hints);
+    const changedPaths = [...dependencies].filter((path) => {
       if (covered.has(path)) return false;
       while (path !== ctx.root && path !== dirname(path)) {
         path = dirname(path);
         if (covered.has(path) || dependencies.has(path)) return false;
       }
       return true;
-    }
-    const units = new Map(changed.map((unit) => [unit.path, unit]));
-    const changedPaths = [...dependencies].filter(uncovered);
+    });
     for (const unit of discoverFiles({ ...ctx, changedPaths }, pick, skip)) {
       if (dependencies.has(unit.path) || parentTranscript(unit.segment) ||
           (unit.segment.endsWith('.json') && dependencies.has(dirname(unit.path))))
@@ -77,18 +77,16 @@ export const claude: HarnessAdapter = {
     yield* [...units.values()].sort((a, b) => a.path.length - b.path.length);
   },
   sessionId(segment, bytes) {
-    const first = lines(bytes).next().value?.row;
-    if (!first) return;
-    let id;
-
     // Queue and snapshot entries can precede the first sessionId.
+    let id;
     for (const { row } of lines(bytes)) {
       if (row.sessionId) {
         id = row.sessionId;
         break;
       }
+      id ??= basename(segment, '.jsonl');
     }
-    id ??= basename(segment, '.jsonl');
+    if (id === undefined) return;
     if (segment.includes('/subagents/') || basename(segment).startsWith('agent-')) {
       id = id + '/' + basename(segment, '.jsonl');
     }

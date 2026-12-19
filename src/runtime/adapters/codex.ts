@@ -26,21 +26,20 @@ export const codex: HarnessAdapter = {
       yield { ...unit, segment: unit.key.replace(/\.zst$/, '') };
     }
   },
-  evidenceSegment(ctx, unit, session) {
+  evidenceSegment(root, segment, previous) {
     // A Codex rollout is one append-only transcript, even across an archive
     // move. The importer verifies every overlapping byte range before commit.
-    const previous = ctx.indexedSessions(session);
     // Older indexes may already contain several copies. Keep an exact
     // coordinate usable without guessing which copy a renamed file was.
-    if (previous.includes(unit.segment)) return unit.segment;
+    if (previous.includes(segment)) return segment;
     if (previous.length > 1) throw Error('Ambiguous Codex transcript identity');
     if (previous.length) return previous[0];
     // Reconstruct the normal dated path for an archive-only cold start.
-    const name = basename(unit.segment);
+    const name = basename(segment);
     const date = /^rollout-(\d{4})-(\d\d)-(\d\d)(?:T|-)/.exec(name);
-    return date && unit.segment === name && basename(ctx.root) === 'archived_sessions'
+    return date && segment === name && basename(root) === 'archived_sessions'
       ? [date[1], date[2], date[3], name].join('/')
-      : unit.segment;
+      : segment;
   },
   sessionId(_segment, bytes) {
     const first = lines(bytes).next().value?.row;

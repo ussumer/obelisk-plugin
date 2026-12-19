@@ -47,7 +47,7 @@ test('a growing zstd container cannot replace an archived prefix outside the tai
   assert.ok(replacement.length > original.length);
   writeFileSync(file, replacement);
   const warnings = [];
-  assert.equal(importDirectory(db, root, 'codex', message => warnings.push(message)), 0);
+  assert.equal(importDirectory(db, root, 'codex', { warn: message => warnings.push(message) }), 0);
   assert.match(warnings.join('\n'), /Trace changed at byte 0/);
   assert.equal(db.prepare('SELECT count(*) AS n FROM records').get().n, 2);
 });

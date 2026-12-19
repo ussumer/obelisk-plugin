@@ -108,9 +108,9 @@ test('force finds a rewritten middle and ordinary scans retry it before admittin
 });
 
 test('existing Codex copies can resume at their exact legacy coordinate but a rename is ambiguous', () => {
-  const ctx = { indexedSessions: () => ['a.jsonl', 'b.jsonl'] };
-  assert.equal(codex.evidenceSegment(ctx, { segment: 'b.jsonl' }, 's'), 'b.jsonl');
-  assert.throws(() => codex.evidenceSegment(ctx, { segment: 'c.jsonl' }, 's'), /Ambiguous/);
+  const copies = ['a.jsonl', 'b.jsonl'];
+  assert.equal(codex.evidenceSegment('sessions', 'b.jsonl', copies), 'b.jsonl');
+  assert.throws(() => codex.evidenceSegment('sessions', 'c.jsonl', copies), /Ambiguous/);
 });
 
 test('Codex discovers archive-only homes and excludes session_index.jsonl from evidence', (t) => {

@@ -78,7 +78,7 @@ test('append reads last 4 KiB and suffix; malformed Penguin sibling without work
   assert.equal(delta.bytes.length, 4096 + Buffer.byteLength(message('valid')));
   const warn = [];
   assert.equal(
-    importDirectory(db, dir, 'penguin', (m) => warn.push(m)),
+    importDirectory(db, dir, 'penguin', { warn: (m) => warn.push(m) }),
     1,
   );
   assert.equal(warn.length, 1);
@@ -106,7 +106,7 @@ test('a mixed manual archive reports colliding native session IDs across workspa
   }
   const warnings = [];
   assert.equal(
-    importDirectory(db, root, 'codex', (msg) => warnings.push(msg)),
+    importDirectory(db, root, 'codex', { warn: (msg) => warnings.push(msg) }),
     1,
   );
   assert.match(warnings[0], /Conflicting workspace/);

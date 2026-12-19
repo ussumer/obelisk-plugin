@@ -1,6 +1,5 @@
 import { lstatSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import type { Cursor } from '../store/delta.js';
 
 export interface IndexUnit {
   path: string;     // Physical input for this pass.
@@ -8,28 +7,31 @@ export interface IndexUnit {
   segment: string;  // Evidence coordinate, independent of the current location.
 }
 
-export interface InventoryIssue {
-  path: string;
-  error: unknown;
-}
-
 export interface DiscoverContext {
   root: string;
   changedPaths?: readonly string[]; // undefined = reconcile, [] = no changes
-  force: boolean;
-  lastCursor(key: string): Readonly<Cursor> | undefined;
-  previousCursor(key: string): Readonly<Cursor> | undefined;
-  indexedSessions(session: string): readonly string[];
-  reportIncompleteInventory(issue: InventoryIssue): void;
-  reportSkippedArtifact(issue: InventoryIssue): void;
-}
-
-export function fileUnit(ctx: DiscoverContext, path: string, segment?: string): IndexUnit {
-  const key = relative(ctx.root, path).split(sep).join('/');
-  return { path, key, segment: segment ?? key };
+  reportIncompleteInventory(issue: { path: string; error: unknown }): void;
 }
 
 type PickFiles = (names: string[], directory: string) => string[];
+
+// Partial scans and cross-root lookups must follow the same boundaries as readdir.
+function insideRoot(root: string, path: string, skip?: (name: string) => boolean, checked?: Set<string>) {
+  const rel = relative(root, path);
+  if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) return false;
+  let parent = root;
+  for (const part of rel.split(sep).slice(0, -1)) {
+    parent = join(parent, part);
+    if (checked?.has(parent)) continue;
+    if (skip?.(part) || !lstatSync(parent, { throwIfNoEntry: false })?.isDirectory()) return false;
+    checked?.add(parent);
+  }
+  return true;
+}
+
+export function regularFile(root: string, path: string) {
+  return insideRoot(root, path) && lstatSync(path, { throwIfNoEntry: false })?.isFile();
+}
 
 // Hints may include files which have disappeared or entire directories. Apply
 // the same exclusions as a full walk, including symlinks in ancestor positions.
@@ -39,11 +41,22 @@ export function* discoverFiles(
   skip?: (name: string) => boolean,
   rescanSiblings?: (changed: string) => boolean,
 ): Generator<IndexUnit> {
-  const seen = ctx.changedPaths === undefined ? undefined : new Set<string>();
-  const visited = ctx.changedPaths === undefined ? undefined : new Set<string>();
+  const full = !ctx.changedPaths || ctx.changedPaths.includes(ctx.root);
+  const seen = full ? undefined : new Set<string>();
+
+  function* selected(dir: string, names: string[]) {
+    for (const name of pick(names, dir)) {
+      const path = join(dir, name);
+      if (seen?.has(path)) continue;
+      seen?.add(path);
+      const key = relative(ctx.root, path).split(sep).join('/');
+      yield { path, key, segment: key };
+    }
+  }
+
   function* visit(dir: string, recursive = true): Generator<IndexUnit> {
-    if (visited?.has(dir)) return;
-    if (recursive) visited?.add(dir);
+    if (seen?.has(dir)) return;
+    if (recursive) seen?.add(dir);
     let entries: Dirent[];
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -51,42 +64,21 @@ export function* discoverFiles(
       ctx.reportIncompleteInventory({ path: dir, error });
       return;
     }
-    const files = entries.filter((e) => e.isFile()).map((e) => e.name);
-    for (const name of pick(files, dir)) {
-      const path = join(dir, name);
-      if (seen?.has(path)) continue;
-      seen?.add(path);
-      yield fileUnit(ctx, path);
-    }
+    yield* selected(dir, entries.filter((e) => e.isFile()).map((e) => e.name));
     if (recursive) {
       for (const e of entries) {
         if (e.isDirectory() && !skip?.(e.name)) yield* visit(join(dir, e.name));
       }
     }
   }
-  if (ctx.changedPaths === undefined) return yield* visit(ctx.root);
+  if (full) return yield* visit(ctx.root);
 
-  const groups = new Map<string, Set<string>>();
-  const directories = new Set<string>();
+  const siblings = new Set<string>();
   const checked = new Set<string>();
   let physicalRoot: string | undefined;
   for (let path of new Set(ctx.changedPaths)) {
-    const rel = relative(ctx.root, path);
-    if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) continue;
-    if (!rel) {
-      directories.add(ctx.root);
-      continue;
-    }
     try {
-      let parent = ctx.root;
-      const blocked = rel.split(sep).slice(0, -1).some((part) => {
-        parent = join(parent, part);
-        if (checked.has(parent)) return false;
-        if (skip?.(part) || !lstatSync(parent, { throwIfNoEntry: false })?.isDirectory()) return true;
-        checked.add(parent);
-        return false;
-      });
-      if (blocked) continue;
+      if (!insideRoot(ctx.root, path, skip, checked)) continue;
       const stat = lstatSync(path, { throwIfNoEntry: false });
       // A Windows notification can spell the same file differently from
       // readdir. Use the on-disk spelling for cursor and evidence keys.
@@ -97,25 +89,19 @@ export function* discoverFiles(
             (skip && actual.split(sep).slice(0, -1).some(skip))) continue;
         path = join(ctx.root, actual);
       }
+      const name = basename(path);
+      const dir = dirname(path);
       if (stat?.isDirectory()) {
-        if (!skip?.(basename(path))) directories.add(path);
-      } else if (stat?.isFile() || (!stat && rescanSiblings?.(basename(path)))) {
-        const dir = dirname(path);
-        if (!groups.has(dir)) groups.set(dir, new Set());
-        groups.get(dir)!.add(basename(path));
+        if (!skip?.(name)) yield* visit(path);
+      } else if ((!stat || stat.isFile()) && rescanSiblings?.(name)) {
+        // A missing twin or generation can change which remaining file is active.
+        if (!siblings.has(dir)) yield* visit(dir, false);
+        siblings.add(dir);
+      } else if (stat?.isFile()) {
+        yield* selected(dir, [name]);
       }
     } catch (error) {
       ctx.reportIncompleteInventory({ path, error });
     }
   }
-  // Discover parents before dependants, even for a reverse-ordered event batch.
-  for (const [dir, names] of [...groups].sort(([a], [b]) => a.length - b.length)) {
-    if (rescanSiblings && [...names].some(rescanSiblings)) yield* visit(dir, false);
-    else for (const name of pick([...names], dir)) {
-      const path = join(dir, name);
-      seen!.add(path);
-      yield fileUnit(ctx, path);
-    }
-  }
-  for (const dir of directories) yield* visit(dir);
 }

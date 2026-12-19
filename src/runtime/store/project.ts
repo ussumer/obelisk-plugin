@@ -7,7 +7,7 @@ import { adapters } from '../adapters/index.js';
 import { ensureGeneration } from './generation.js';
 import { WorkspaceCache } from './workspace-cache.js';
 import { historyVersion, prepareHistory } from './schema.js';
-import { importSource } from './trace.js';
+import { importDirectory } from './trace.js';
 import { discoveryRoots, type ScanOptions } from './discovery.js';
 
 export function workspaceDatabase(workspace: string) {
@@ -19,12 +19,12 @@ export function workspaceDatabase(workspace: string) {
 // The workspace is the space boundary. Explicit archive mode has its own caller-selected scope.
 export function syncWorkspace(
   directory = process.cwd(),
-  request: ScanOptions & { source?: string; root?: string; file?: string } = {},
+  request: ScanOptions & { source?: string; root?: string } = {},
   timeout = 10_000,
 ) {
   if (request.source !== undefined && !adapters.some((a) => a.id === request.source))
     throw Error('Unknown source: ' + request.source);
-  const changedPaths = request.file ? [request.file] : request.changedPaths;
+  const { changedPaths } = request;
   if ((changedPaths || request.root) && !request.source) throw Error('A targeted scan needs a source');
   if (request.force && changedPaths) throw Error('Cannot force a partial scan');
   const workspace = realpathSync(directory);
@@ -65,16 +65,18 @@ export function syncWorkspace(
       };
       for (const root of roots) {
         if (!isAbsolute(root)) throw Error('Expected absolute history root: ' + root);
-        let exists = false;
         try {
           const stat = statSync(root, { throwIfNoEntry: false });
-          exists = stat?.isDirectory() === true;
-          if (stat && !exists) warn('History root is not a directory: ' + root);
+          if (!stat) continue;
+          if (!stat.isDirectory()) {
+            warn('History root is not a directory: ' + root);
+            continue;
+          }
         } catch (error) {
           warn(String(error));
+          continue;
         }
-        if (!exists) continue;
-        importSource(db, root, adapter.id, {
+        importDirectory(db, root, adapter.id, {
           warn, workspace, cache, scanCounts: observed, force: request.force, changedPaths,
           earlierRoots: available,
         });

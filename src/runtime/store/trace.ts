@@ -1,9 +1,9 @@
-import type { WorkspaceCache } from './workspace-cache.js';
 import { readDelta, type Cursor } from './delta.js';
 import { prepareHistory } from './schema.js';
 import { recordWriter, normalizedProject } from './foundation.js';
 import { adapterFor } from '../adapters/index.js';
 import { lines } from '../adapters/contract.js';
+import { regularFile } from '../adapters/discovery.js';
 import { workspaceHint, type ParsedTranscript } from '../adapters/transcript.js';
 import { subagentWriter } from './relationships.js';
 import { type NativeRecord, select } from '../types.js';
@@ -13,36 +13,53 @@ import { toolWriter } from '../tool-events.js';
 import { prepareRetrieval, searchTable } from '../semantics.js';
 import { fileProject, resolvedOwner, sameDirectory, sameWorkspace, withinWorkspace } from './scope.js';
 import { planDiscovery, type ImportOptions } from './discovery.js';
-import { lstatSync } from 'node:fs';
+import { lstatSync, type BigIntStats } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { isAbsolute, relative, resolve as absolute, sep } from 'node:path';
+import { resolve as absolute } from 'node:path';
 
 const hash = (raw: Buffer) => createHash('sha256').update(raw).digest('hex');
 const fields = 'source, session, segment, start, end, sha256';
 
 export function importDirectory(
-  db: DatabaseSync,
-  root: string,
-  source = 'penguin',
-  warn: (message: string) => void = console.warn,
-  workspace?: string,
-  files?: Iterable<string>,
-  cache?: WorkspaceCache,
-  scanCounts?: { files: number },
+  db: DatabaseSync, root: string, source = 'penguin', options: ImportOptions = {},
 ) {
-  return importSource(db, root, source, {
-    warn, workspace, cache, scanCounts, changedPaths: files && [...files],
-  });
-}
-
-export function importSource(
-  db: DatabaseSync, root: string, source: string,
-  options: ImportOptions,
-) {
-  const { warn = console.warn, cache } = options;
+  if (arguments.length > 4 || typeof options !== 'object')
+    throw Error('Pass import settings as one options object, including workspace and changedPaths');
+  const { warn = console.warn, cache, force, earlierRoots } = options;
+  if (force && options.changedPaths) throw Error('Cannot force a partial scan');
   let { workspace } = options;
   const adapter = adapterFor(source);
   root = absolute(root);
+
+  function ownsFile(workspace: string, file: string, key: string, observed?: BigIntStats) {
+    const { ownerFile } = adapter;
+    if (ownerFile && ownerFile(file) !== file) {
+      // The same relative workflow path can occur in unrelated projects.
+      // Check earlier roots even on a notification for only the later copy.
+      const owns = (dir: string) => {
+        const candidate = absolute(dir, key);
+        const parent = ownerFile(candidate);
+        try {
+          return regularFile(dir, candidate) && regularFile(dir, parent) &&
+            sameWorkspace(fileProject(adapter, parent), workspace);
+        } catch {
+          // A broken transcript cannot reserve this path for its root.
+          warn('Skipped unreadable history with unverified workspace');
+          return false;
+        }
+      };
+      if (!owns(root)) return false;
+      if (!earlierRoots?.some(owns)) return true;
+      warn('Conflicting ' + source + ' sidecar in multiple roots, keeping the first root');
+      return false;
+    }
+    const cwd = fileProject(adapter, file);
+    const canonical = resolvedOwner(cwd);
+    if (canonical && sameDirectory(canonical, workspace)) return true;
+    if (cache && observed && cwd && canonical) cache.remember(source, file, observed, cwd);
+    return false;
+  }
+
   const nested = db.isTransaction;
   db.exec(nested ? 'SAVEPOINT trace_import' : 'BEGIN IMMEDIATE');
   try {
@@ -75,8 +92,14 @@ export function importSource(
     const existing = db.prepare(
       'SELECT sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=?',
     );
-    const header = select<{ end: number; sha256: string }>(db,
-      'SELECT end,sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=0');
+    const headers = adapter.evidenceSegment && select<{ segment: string; end: number; sha256: string }>(db,
+      'SELECT segment,end,sha256 FROM raw_records WHERE source=? AND session=? AND start=0');
+    function evidence(session: string, segment: string) {
+      if (!headers || !adapter.evidenceSegment) return { segment };
+      const prior = headers.all(source, session);
+      const name = adapter.evidenceSegment(root, segment, prior.map((row) => row.segment));
+      return { segment: name, header: prior.find((row) => row.segment === name) };
+    }
     const index = db.prepare('INSERT INTO messages_fts(rowid,body) VALUES(?,?)');
     const knownSpace = db.prepare('SELECT project_path FROM sessions WHERE source=? AND id=?');
     const seenSegment = db.prepare(
@@ -93,7 +116,7 @@ export function importSource(
     const hooks = adapter.prepare?.(db);
     // Each RELEASE below commits that file when the caller has no enclosing transaction.
     if (!nested) db.exec('COMMIT');
-    const { context, units } = planDiscovery(db, adapter, root, { ...options, workspace });
+    const units = planDiscovery(db, adapter, root, { ...options, workspace });
     let added = 0;
     function ingest(
       session: string, segment: string, start: number, raw: Buffer, row: NativeRecord,
@@ -165,25 +188,9 @@ export function importSource(
               continue;
             }
           }
-          if (!cursor && !inherited) {
-            const ownerPath = adapter.ownerFile?.(file) ?? file;
-            if (ownerPath !== file) {
-              const rel = relative(root, ownerPath);
-              if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep) ||
-                  !lstatSync(ownerPath, { throwIfNoEntry: false })?.isFile()) {
-                db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
-                continue;
-              }
-            }
-            const owner = fileProject(adapter, ownerPath);
-            const canonical = resolvedOwner(owner);
-            if (!canonical || !sameDirectory(canonical, workspace)) {
-              // Cache only a stable file with a positively resolved foreign owner.
-              if (!context.changedPaths && cache && observed && owner && canonical)
-                cache.remember(source, file, observed, owner);
-              db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
-              continue;
-            }
+          if (!cursor && !inherited && !ownsFile(workspace, file, key, observed)) {
+            db.exec('ROLLBACK TO trace_file; RELEASE trace_file');
+            continue;
           }
         }
         authorized = true;
@@ -193,11 +200,9 @@ export function importSource(
           db.exec('RELEASE trace_file');
           continue;
         }
-        const previous = cursor && (adapter.evidenceSegment?.(context, unit, cursor.session) ?? unit.segment);
-        const expected = adapter.evidenceSegment && cursor && previous
-          ? header.get(source, cursor.session, previous) : undefined;
+        const previous = cursor && evidence(cursor.session, unit.segment);
         // A failed full verification cannot be cleared by a matching tail.
-        const delta = readDelta(file, cursor, context.force || !!retry.changes, expected);
+        const delta = readDelta(file, cursor, force || !!retry.changes, previous?.header);
         if (!delta) {
           db.exec('RELEASE trace_file');
           continue;
@@ -217,7 +222,7 @@ export function importSource(
           db.exec('RELEASE trace_file');
           continue;
         }
-        const segment = previous ?? adapter.evidenceSegment?.(context, unit, session) ?? unit.segment;
+        const segment = previous?.segment ?? evidence(session, unit.segment).segment;
         const from = delta.fullCheck ? 0 : localOffset;
         const entries =
           adapter.readLines?.(bytes, from, (localStart, localEnd, blank) => {
@@ -268,7 +273,7 @@ export function importSource(
           key,
           String(error),
         );
-        context.reportSkippedArtifact({ path: file, error });
+        warn(`Skipped ${file}: ${String(error)}`);
       }
     }
     if (nested) db.exec('RELEASE trace_import');

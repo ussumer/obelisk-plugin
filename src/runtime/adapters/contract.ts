@@ -18,7 +18,7 @@ export interface HarnessAdapter {
   id: string;
   discover(ctx: DiscoverContext): Iterable<IndexUnit>;
   // Resolve moves only after reading the native identity inside the file transaction.
-  evidenceSegment?(ctx: DiscoverContext, unit: IndexUnit, session: string): string;
+  evidenceSegment?(root: string, segment: string, previous: readonly string[]): string;
   // Native stores may yield immutable rows (e.g. SQLite BLOBs) using a stable
   // segment key per native record/version and byte offsets within that record.
   nativeRecords?(

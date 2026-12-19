@@ -124,7 +124,7 @@ export default ({ sql }) => sql(`
 
 默认查找 Penguin 当前 project/agent 的 traces、`$CODEX_HOME/sessions` 和 `$CODEX_HOME/archived_sessions`、`$CLAUDE_CONFIG_DIR/projects`、`$DSH_HOME/sessions`。三个主目录缺省为 `~/.codex`、`~/.claude`、`~/.dsh`。Codex 的 `session_index.jsonl` 不作为证据导入。归档移动和重新压缩会沿用已索引的会话坐标，重叠内容冲突时保留原证据并报告错误。
 
-用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 指定单个绝对路径。多目录用同名复数变量，例如 `OBELISK_CODEX_ROOTS='["/logs/live","/logs/archive"]'`。单目录设置优先。多个 Claude 根中同相对路径的工作流文件只采用第一个根中的版本，并报告冲突。工作区归属冲突会回滚该文件本次写入。宿主目录不可见时，需挂载可读路径或手工导入显式归档。
+用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 指定单个绝对路径。多目录用同名复数变量，例如 `OBELISK_CODEX_ROOTS='["/logs/live","/logs/archive"]'`。单目录设置优先。Claude 先根据父会话确认工作流的工作区。只有多个根下同相对路径的工作流都属于当前工作区时，才采用排在最前的版本并报告冲突。工作区归属冲突会回滚该文件本次写入。宿主目录不可见时，需挂载可读路径或手工导入显式归档。
 
 在工作区执行下列命令可手动同步。输出为当前工作区的数据库路径，覆盖范围与异常见 `workspace_scans`。
 
