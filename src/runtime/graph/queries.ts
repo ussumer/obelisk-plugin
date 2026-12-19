@@ -60,8 +60,17 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
       b.crystals,
     ]),
   );
-  const many = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args);
-  const one = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).get(...args);
+  // Reuse the finite set of internal statement shapes within this read snapshot.
+  const statements = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  function prepare(sql: string) {
+    const cached = statements.get(sql);
+    if (cached) return cached;
+    const query = db.prepare(sql);
+    statements.set(sql, query);
+    return query;
+  }
+  const many = (sql: string, ...args: SQLInputValue[]) => prepare(sql).all(...args);
+  const one = (sql: string, ...args: SQLInputValue[]) => prepare(sql).get(...args);
   function pagination(scope: unknown, o: Options, section?: string) {
     const limit = bounded(o.limit ?? 10, 1, 100),
       cursor = section ? o.cursors?.[section] : o.cursor;
@@ -97,16 +106,6 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
     const p = pagination(scope, o, section);
     const page = p.finish(many(sql + ' LIMIT ? OFFSET ?', ...args, p.limit + 1, p.offset));
     return { ...page, items: page.items.map(map) };
-  }
-  function citations(owner: string): Row[] {
-    return many(
-      'SELECT s.stable_ref,e.ref_type,e.speaker,e.source,e.session,e.event_time,s.path,s.start,s.excerpt AS excerpt FROM support s JOIN evidence e USING(stable_ref) WHERE owner=? ORDER BY stable_ref,path,start',
-      owner,
-    ).map((s) => ({
-      ...s,
-      path: JSON.parse(String(s.path)),
-      ...evidenceSpan(Number(s.start), String(s.excerpt)),
-    }));
   }
   // A fourth distinct reference marks overflow. Only drillDown needs the full spans.
   const witnesses = db.prepare(`
@@ -594,14 +593,6 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
     const range = window(o),
       scope = ['drill', id, range],
       p = pagination(scope, o);
-    const items: Row[] = [],
-      missing: string[] = [];
-    const add = (row: Row, role: string) => {
-      const time = row.event_time as string | null;
-      if ((range.after && (!time || time < range.after)) || (range.before && (!time || time >= range.before)))
-        return;
-      items.push({ ...row, role });
-    };
     const proof = supportedIn('r.id,r.from_id,r.to_id', range);
     const w = predicate('event_time', range);
     if (w.args.length) {
@@ -632,68 +623,103 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
           missingTruncated: false,
         };
     }
-    for (const s of citations(id)) add(s, 'support');
-    for (const s of many(
-      'SELECT m.stable_ref,m.path,m.start,m.literal AS excerpt,e.ref_type,e.speaker,e.source,e.session,e.event_time FROM mention m JOIN evidence e USING(stable_ref) WHERE entity=? ORDER BY stable_ref,path,start',
-      id,
-    ))
-      add(
-        {
-          ...s,
-          path: JSON.parse(String(s.path)),
-          ...evidenceSpan(Number(s.start), String(s.excerpt)),
-        },
-        'mention',
-      );
-    for (const r of many(
-      "SELECT id FROM graph_relation r WHERE type IN ('contradicts','challenges') AND (from_id=? OR to_id=?) AND " +
-        proof.sql +
-        ' ORDER BY id',
-      id,
-      id,
-      ...proof.args,
-    ))
-      for (const s of citations(String(r.id))) add(s, 'refutation');
-    for (const r of many(
-      "SELECT id FROM graph_relation r WHERE ((type='supports' AND to_id=?) OR (type='confirms' AND (from_id=? OR to_id=?))) AND " +
-        proof.sql +
-        ' ORDER BY id',
-      id,
-      id,
-      id,
-      ...proof.args,
-    ))
-      for (const s of citations(String(r.id))) add(s, 'corroboration');
-    if (has(db, 'crystal_member')) {
-      for (const r of many('SELECT contribution FROM crystal_member WHERE version=? ORDER BY claim_id', id)) {
-        const m = JSON.parse(String(r.contribution));
-        for (const s of m.citations) {
-          const visible = !!one('SELECT 1 FROM evidence WHERE stable_ref=?', s.stable_ref);
-          add(
-            {
-              stable_ref: s.stable_ref,
-              ref_type: s.ref_type,
-              speaker: s.speaker,
-              source: s.source,
-              session: s.session,
-              event_time: s.event_time,
-              path: JSON.parse(s.path),
-              start: s.start,
-              ...evidenceSpan(Number(s.start), String(s.excerpt)),
-              visible,
-            },
-            m.objection ? 'refutation' : 'support',
-          );
-          if (!visible) missing.push('No longer visible: ' + s.stable_ref);
-        }
-        if (m.origin && !m.citations.some((c: { stable_ref: string }) => c.stable_ref === m.origin.proof)) {
-          const proof = one(
-            'SELECT stable_ref,ref_type,speaker,source,session,event_time FROM evidence WHERE stable_ref=?',
-            m.origin.proof,
-          );
-          if (proof) add({ ...proof, path: [], start: null, excerpt: null }, 'provenance');
-          else missing.push('Missing current provenance: ' + m.origin.proof);
-        }
+    const members = has(db, 'crystal_member')
+      ? many('SELECT contribution FROM crystal_member WHERE version=? ORDER BY claim_id', id)
+      : [];
+    const missing = new Set<string>();
+    const items = members.length
+      ? crystalEvidence(members, range, missing).slice(p.offset, p.offset + p.limit + 1)
+      : liveEvidence(id, range, p, missing);
+    if (!items.length && !p.offset) missing.add('No published evidence in the requested scope.');
+    return {
+      range,
+      evidence: p.finish(items),
+      missing: [...missing].slice(0, p.limit),
+      missingTruncated: missing.size > p.limit,
+    };
+  }
+  function liveEvidence(id: string, range: Window, p: { limit: number; offset: number }, missing: Set<string>) {
+    const proof = supportedIn('r.id,r.from_id,r.to_id', range);
+    const w = predicate('e.event_time', range);
+    const items: Row[] = [];
+    // Keep the order used by existing cursors. A page can straddle direct
+    // evidence, entity mentions and witnesses attached to related claims.
+    const spans = `WITH spans(priority,owner,stable_ref,path,start,excerpt,role) AS (
+      SELECT 0,owner,stable_ref,path,start,excerpt,'support' FROM support WHERE owner=?
+      UNION ALL
+      SELECT 1,entity,stable_ref,path,start,literal,'mention' FROM mention WHERE entity=?
+      UNION ALL
+      SELECT CASE WHEN r.type IN ('confirms','supports') THEN 3 ELSE 2 END,r.id,
+        s.stable_ref,s.path,s.start,s.excerpt,
+        CASE WHEN r.type IN ('confirms','supports') THEN 'corroboration' ELSE 'refutation' END
+      FROM graph_relation r JOIN support s ON s.owner=r.id
+      WHERE (r.from_id=? OR r.to_id=?) AND
+        (r.type IN ('contradicts','challenges','confirms') OR (r.type='supports' AND r.to_id=?))
+        AND ${proof.sql}
+    )`;
+    const args = [id, id, id, id, id, ...proof.args, ...w.args];
+    const order = 's.priority,s.owner,s.stable_ref,s.path,s.start';
+    const from = 'FROM spans s JOIN evidence e USING(stable_ref)';
+    for (const row of many(
+      `${spans} SELECT s.stable_ref,e.ref_type,e.speaker,e.source,e.session,e.event_time,
+          s.path,s.start,s.excerpt,s.role ${from} WHERE ${w.sql} ORDER BY ${order} LIMIT ? OFFSET ?`,
+      ...args, p.limit + 1, p.offset,
+    )) {
+      items.push({
+        ...row,
+        path: JSON.parse(String(row.path)),
+        ...evidenceSpan(Number(row.start), String(row.excerpt)),
+      });
+    }
+    // Gaps describe the entire object, even when its evidence spans many pages.
+    if (gapIndex && one('SELECT 1 FROM extraction_gap LIMIT 1')) {
+      const issues = prepare(`${spans} SELECT g.message ${from} JOIN extraction_gap g
+        ON g.stable_ref=s.stable_ref AND g.path=s.path AND g.start<=s.start AND g.end>s.start
+        WHERE ${w.sql} ORDER BY ${order},g.start,g.message`);
+      for (const row of issues.iterate(...args)) {
+        missing.add(String(row.message));
+        if (missing.size > p.limit) break;
+      }
+    }
+    return items;
+  }
+  // Crystal contributions are archived snapshots and can outlive their live sources.
+  function crystalEvidence(members: Row[], range: Window, missing: Set<string>) {
+    const items: Row[] = [];
+    const add = (row: Row, role: string) => {
+      const time = row.event_time as string | null;
+      if ((range.after && (!time || time < range.after)) || (range.before && (!time || time >= range.before)))
+        return;
+      items.push({ ...row, role });
+    };
+    for (const r of members) {
+      const m = JSON.parse(String(r.contribution));
+      for (const s of m.citations) {
+        const visible = !!one('SELECT 1 FROM evidence WHERE stable_ref=?', s.stable_ref);
+        add(
+          {
+            stable_ref: s.stable_ref,
+            ref_type: s.ref_type,
+            speaker: s.speaker,
+            source: s.source,
+            session: s.session,
+            event_time: s.event_time,
+            path: JSON.parse(s.path),
+            start: s.start,
+            ...evidenceSpan(Number(s.start), String(s.excerpt)),
+            visible,
+          },
+          m.objection ? 'refutation' : 'support',
+        );
+        if (!visible) missing.add('No longer visible: ' + s.stable_ref);
+      }
+      if (m.origin && !m.citations.some((c: { stable_ref: string }) => c.stable_ref === m.origin.proof)) {
+        const proof = one(
+          'SELECT stable_ref,ref_type,speaker,source,session,event_time FROM evidence WHERE stable_ref=?',
+          m.origin.proof,
+        );
+        if (proof) add({ ...proof, path: [], start: null, excerpt: null }, 'provenance');
+        else missing.add('Missing current provenance: ' + m.origin.proof);
       }
     }
     // Attribute only validator gaps that actually name one of these native
@@ -705,16 +731,10 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
         if (s.start === null) continue;
         const start = Number(s.start);
         for (const r of issues.iterate(String(s.stable_ref), JSON.stringify(s.path), start, start))
-          missing.push(String(r.message));
+          missing.add(String(r.message));
       }
     }
-    if (!items.length) missing.push('No published evidence in the requested scope.');
-    return {
-      range,
-      evidence: p.finish(items.slice(p.offset, p.offset + p.limit + 1)),
-      missing: [...new Set(missing)].slice(0, p.limit),
-      missingTruncated: new Set(missing).size > p.limit,
-    };
+    return items;
   }
   return {
     searchGraph,
@@ -722,6 +742,6 @@ export function graphQueries(db: DatabaseSync, b: QueryBinding, opened: Readonly
     claimHistory,
     linkedMemories,
     drillDown,
-    graphSql: (statement: string, ...params: SQLInputValue[]) => many(statement, ...params),
+    graphSql: (statement: string, ...params: SQLInputValue[]) => db.prepare(statement).all(...params),
   };
 }

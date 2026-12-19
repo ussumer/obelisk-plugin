@@ -711,6 +711,20 @@ test('default bound WAL pair stays pinned while a later workflow revision and hi
     assert.equal(second.items[0].id, 'fan1');
     assert.deepEqual(second.items[0].witnesses, witnesses.slice(0, 3).map((r) => r.stable_ref));
     assert.equal(second.items[0].moreWitnesses, true);
+    // Paging must not hide a gap attached to the last span or move it onto
+    // another entity. Check the transition from mentions to corroboration.
+    writer.exec(`INSERT INTO entity VALUES('database','SQLite');
+      INSERT INTO mention SELECT 'database',stable_ref,'[]',2,'SQLite' FROM evidence;
+      INSERT INTO graph_relation VALUES('extra','RELATES_TO','supports','other','database','extra');
+      INSERT INTO support SELECT 'extra',stable_ref,'[]',20,'later' FROM evidence ORDER BY stable_ref LIMIT 1;
+      INSERT INTO extraction_gap SELECT stable_ref,'[]',1,3,'last mention' FROM evidence ORDER BY stable_ref DESC LIMIT 1`);
+    const mentions = api.drillDown('database', { limit: witnesses.length });
+    assert.deepEqual(mentions.evidence.items.map((r) => r.stable_ref), witnesses.map((r) => r.stable_ref));
+    assert.deepEqual(mentions.missing, ['last mention']);
+    const last = api.drillDown('database', { cursor: mentions.evidence.nextCursor });
+    assert.deepEqual(last.evidence.items.map((r) => r.role), ['corroboration']);
+    assert.equal(last.evidence.nextCursor, null);
+    assert.deepEqual(last.missing, mentions.missing);
   } finally {
     writer.exec('ROLLBACK TO review; RELEASE review');
   }
