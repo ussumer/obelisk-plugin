@@ -118,9 +118,21 @@ export default ({ sql }) => sql(`
 
 ### 来源与扩展
 
-默认日志根依次来自 Penguin 当前 project/agent 的 traces、`$CODEX_HOME/sessions`、`$CLAUDE_CONFIG_DIR/projects` 和 `$DSH_HOME/sessions`。后面三个环境变量的缺省目录分别是 `~/.codex`、`~/.claude` 和 `~/.dsh`。用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 覆盖相应的绝对路径。默认发现要求文件中出现可归属的工作区，同一批内出现冲突路径会跳过该文件的本次写入。对于编排进程不可见的宿主目录，需挂载可读路径或导入已有归档。
+默认查找 Penguin 当前 project/agent 的 traces、`$CODEX_HOME/sessions` 和 `$CODEX_HOME/archived_sessions`、`$CLAUDE_CONFIG_DIR/projects`、`$DSH_HOME/sessions`。三个主目录缺省为 `~/.codex`、`~/.claude`、`~/.dsh`。Codex 的 `session_index.jsonl` 不作为证据导入。归档移动和重新压缩会沿用已索引的会话坐标，重叠内容冲突时保留原证据并报告错误。
 
-新增来源在 `src/runtime/adapters/` 实现 `HarnessAdapter` 并登记到 `index.ts`。JSONL 来源复用字节游标，可提供原生文件发现、身份、元数据、工具事件与侧文件。SQLite 等存储可实现 `nativeRecords` 返回不可变原文与原生记录坐标，原生扫描策略由 adapter 负责。
+用 `OBELISK_PENGUIN_ROOT`、`OBELISK_CODEX_ROOT`、`OBELISK_CLAUDE_ROOT` 或 `OBELISK_DSH_ROOT` 指定单个绝对路径。多目录用同名复数变量，例如 `OBELISK_CODEX_ROOTS='["/logs/live","/logs/archive"]'`。单目录设置优先。多个 Claude 根中同相对路径的工作流文件只采用第一个根中的版本，并报告冲突。工作区归属冲突会回滚该文件本次写入。宿主目录不可见时，需挂载可读路径或手工导入显式归档。
+
+在工作区执行下列命令可手动同步。输出为当前工作区的数据库路径，覆盖范围与异常见 `workspace_scans`。
+
+```sh
+node trace.mjs sync
+node trace.mjs sync --source codex --changed 2026/05/12 --changed 2026/05/13
+node trace.mjs sync --source codex --force
+```
+
+`--changed` 要求指定来源，可重复传文件或目录。相对路径从每个日志根解析，绝对路径只作用于包含它的根。局部同步显示 `partial`，下次普通查询会补扫遗漏文件。Claude 会同时检查关联的父会话、子代理或工作流，DSH 会重查同目录的日志版本。`--force` 从头复核已有记录，与 `--changed` 互斥，不删除历史。
+
+新增来源在 `src/runtime/adapters/` 实现 `HarnessAdapter` 并登记到 `index.ts`。用 `defaultRoots()` 提供日志根，`discover(ctx)` 返回输入文件、游标键和证据分段。`changedPaths` 未提供时扫描全目录，空数组表示没有变更。JSONL 复用字节游标，SQLite 等存储可实现 `nativeRecords` 返回不可变原文与原生记录坐标。
 
 图消费者在每个 Space 独立保存游标。在只读连接顺序读取 `ingest_changes`，用 `stable_ref` 取证，再用自己的数据库事务同时写图和游标。事件包括 `record`、`session-attributed`、`active-segment` 和 `workflow-head`。重新建库后应重新消费，证据引用可复现，序号属于单个数据库实例。显式跨项目归档可能包含未知归属，下游须按项目验证证据归属。
 

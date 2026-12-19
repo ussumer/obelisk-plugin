@@ -1,7 +1,7 @@
 import { existsSync, statSync, type BigIntStats } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { select } from '../types.js';
-import { sameWorkspace } from './scope.js';
+import { resolvedOwner, sameDirectory } from './scope.js';
 
 function fingerprint(stat: BigIntStats) {
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
@@ -14,9 +14,10 @@ export class WorkspaceCache {
   private db?: DatabaseSync;
   private loadedSource?: string;
   private entries = new Map<string, ForeignFile>();
+  private foreignOwners = new Set<string>();
   private pending: string[][] = [];
 
-  constructor(private path: string) {}
+  constructor(private path: string, private workspace: string) {}
 
   private open() {
     if (!this.db) {
@@ -27,7 +28,7 @@ export class WorkspaceCache {
     return this.db;
   }
 
-  excludes(source: string, file: string, stat: BigIntStats, workspace: string) {
+  excludes(source: string, file: string, stat: BigIntStats) {
     if (this.loadedSource !== source) {
       this.entries.clear();
       if (existsSync(this.path)) {
@@ -37,8 +38,14 @@ export class WorkspaceCache {
       this.loadedSource = source;
     }
     const entry = this.entries.get(file);
-    // The same cwd in unchanged bytes can be a symlink that now resolves to this workspace.
-    return entry && entry.fingerprint === fingerprint(stat) && !sameWorkspace(entry.owner, workspace);
+    if (!entry || entry.fingerprint !== fingerprint(stat)) return false;
+    // Recheck aliases on every sync, once per distinct foreign cwd. Never
+    // authorize a read from a cached match.
+    if (this.foreignOwners.has(entry.owner)) return true;
+    const owner = resolvedOwner(entry.owner);
+    if (!owner || sameDirectory(owner, this.workspace)) return false;
+    this.foreignOwners.add(entry.owner);
+    return true;
   }
 
   remember(source: string, file: string, before: BigIntStats, owner: string) {

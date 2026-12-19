@@ -37,6 +37,9 @@ export const codex: HarnessAdapter = {
     // A Codex rollout is one append-only transcript, even across an archive
     // move. The importer verifies every overlapping byte range before commit.
     const previous = ctx.indexedSessions(session);
+    // Older indexes may already contain several copies. Keep an exact
+    // coordinate usable without guessing which copy a renamed file was.
+    if (previous.includes(unit.segment)) return unit.segment;
     if (previous.length > 1) throw Error('Ambiguous Codex transcript identity');
     if (previous.length) return previous[0];
     // Reconstruct the normal dated path for an archive-only cold start.

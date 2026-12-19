@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, type Dirent } from 'node:fs';
+import { lstatSync, readdirSync, realpathSync, type Dirent } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { Cursor } from '../store/delta.js';
 
@@ -69,7 +69,8 @@ export function* discoverFiles(
   const groups = new Map<string, Set<string>>();
   const directories = new Set<string>();
   const checked = new Set<string>();
-  for (const path of new Set(ctx.changedPaths)) {
+  let physicalRoot: string | undefined;
+  for (let path of new Set(ctx.changedPaths)) {
     const rel = relative(ctx.root, path);
     if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) continue;
     if (!rel) {
@@ -87,6 +88,15 @@ export function* discoverFiles(
       });
       if (blocked) continue;
       const stat = lstatSync(path, { throwIfNoEntry: false });
+      // A Windows notification can spell the same file differently from
+      // readdir. Use the on-disk spelling for cursor and evidence keys.
+      if (process.platform === 'win32' && stat && !stat.isSymbolicLink()) {
+        physicalRoot ??= realpathSync.native(ctx.root);
+        const actual = relative(physicalRoot, realpathSync.native(path));
+        if (isAbsolute(actual) || actual === '..' || actual.startsWith('..' + sep) ||
+            (skip && actual.split(sep).slice(0, -1).some(skip))) continue;
+        path = join(ctx.root, actual);
+      }
       if (stat?.isDirectory()) {
         if (!skip?.(basename(path))) directories.add(path);
       } else if (stat?.isFile() || (!stat && rescanSiblings?.(basename(path)))) {

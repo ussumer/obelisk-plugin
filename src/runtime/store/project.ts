@@ -3,6 +3,7 @@ import { statSync, mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { openHistory } from './database.js';
+import { prepareHistory } from './schema.js';
 import { adapters } from '../adapters/index.js';
 import { ensureGeneration } from './generation.js';
 import { WorkspaceCache } from './workspace-cache.js';
@@ -30,11 +31,11 @@ export function syncWorkspace(
   const database = workspaceDatabase(workspace);
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
   const db = openHistory(database, 'live', timeout);
-  const cache = new WorkspaceCache(join(dirname(database), 'discovery.sqlite'));
+  const cache = new WorkspaceCache(join(dirname(database), 'discovery.sqlite'), workspace);
   try {
     // A prompt should never wait for a full archive rewrite. The next complete
     // workspace sync will migrate the database and catch up from its cursor.
-    if (changedPaths && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get())
+    if (timeout === 0 && changedPaths && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get())
       return database;
     ensureGeneration(db, workspace);
     db.exec(
@@ -43,6 +44,7 @@ export function syncWorkspace(
     const scan = db.prepare(`INSERT INTO workspace_scans(source,root,status,diagnostic) VALUES(?,?,?,?)
       ON CONFLICT(source) DO UPDATE SET root=excluded.root,status=excluded.status,diagnostic=excluded.diagnostic
       WHERE (root,status,diagnostic) IS NOT (excluded.root,excluded.status,excluded.diagnostic)`);
+    let initialized = false;
     for (const adapter of adapters) {
       if (request.source && request.source !== adapter.id) continue;
       const { roots, explicit } = request.root === undefined
@@ -51,7 +53,7 @@ export function syncWorkspace(
       const inventory = roots.length === 1 ? roots[0] : JSON.stringify(roots);
       const observed = { files: 0 };
       let diagnostic: string | null = null;
-      let available = 0;
+      const available: string[] = [];
       const warn = (message: string) => {
         diagnostic ??= message;
         console.warn(message);
@@ -67,25 +69,29 @@ export function syncWorkspace(
           warn(String(error));
         }
         if (!exists) continue;
-        available++;
         importSource(db, root, adapter.id, {
           warn, workspace, cache, scanCounts: observed, force: request.force, changedPaths,
+          earlierRoots: available,
         });
-      }
-      if (!available) {
-        // The first query on a new machine still needs an empty, usable archive.
-        importSource(db, roots[0], adapter.id, { workspace, changedPaths: [] });
+        available.push(root);
+        initialized = true;
       }
       // Optional default directories (e.g. Codex archives) need not exist.
       // Never let one healthy root conceal a missing explicitly configured one.
-      if (explicit && available && available < roots.length)
-        warn(`Only ${available} of ${roots.length} configured ${adapter.id} roots were available`);
+      if (explicit && available.length && available.length < roots.length)
+        warn(`Only ${available.length} of ${roots.length} configured ${adapter.id} roots were available`);
       let status: string;
       if (diagnostic) status = 'read-failed';
       else if (changedPaths) status = 'partial';
-      else if (!available) status = 'unscanned-missing-root';
+      else if (!available.length) status = 'unscanned-missing-root';
       else status = observed.files ? 'scanned' : 'scanned-empty';
       scan.run(adapter.id, inventory, status, diagnostic);
+    }
+    if (!initialized) {
+      // A new machine with no logs still needs a queryable, empty archive.
+      db.exec('BEGIN IMMEDIATE');
+      prepareHistory(db);
+      db.exec('COMMIT');
     }
     cache.flush();
   } finally {

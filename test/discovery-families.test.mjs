@@ -7,7 +7,7 @@ import test from 'node:test';
 import { zstdCompressSync } from 'node:zlib';
 import { claude } from '../skills/history-research/scripts/adapters/claude.js';
 import { dsh } from '../skills/history-research/scripts/adapters/dsh.js';
-import { importDirectory } from '../skills/history-research/scripts/store/trace.js';
+import { importDirectory, importSource } from '../skills/history-research/scripts/store/trace.js';
 
 function fixture(t, adapter) {
   const root = mkdtempSync(join(tmpdir(), 'obelisk-discover-'));
@@ -51,6 +51,33 @@ test('Claude changed paths find exact owners, late children and workflow agents 
     assert.deepEqual(found.sort(), [...family].sort());
   }
   assert.deepEqual(discover().sort(), [...family, ...others].sort());
+});
+
+test('Windows hints use the same spelling as full discovery', { skip: process.platform !== 'win32' }, (t) => {
+  const { put, discover } = fixture(t, claude);
+  put('Project/Session.jsonl');
+  assert.deepEqual(discover(['project/session.jsonl']), discover());
+});
+
+test('duplicate workflow paths in two roots cannot toggle the published head', (t) => {
+  using db = new DatabaseSync(':memory:');
+  const { root, put } = fixture(t, claude);
+  const segment = 'p/id/workflows/run.json';
+  const first = join(root, 'first');
+  const second = join(root, 'second');
+  for (const dir of ['first', 'second']) {
+    put(dir + '/p/id.jsonl', JSON.stringify({ type: 'user', sessionId: 'id', cwd: root }) + '\n');
+    put(dir + '/' + segment, JSON.stringify({ runId: 'run', status: dir === 'first' ? 'done' : 'running' }));
+  }
+  const warnings = [];
+  for (const changedPaths of [undefined, [segment]]) {
+    importSource(db, first, 'claude', { workspace: root, changedPaths, warn: assert.fail });
+    importSource(db, second, 'claude', { workspace: root, changedPaths, earlierRoots: [first],
+      warn: (warning) => warnings.push(warning) });
+    assert.equal(db.prepare('SELECT status FROM workflow_runs').get().status, 'done');
+    assert.equal(db.prepare("SELECT count(*) AS n FROM ingest_changes WHERE kind='workflow-head'").get().n, 1);
+  }
+  assert.equal(warnings.length, 2);
 });
 
 test('a late Claude parent alone admits its pending child into the workspace', (t) => {

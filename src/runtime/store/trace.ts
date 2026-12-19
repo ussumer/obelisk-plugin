@@ -10,7 +10,7 @@ import { prepareDshViews, logicalView } from '../dsh-seeds.js';
 import { toolWriter } from '../tool-events.js';
 import { prepareRetrieval, searchTable } from '../semantics.js';
 import { fileProject, resolvedOwner, sameDirectory, sameWorkspace, withinWorkspace } from './scope.js';
-import { planDiscovery, type ScanOptions } from './discovery.js';
+import { planDiscovery, type ImportOptions } from './discovery.js';
 import { lstatSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve as absolute, sep } from 'node:path';
@@ -35,14 +35,9 @@ export function importDirectory(
 
 export function importSource(
   db: DatabaseSync, root: string, source: string,
-  options: ScanOptions & {
-    warn?: (message: string) => void;
-    workspace?: string;
-    cache?: WorkspaceCache;
-    scanCounts?: { files: number };
-  },
+  options: ImportOptions,
 ) {
-  const { warn = console.warn, cache, scanCounts } = options;
+  const { warn = console.warn, cache } = options;
   let { workspace } = options;
   const adapter = adapterFor(source);
   root = absolute(root);
@@ -72,6 +67,7 @@ export function importSource(
         )
       : null;
     const checkpoint = db.prepare('INSERT OR REPLACE INTO file_offsets VALUES(?,?,?,?,?,?,?,?,?)');
+    const clearIssue = db.prepare('DELETE FROM import_issues WHERE root=? AND source=? AND segment=?');
     const writeTools = toolWriter(db);
     const existing = db.prepare(
       'SELECT sha256 FROM raw_records WHERE source=? AND session=? AND segment=? AND start=?',
@@ -94,7 +90,7 @@ export function importSource(
     const hooks = adapter.prepare?.(db);
     // Each RELEASE below commits that file when the caller has no enclosing transaction.
     if (!nested) db.exec('COMMIT');
-    const { context, units } = planDiscovery(db, adapter, root, options, warn, workspace, cache, scanCounts);
+    const { context, units } = planDiscovery(db, adapter, root, { ...options, workspace });
     let added = 0;
     function ingest(
       session: string, segment: string, start: number, raw: Buffer, row: NativeRecord,
@@ -134,11 +130,7 @@ export function importSource(
       db.exec('SAVEPOINT trace_file');
       const priorAdded = added;
       let authorized = !workspace;
-      db.prepare('DELETE FROM import_issues WHERE root=? AND source=? AND segment=?').run(
-        root,
-        source,
-        key,
-      );
+      const retry = clearIssue.run(root, source, key);
       try {
         if (adapter.nativeRecords) {
           // Each native row carries its own workspace and immutable native coordinate.
@@ -197,8 +189,10 @@ export function importSource(
           continue;
         }
         const previous = cursor && (adapter.evidenceSegment?.(context, unit, cursor.session) ?? unit.segment);
-        const expected = cursor && previous ? header.get(source, cursor.session, previous) : undefined;
-        const delta = readDelta(file, cursor, context.force, expected);
+        const expected = adapter.evidenceSegment && cursor && previous
+          ? header.get(source, cursor.session, previous) : undefined;
+        // A failed full verification cannot be cleared by a matching tail.
+        const delta = readDelta(file, cursor, context.force || !!retry.changes, expected);
         if (!delta) {
           db.exec('RELEASE trace_file');
           continue;
@@ -269,7 +263,7 @@ export function importSource(
           key,
           String(error),
         );
-        warn(`Skipped ${file}: ${String(error)}`);
+        context.reportSkippedArtifact({ path: file, error });
       }
     }
     if (nested) db.exec('RELEASE trace_import');

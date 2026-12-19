@@ -1,4 +1,4 @@
-import { statSync, type BigIntStats } from 'node:fs';
+import { lstatSync, statSync, type BigIntStats } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { HarnessAdapter } from '../adapters/contract.js';
@@ -10,6 +10,14 @@ import type { WorkspaceCache } from './workspace-cache.js';
 export interface ScanOptions {
   changedPaths?: readonly string[];
   force?: boolean;
+}
+
+export interface ImportOptions extends ScanOptions {
+  warn?: (message: string) => void;
+  workspace?: string;
+  cache?: WorkspaceCache;
+  scanCounts?: { files: number };
+  earlierRoots?: readonly string[];
 }
 
 export function discoveryRoots(adapter: HarnessAdapter) {
@@ -27,10 +35,9 @@ export function discoveryRoots(adapter: HarnessAdapter) {
 // Bulk reads are for reconciliation only. A one-file notification must not
 // materialize every checkpoint, issue or session on the machine.
 export function planDiscovery(
-  db: DatabaseSync, adapter: HarnessAdapter, root: string, options: ScanOptions,
-  warn: (message: string) => void, workspace?: string, cache?: WorkspaceCache,
-  counts?: { files: number },
+  db: DatabaseSync, adapter: HarnessAdapter, root: string, options: ImportOptions,
 ) {
+  const { warn = console.warn, workspace, cache, scanCounts, earlierRoots } = options;
   const source = adapter.id;
   const force = options.force === true;
   const changedPaths = force || !options.changedPaths ? undefined
@@ -44,7 +51,7 @@ export function planDiscovery(
     .all(root, source).map((row) => [row.segment, row])) : undefined;
   const failed = full ? new Set(db.prepare(issues).all(root, source).map((r) => r.segment)) : undefined;
   const sessionSegments = select<{ segment: string }>(db,
-    'SELECT DISTINCT segment FROM raw_records WHERE source=? AND session=? AND start=0');
+    'SELECT segment FROM raw_records WHERE source=? AND session=? AND start=0');
   const previousCursor = (key: string) => cursors ? cursors.get(key) : cursor.get(root, source, key);
   const report = (problem: InventoryIssue) => {
     // A subtree may contain other projects. Do not expose their paths via Skill SQL.
@@ -56,15 +63,28 @@ export function planDiscovery(
     lastCursor: force ? () => undefined : previousCursor,
     indexedSessions: (id) => sessionSegments.all(source, id).map((r) => r.segment),
     reportIncompleteInventory: report,
-    reportSkippedArtifact: (problem) => warn(workspace ? 'Skipped unsupported ' + source + ' artifact' : String(problem.error)),
+    reportSkippedArtifact: ({ path, error }) => warn(`Skipped ${path}: ${String(error)}`),
   };
   function* units(): Generator<IndexUnit & { observed?: BigIntStats }> {
     for (const unit of adapter.discover(context)) {
-      if (counts) counts.files++;
+      if (scanCounts) scanCounts.files++;
       const { key, path } = unit;
+      // A mutable sidecar has one published head per relative path. Never
+      // flip it between two roots on every refresh, including partial scans.
+      const sidecar = (adapter.ownerFile?.(path) ?? path) !== path;
+      if (earlierRoots?.length && sidecar) {
+        try {
+          if (earlierRoots.some((dir) => lstatSync(resolve(dir, key), { throwIfNoEntry: false })?.isFile())) {
+            warn('Conflicting ' + source + ' sidecar in multiple roots, keeping the first root');
+            continue;
+          }
+        } catch (error) {
+          report({ path, error });
+          continue;
+        }
+      }
       let observed: BigIntStats | undefined;
-      if (!force && cache && workspace && !adapter.nativeRecords && !adapter.parentTranscript?.(key) &&
-          (adapter.ownerFile?.(path) ?? path) === path &&
+      if (!force && cache && workspace && !adapter.nativeRecords && !adapter.parentTranscript?.(key) && !sidecar &&
           !(failed ? failed.has(key) : issue.get(root, source, key))) {
         try {
           observed = statSync(path, { bigint: true });
@@ -74,7 +94,7 @@ export function planDiscovery(
         if (observed) {
           const prior = context.lastCursor(key);
           if (prior && matchesCursor(observed, prior)) continue;
-          if (!prior && full && cache.excludes(source, path, observed, workspace)) continue;
+          if (!prior && full && cache.excludes(source, path, observed)) continue;
         }
       }
       yield { ...unit, observed };

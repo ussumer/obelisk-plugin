@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { zstdCompressSync } from 'node:zlib';
+import { codex } from '../skills/history-research/scripts/adapters/codex.js';
 
 const runner = fileURLToPath(new URL('../skills/history-research/scripts/query.mjs', import.meta.url));
 const cli = fileURLToPath(new URL('../trace.mjs', import.meta.url));
@@ -54,6 +56,62 @@ function put(file, body) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, file.endsWith('.zst') ? zstdCompressSync(Buffer.from(body)) : body);
 }
+
+test('sync accepts a batch of hints, ignores escapes and reconciles missed files', (t) => {
+  const { root, active, trace, run, env } = fixture(t);
+  const file = join(active, 'a.jsonl');
+  const outside = join(root, 'elsewhere', 'escape.jsonl');
+  put(file, trace('a'));
+  put(join(active, 'nested', 'b.jsonl'), trace('b'));
+  put(join(active, 'missed.jsonl'), trace('missed'));
+  put(outside, trace('escape'));
+  symlinkSync(dirname(outside), join(active, 'link'), 'junction');
+  const sync = (...args) => run(cli, 'sync', '--source', 'codex', ...args);
+  const { database } = sync('--changed', file, '--changed', file, '--changed', 'nested',
+    '--changed', outside, '--changed', join('link', 'escape.jsonl'));
+  using db = new DatabaseSync(database, { readOnly: true });
+  const status = () => db.prepare("SELECT status FROM workspace_scans WHERE source='codex'").get().status;
+  const ids = () => db.prepare('SELECT id FROM sessions ORDER BY id').all().map((r) => r.id);
+  assert.equal(status(), 'partial');
+  assert.deepEqual(ids(), ['a', 'b']);
+  sync();
+  assert.equal(status(), 'scanned');
+  assert.deepEqual(ids(), ['a', 'b', 'missed']);
+  env.OBELISK_CODEX_ROOTS = JSON.stringify([active, join(root, 'unavailable')]);
+  sync();
+  assert.equal(status(), 'read-failed');
+  assert.deepEqual(ids(), ['a', 'b', 'missed']);
+});
+
+test('force finds a rewritten middle and ordinary scans retry it before admitting any suffix', (t) => {
+  const { active, trace, run } = fixture(t);
+  const file = join(active, 's.jsonl');
+  const original = trace('s', 'first') + message('x'.repeat(5000));
+  put(file, original);
+  const sync = (...args) => run(cli, 'sync', '--source', 'codex', ...args);
+  using db = new DatabaseSync(sync().database, { readOnly: true });
+  const state = () => db.prepare(`SELECT status, (SELECT count(*) FROM raw_records) AS n,
+    (SELECT max(seq) FROM ingest_changes) AS seq, (SELECT byte_end FROM file_offsets) AS offset
+    FROM workspace_scans WHERE source='codex'`).get();
+  const before = state();
+  const extra = message('later');
+  put(file, original.replace('first', 'other') + extra);
+  for (const args of [['--force'], []]) {
+    sync(...args);
+    assert.deepEqual({ ...state() }, { ...before, status: 'read-failed' });
+  }
+  put(file, original + extra);
+  sync();
+  assert.deepEqual({ ...state() }, {
+    status: 'scanned', n: before.n + 1, seq: before.seq + 1, offset: Buffer.byteLength(original + extra),
+  });
+});
+
+test('existing Codex copies can resume at their exact legacy coordinate but a rename is ambiguous', () => {
+  const ctx = { indexedSessions: () => ['a.jsonl', 'b.jsonl'] };
+  assert.equal(codex.evidenceSegment(ctx, { segment: 'b.jsonl' }, 's'), 'b.jsonl');
+  assert.throws(() => codex.evidenceSegment(ctx, { segment: 'c.jsonl' }, 's'), /Ambiguous/);
+});
 
 test('Codex discovers archive-only homes and excludes session_index.jsonl from evidence', (t) => {
   const { home, archive, query, trace } = fixture(t);
