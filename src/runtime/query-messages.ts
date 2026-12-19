@@ -49,7 +49,7 @@ function validate(o: Options) {
   return { beforeCount, afterCount, limit };
 }
 
-export function messageQueries(db: DatabaseSync, resolve: (ref: string) => Buffer) {
+export function messageQueries(db: DatabaseSync, resolve: (ref: string) => Buffer, opened?: Set<string>) {
   function lookup(ref: string, opts: Flags) {
     const key = ref.startsWith('obelisk://record/') ? 'stable_ref' : 'uuid';
     const row = select<Message>(db, `SELECT ${messageColumns} FROM all_messages WHERE ${key}=?`).get(ref);
@@ -185,6 +185,8 @@ export function messageQueries(db: DatabaseSync, resolve: (ref: string) => Buffe
     const row = lookup(ref, opts);
     if (!row) return null;
     const line = resolve(row.stable_ref).toString('utf8').replace(/\r?\n$/, '');
+    // A preview isn't a full read, even though resolving it verified the entire record.
+    if (offset === 0 && limit >= line.length) opened?.add(row.stable_ref);
     return { text: line.slice(offset, offset + limit), totalLength: line.length, offset, limit,
       hasMore: offset + limit < line.length, visibility: row.visibility };
   }

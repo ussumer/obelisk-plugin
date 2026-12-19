@@ -103,8 +103,14 @@ function searchQuery(db: DatabaseSync, caller: Caller) {
   };
 }
 
-export function createQueryApi(db: DatabaseSync, callerId: string, path?: string, body?: string) {
+export function createQueryApi(db: DatabaseSync, callerId: string, path?: string, body?: string, opened?: Set<string>) {
   const base = primitives(db, prepareRetrieval(db));
+  const read = base.resolve;
+  if (opened) base.resolve = ref => {
+    const bytes = read(ref);
+    opened.add(ref);
+    return bytes;
+  };
   // Sealed legacy archives must remain usable without a schema migration.
   const current = db.prepare("SELECT 1 FROM sqlite_master WHERE name='session_index'").get();
   const caller = invocation(db, callerId, current ? path : undefined, body);
@@ -112,7 +118,7 @@ export function createQueryApi(db: DatabaseSync, callerId: string, path?: string
   if (!current) return base;
   return {
     ...base,
-    ...messageQueries(db, base.resolve),
+    ...messageQueries(db, read, opened),
     ...sessionQueries(db, caller?.id ?? null, caller?.source),
     ...evidenceQueries(db),
     search: searchQuery(db, caller),

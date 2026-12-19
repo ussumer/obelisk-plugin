@@ -273,7 +273,7 @@ node "$SKILL/scripts/query.mjs" "$SKILL/examples/research.mjs" -- "List all arch
 | `drillDown(id)` | 每页 10 / 100 | 支持主张、边、实体和结晶。返回支持、提及、反驳、佐证、工具来源，标明缺失或已失去可见性的证据。通过 `extraction_gap` 定位同一证据单元被拒的提案，缺口本身不算反证。 |
 | `graphSql(statement,...params)` | 调用方控制 | 对整份授权图库执行参数化只读 SQL，需自行限定范围与结果规模。 |
 
-**读过多少。** 同一主题内按 `(source,session)` 去重。`resolve` 成功打开过的引用在本次脚本内去重，概览据此返回 `readSessions/readEvidence`。显式 `readRefs` 可代入此前持有的阅读集合。只读过命中预览或调用 `sql` 不会自动累计。这个比例只衡量有主张支持的材料，不能推断尚未抽取的主题是否齐全。
+**读过多少。** 同一主题内按 `(source,session)` 去重。`resolve` 或一次 `raw` 成功返回整条原文后，概览按引用累计 `readSessions/readEvidence`。同一脚本重复打开只算一次。分页片段、命中预览和 `sql` 不自动累计。可用 `readRefs` 显式指定已读集合。这个比例只衡量有主张支持的材料，不能推断尚未抽取的主题是否齐全。
 
 **如何排序。** 无时间窗时采用 BM25，主题、主体、陈述、实体名和结晶文本的权重依次为 4、3、1.5、3、2.5。时间窗内改用前 32 个搜索词与可见行的加权字面匹配，避免全库文档频率影响局部排序。已确认结晶的负相关性分值乘 1.1，升序返回。`active` 代表当前未检测到取代、撤回或未解决冲突，不能代替 `authority/stance`。`superseded` 表示存在可见替代，`withdrawn` 表示撤回，`disputed` 表示有未解决的质疑或冲突。兼容旧图的替代状态可为 `unverified`。
 

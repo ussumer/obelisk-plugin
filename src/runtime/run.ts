@@ -31,7 +31,8 @@ export async function executeQuery(database: string, script: string, caller: str
     if (options?.workspace || options?.phase)
       (await import('./graph/query-binding.js')).checkRaw(db, database, options);
     db.prepare(`SELECT rowid FROM ${searchTable(db)} LIMIT 0`).all();
-    const api = createQueryApi(db, caller, body && !options?.phase ? script : undefined, body);
+    const opened = options?.file ? new Set<string>() : undefined;
+    const api = createQueryApi(db, caller, body && !options?.phase ? script : undefined, body, opened);
     let graph = null;
     let bindingStatus: Record<string, unknown> = {};
     if (options?.file) {
@@ -41,13 +42,6 @@ export async function executeQuery(database: string, script: string, caller: str
         const { graphBinding } = await import('./graph/query-binding.js');
         const { graphQueries } = await import('./graph/queries.js');
         const bound = graphBinding(db, graphDb, database, options);
-        const opened = new Set<string>();
-        const resolve = api.resolve;
-        api.resolve = (ref: string) => {
-          const bytes = resolve(ref);
-          opened.add(ref);
-          return bytes;
-        };
         const queries = graphQueries(graphDb, bound, opened);
         graph = { ...queries, overview: queries.graphOverview };
         bindingStatus = {

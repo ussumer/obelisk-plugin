@@ -500,6 +500,18 @@ test('one explicit workspace update, condition search, attribution of partial ga
   );
   assert.ok(item.evidence.items[0].start > 0);
   assert.match(item.missing[0], /Entity name outside mention/);
+  const code = join(cwd, 'coverage.js');
+  writeFileSync(code, `
+    const ref = graph.drillDown(graph.searchGraph('Nook').items[0].id).evidence.items[0].stable_ref;
+    const count = () => graph.overview({limit: 20}).topics.items.find(t => t.topic === 'format').readEvidence;
+    raw(ref, {limit: 5});
+    const preview = count();
+    raw(ref);
+    const full = count();
+    resolve(ref);
+    return [preview, full, count()];
+  `);
+  assert.deepEqual(run(['--graph'], code), [0, 1, 1]);
   assert.deepEqual(
     query(
       ['--graph'],
