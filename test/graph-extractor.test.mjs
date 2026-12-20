@@ -7,12 +7,11 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -35,7 +34,7 @@ function query(file, sql, ...args) {
   }
 }
 function fixture(t) {
-  const temp = mkdtempSync(join(tmpdir(), 'extract-'));
+  const temp = fixtureDir('extract-');
   t.after(() => rmSync(temp, { force: true, recursive: true }));
   const env = { ...process.env, OBELISK_DATA_HOME: join(temp, 'data') };
   for (const src of ['CODEX', 'PENGUIN', 'DSH', 'CLAUDE']) {

@@ -6,12 +6,11 @@ import {
   chmodSync,
   appendFileSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   writeFileSync,
   rmSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
@@ -24,7 +23,7 @@ const stamp = '2026-10-31T23:30:00Z',
 const sha = (p) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
 test('native contributions, local withdrawals, adjudication and a frozen phase', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'review-')),
+  const root = fixtureDir('review-'),
     work = join(root, 'work');
   try {
     mkdirSync(work);
@@ -555,7 +554,7 @@ test('native contributions, local withdrawals, adjudication and a frozen phase',
 });
 
 test('frozen GCC graph retains its eight prior claims, two dependencies and no crystal', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'frozen-gcc-'));
+  const dir = fixtureDir('frozen-gcc-');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('tar', [
     'xzf',

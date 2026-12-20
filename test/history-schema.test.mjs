@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -46,7 +46,7 @@ test('raw identity stays independent of message attribution and tool execution',
 });
 
 function legacyArchive(t) {
-  const home = mkdtempSync(join(tmpdir(), 'obelisk-schema-'));
+  const home = fixtureDir('obelisk-schema-');
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const file = join(home, 'history.sqlite');
   writeFileSync(
@@ -133,7 +133,7 @@ test('a bad raw digest rolls the entire migration back and future versions fail 
 });
 
 test('the prompt hook leaves the archive upgrade to the next workspace query', (t) => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'obelisk-upgrade-')));
+  const home = fixtureDir('obelisk-upgrade-');
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, OBELISK_DATA_HOME: home };
   for (const source of ['PENGUIN', 'CLAUDE', 'CODEX', 'DSH'])

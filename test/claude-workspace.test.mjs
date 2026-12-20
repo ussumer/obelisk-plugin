@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const runner = fileURLToPath(new URL('../skills/history-research/scripts/query.mjs', import.meta.url));
 
 test('Claude subagents inherit only from their own project transcript in default Skill queries', (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'claude-subagent-'));
+  const home = fixtureDir('claude-subagent-');
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const a = join(home, 'work-a'), b = join(home, 'work-b');
   for (const dir of [a, b]) mkdirSync(dir);
@@ -91,7 +91,7 @@ test('Claude subagents inherit only from their own project transcript in default
 
 for (const layout of ['subagents', 'subagents/workflows/run']) {
   test('late Claude parent behind existing cursor: ' + layout, (t) => {
-    const home = mkdtempSync(join(tmpdir(), 'claude-late-parent-'));
+    const home = fixtureDir('claude-late-parent-');
     t.after(() => rmSync(home, { recursive: true, force: true }));
     const a = join(home, 'a');
     const b = join(home, 'b');

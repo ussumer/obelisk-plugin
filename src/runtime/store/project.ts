@@ -27,7 +27,7 @@ export function syncWorkspace(
   const { changedPaths } = request;
   if ((changedPaths || request.root) && !request.source) throw Error('A targeted scan needs a source');
   if (request.force && changedPaths) throw Error('Cannot force a partial scan');
-  const workspace = realpathSync(directory);
+  const workspace = realpathSync.native(directory);
   const database = workspaceDatabase(workspace);
   mkdirSync(dirname(database), { recursive: true, mode: 0o700 });
   const db = openHistory(database, 'live', timeout);

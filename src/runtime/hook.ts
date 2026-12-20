@@ -23,7 +23,7 @@ function syncPrompt(input: string) {
   } catch (error) {
     // CANTOPEN is ambiguous. Only defer it when the filesystem confirms a known failure.
     if (sqliteResult(error) === 14) {
-      const database = workspaceDatabase(realpathSync(workspace));
+      const database = workspaceDatabase(realpathSync.native(workspace));
       accessSync(dirname(database), constants.W_OK | constants.X_OK);
       if (existsSync(database)) accessSync(database, constants.R_OK | constants.W_OK);
     }

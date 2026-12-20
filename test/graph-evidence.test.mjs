@@ -8,12 +8,11 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout } from 'node:timers/promises';
@@ -39,7 +38,7 @@ function database(path, fn, readOnly = false) {
 const evidence = (path) =>
   database(path, (db) => db.prepare('SELECT * FROM evidence ORDER BY stable_ref').all(), true);
 function setup(t) {
-  const root = mkdtempSync(join(tmpdir(), 'graph-evidence-'));
+  const root = fixtureDir('graph-evidence-');
   t.after(() => {
     for (const phase of ['10', '11', '12'])
       for (const space of ['A', 'B']) {

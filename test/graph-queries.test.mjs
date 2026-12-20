@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import {
-  mkdtempSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -11,7 +10,7 @@ import {
   chmodSync,
 } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
@@ -25,7 +24,7 @@ const example = join(root, 'test/support/graph/downstream.mjs');
 const { graphMain } = await import(pathToFileURL(join(dirname(runner), 'graph/cli.js')));
 const line = (row) => JSON.stringify(row) + '\r\n';
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'skill-graph-'));
+  const dir = fixtureDir('skill-graph-');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cwd = join(dir, 'workspace');
   mkdirSync(cwd);

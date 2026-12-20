@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -13,7 +13,7 @@ import { importDirectory } from '../src/trace.mjs';
 const runner = fileURLToPath(new URL('../skills/history-research/scripts/query.mjs', import.meta.url));
 
 test('default queries discover three external harnesses and native traces within their own workspace', (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'obelisk-spaces-'));
+  const home = fixtureDir('obelisk-spaces-');
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, OBELISK_DATA_HOME: join(home, 'index') };
   const a = join(home, 'work-a'),
@@ -84,7 +84,7 @@ test('default queries discover three external harnesses and native traces within
 });
 
 test('a registered SQLite adapter archives immutable native BLOBs and an independent writer resumes its watermark', (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'obelisk-native-'));
+  const root = fixtureDir('obelisk-native-');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const file = join(root, 'native.db');
   using native = new DatabaseSync(file);

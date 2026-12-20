@@ -117,7 +117,7 @@ export async function graphMain(command: string, args: string[], adapter: Extrac
   const bucket = flags.get('--bucket') ?? 'day';
   const format = bucketFormat(bucket);
   const explicit = directory ? join(directory, 'history.sqlite') : flags.get('--history');
-  const workspace = realpathSync(process.cwd());
+  const workspace = realpathSync.native(process.cwd());
   const historyPath = explicit ?? (update ? syncWorkspace(workspace) : workspaceDatabase(workspace));
   if (command === 'status' && !explicit && !statSync(historyPath, { throwIfNoEntry: false })) {
     console.log(JSON.stringify({ status: 'missing', reason: 'missing_history', query_ready: false, workspace }));

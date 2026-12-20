@@ -88,7 +88,7 @@ export async function queryMain(args = process.argv.slice(2)) {
   if (args.length !== 1 && args.length !== 2)
     throw Error('Usage: query.mjs [--query] [--graph] [DATABASE] SCRIPT | --snapshot DIR SCRIPT');
   const workspace = args.length === 1;
-  const graph = requested ? (workspace ? { workspace: realpathSync(process.cwd()) } : {}) : undefined;
+  const graph = requested ? (workspace ? { workspace: realpathSync.native(process.cwd()) } : {}) : undefined;
   process.exitCode = await runQuery(workspace ? syncWorkspace() : args[0], args.at(-1)!, graph, params, codeAct);
 }
 

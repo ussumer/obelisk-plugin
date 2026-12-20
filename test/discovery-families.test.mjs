@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fixtureDir } from './support/fixture-dir.mjs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import { syncWorkspace } from '../skills/history-research/scripts/store/project.
 import { importDirectory } from '../skills/history-research/scripts/store/trace.js';
 
 function fixture(t, adapter) {
-  const root = mkdtempSync(join(tmpdir(), 'obelisk-discover-'));
+  const root = fixtureDir('obelisk-discover-');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   function put(segment, bytes = '') {
     const path = join(root, segment);
