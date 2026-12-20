@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- The prompt hook, history queries and Graph View now resolve workspace paths the same way as the transcript importer. This fixes missing history when Windows uses a short path such as `RUNNER~1`.
+- Update the agent's copy of the plugin and start a new session. The next workspace query indexes available logs under the resolved path. Existing archives remain on disk.
+
 ## 0.3.0
 
 - Graph View now distinguishes a fresh workspace from a missing graph. Chinese questions can recover linked evidence after an exact search misses. Complete `raw()` reads count toward topic coverage, while previews stay uncounted.

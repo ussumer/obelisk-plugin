@@ -28,7 +28,7 @@ import { Component, type Plugin } from '@prismshadow/penguin-core/plugin';
     'PluginLibraryModule.hooks': [
       {
         id: 'obelisk.sync',
-        version: '2026.12.19.1',
+        version: '2026.12.20.1',
         path: 'hooks',
         user_prompt: [{ command: 'sync.mjs', timeout: 60 }],
       },
