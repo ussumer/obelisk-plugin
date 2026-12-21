@@ -1,10 +1,12 @@
 ---
 name: history-research
-version: 2026.12.20.5
-description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results. 在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
+version: 2026.12.21.1
+description: Search local Penguin, Claude Code, Codex and DeepSeek Harness sessions for past decisions, requests and tool results.
 ---
 
 # Obelisk
+
+在用户要求回顾历史、追查决策原因或复核工具结果时，查找当前工作区的原始记录并附引用。
 
 ## 快速开始 / Recent sessions
 

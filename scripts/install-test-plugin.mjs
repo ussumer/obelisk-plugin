@@ -9,6 +9,15 @@ import { pathToFileURL } from 'node:url';
 
 export async function checkInstallation(bundle, home) {
   const plugin = readLibraryPackage(realpathSync(bundle));
+  const { modules } = JSON.parse(readFileSync(join(bundle, 'ifaces.json'), 'utf8'));
+  for (const entries of Object.values(modules.HistoryPlugin.contributes)) {
+    for (const { id } of entries) assert.ok(id.startsWith(plugin.packageName + '.'), id);
+  }
+  const skillText = readFileSync(join(bundle, 'skills/history-research/SKILL.md'), 'utf8');
+  const [, metadata, body] = skillText.split(/^---\r?$/m);
+  assert.match(metadata, /^description: [A-Za-z][ -~]+$/m);
+  assert.doesNotMatch(metadata, /\p{Script=Han}/u);
+  assert.match(body, /\p{Script=Han}/u);
   assert.equal(plugin.title, 'Obelisk');
   assert.ok(plugin.titleZh && plugin.descriptionZh && plugin.shortDescription && plugin.shortDescriptionZh);
   assert.equal(plugin.category, 'software-development');

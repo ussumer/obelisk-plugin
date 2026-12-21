@@ -4,7 +4,7 @@ import { Component, type Plugin } from '@prismshadow/penguin-core/plugin';
   contributes: {
     'PluginLibraryModule.cards': [
       {
-        id: 'obelisk.card',
+        id: 'penguin-harness-obelisk.card',
         title: 'Obelisk',
         titleZh: 'Obelisk · 跨会话记忆检索',
         descriptionZh: '从当前工作区的 Penguin、Claude Code、Codex 和 DeepSeek Harness 历史中找回工程决策，核对当时的工具调用和结果。默认在本地检索，附原文引用。可选图视图用于追踪结论变化和依赖。',
@@ -27,14 +27,14 @@ import { Component, type Plugin } from '@prismshadow/penguin-core/plugin';
     ],
     'PluginLibraryModule.hooks': [
       {
-        id: 'obelisk.sync',
+        id: 'penguin-harness-obelisk.sync',
         version: '2026.12.20.1',
         path: 'hooks',
         user_prompt: [{ command: 'sync.mjs', timeout: 60 }],
       },
     ],
     'PluginLibraryModule.skills': [
-      { id: 'obelisk.history', name: 'history-research', path: 'skills/history-research' },
+      { id: 'penguin-harness-obelisk.history', name: 'history-research', path: 'skills/history-research' },
     ],
   },
 })

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Prefix the card, hook and Skill contribution IDs with `penguin-harness-obelisk.` as required by RFC-0003.
+- Keep the Skill description on one English line and move the Chinese guidance into the body.
+
 ## 0.3.1
 
 - The prompt hook, history queries and Graph View now resolve workspace paths the same way as the transcript importer. This fixes missing history when Windows uses a short path such as `RUNNER~1`.
